@@ -9,6 +9,7 @@ import PdfWindowPage from './PdfWindowPage';
 import OutlineWindow from './OutlineWindow';
 import ChatWindow from './ChatWindow';
 import WorkspaceChat from './WorkspaceChat';
+import { MCPSettingsProvider } from './MCPSettings';
 import { UpdateProvider } from './UpdateNotice';
 
 const Library2 = lazy(() => import('../research/Library2.jsx'));
@@ -17,6 +18,7 @@ const Reader2 = lazy(() => import('../research/Reader2.jsx'));
 export default function App() {
   return (
     <UpdateProvider>
+    <MCPSettingsProvider>
     <Suspense fallback={<p role="status">Loading…</p>}>
     <Routes>
       <Route path="/" element={<LandingPage />} />
@@ -34,6 +36,7 @@ export default function App() {
       <Route path="*" element={<Navigate to="/projects" replace />} />
     </Routes>
     </Suspense>
+    </MCPSettingsProvider>
     </UpdateProvider>
   );
 }

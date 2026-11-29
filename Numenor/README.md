@@ -123,6 +123,10 @@ but it runs perfectly well on its own.
   your spelling vocabulary, and *Turn off spelling*. Right-click an underlined word → *Add to spelling
   vocabulary* to treat it as correct from then on (kept on this computer in `spell-vocabulary.json`).
 
+## MAX Agentic integrations
+
+Use the [MAX Agentic setup guide](docs/MAX-Agentic.md) to connect Numenor projects and Maziar's reference library. Use **Numenor Settings → MCP access** to approve clients and **Tasks** to review proposed changes.
+
 ## Requirements
 
 - Node.js 18 or newer (with npm)

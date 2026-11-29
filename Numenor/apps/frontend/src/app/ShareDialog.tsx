@@ -99,12 +99,8 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
     };
   }, [refresh, onClose]);
 
-  const base = share?.active ? share.url : '';
-  const linkFor = (inv: Invite) => (base ? inviteLink(base, inv.token) : '');
-
   const mailto = useCallback(
-    (inv: Invite) => {
-      const link = linkFor(inv);
+    (inv: Invite, link: string) => {
       const who = owner && owner !== 'Owner' ? owner : t('I');
       const subject = t('{{owner}} shared “{{project}}” with you on Numenor', { owner: who, project: projectName });
       const body = [
@@ -128,16 +124,14 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
       ].join('\n');
       return `mailto:${encodeURIComponent(inv.email)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
     },
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [owner, projectName, base, t]
+    [owner, projectName, collaborationOn, t]
   );
 
   const ensureSharing = async () => {
-    let current = share && share.active ? share : await shareStatus();
-    if (!current.active) {
+    if (!share?.active) {
       onStatus?.(t('Starting a share link… (can take up to 30 seconds)'));
-      current = await startShare();
     }
+    const current = await startShare();
     setShare(current);
     return current;
   };
@@ -147,7 +141,7 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
     setSending(inv.id);
     setError('');
     try {
-      if (!share?.active) await ensureSharing();
+      await ensureSharing();
       const { invite: updated } = await emailInvite(projectId, inv.id, projectName);
       setInvites((list) => list.map((i) => (i.id === inv.id ? updated : i)));
       onStatus?.(t('Invite emailed to {{email}}.', { email: inv.email }));
@@ -215,17 +209,20 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
     }
   };
 
-  const copy = async (inv: Invite) => {
-    let link = linkFor(inv);
-    if (!link) {
-      try {
-        const current = await ensureSharing();
-        link = inviteLink(current.url, inv.token);
-      } catch (err) {
-        setError((err as Error).message);
-        return;
-      }
+  const currentInviteLink = async (inv: Invite) => {
+    setError('');
+    try {
+      const current = await ensureSharing();
+      return inviteLink(current.url, inv.token);
+    } catch (err) {
+      setError((err as Error).message);
+      return '';
     }
+  };
+
+  const copy = async (inv: Invite) => {
+    const link = await currentInviteLink(inv);
+    if (!link) return;
     try {
       await navigator.clipboard.writeText(shareText(inv, link));
       setCopied(inv.id);
@@ -233,6 +230,11 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
     } catch {
       window.prompt(t('Copy this link and code:'), shareText(inv, link));
     }
+  };
+
+  const openEmailDraft = async (inv: Invite) => {
+    const link = await currentInviteLink(inv);
+    if (link) window.location.href = mailto(inv, link);
   };
 
   const remove = async (inv: Invite) => {
@@ -263,7 +265,7 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
     try {
       const next = await startShare();
       setShare(next);
-      if (next.active) onStatus?.(t('Sharing is on — the people you invited can open the project again.'));
+      if (next.active) onStatus?.(next.fixed ? t('Sharing is on — the people you invited can open the project again.') : t('Sharing is on. Copy and resend the current invite links if the address changed.'));
       else setError(next.error || t('Couldn’t start sharing.'));
     } catch (err) {
       setError((err as Error).message);
@@ -371,7 +373,7 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
             </select>
             <button className="btn nm-primary" onClick={invite} disabled={busy}>{busy ? t('Working…') : t('Invite')}</button>
           </div>
-          {error && <div className="share-error">{error}</div>}
+          {(error || share?.error) && <div className="share-error">{error || share?.error}</div>}
 
           <div className="nm-share-section-title">{t('People with access')}</div>
           <div className="nm-share-people">
@@ -406,9 +408,9 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
                   </button>
                 )}
                 {inv.email && !mail?.configured && (
-                  <a className={`nm-icon-btn nm-share-mail ${base ? '' : 'disabled'}`} href={base ? mailto(inv) : undefined} title={base ? t('Email the invite') : t('Turn sharing on first')} onClick={(e) => !base && e.preventDefault()}>
+                  <button className="nm-icon-btn nm-share-mail" onClick={() => openEmailDraft(inv)} title={t('Email the invite')}>
                     {t('Email')}
-                  </a>
+                  </button>
                 )}
                 <button className="nm-icon-btn danger" onClick={() => remove(inv)} title={t('Remove access')} aria-label={t('Remove access for {{name}}', { name: inv.name })}>
                   <IconTrash size={15} />

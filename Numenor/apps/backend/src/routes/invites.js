@@ -2,7 +2,7 @@
 import { isLocalRequest } from '../utils/authUtils.js';
 import { getProjectRoot } from '../services/projectService.js';
 import { listInvites, createInvite, revokeInvite, updateInvite, markInviteEmailed, effectiveInviteRole } from '../services/inviteService.js';
-import { shareStatus } from '../services/shareService.js';
+import { refreshShareStatus } from '../services/shareService.js';
 import { inviteEmail, sendMail } from '../services/mailService.js';
 import { issueToken } from '../services/collab/tokenService.js';
 import { disconnectInvite } from '../services/collab/docStore.js';
@@ -49,8 +49,8 @@ export function registerInviteRoutes(fastify) {
     const invite = listInvites(req.params.id).find((i) => i.id === req.params.iid);
     if (!invite) return reply.code(404).send({ ok: false, error: 'Not found' });
     if (!invite.email) return reply.code(400).send({ ok: false, error: 'This person has no email address.' });
-    const share = shareStatus();
-    if (!share.active) return reply.code(409).send({ ok: false, error: 'Turn sharing on first — the link only works while sharing is on.' });
+    const share = await refreshShareStatus({ force: true });
+    if (!share.active) return reply.code(409).send({ ok: false, error: share.error || 'Turn sharing on first — the link only works while sharing is on.' });
     const token = issueToken({ projectId: invite.projectId, inviteId: invite.id });
     const link = `${share.url.replace(/\/$/, '')}/collab?token=${encodeURIComponent(token)}`;
     const projectName = String(req.body?.projectName || '').trim().slice(0, 200) || 'a project';

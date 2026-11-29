@@ -4,6 +4,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 
 const PROVIDERS = ['cloudflared', 'ngrok', 'localtunnel'];
 
@@ -34,14 +35,14 @@ export async function startTunnel(port, mode = 'auto', { ngrokDomain = '' } = {}
     } else if (provider === 'ngrok') result = await tryNgrok(port);
     else if (provider === 'localtunnel') result = await tryLocaltunnel(port);
     else continue;
-    if (result) {
+    if (result?.url) {
       if (fixedProblem) {
         result.note = [`Your fixed address ${ngrokDomain} couldn’t be used (${fixedProblem}), so this link is temporary.`, result.note].filter(Boolean).join(' ');
         result.fixedFailed = true;
       }
       return result;
     }
-    tried.push(provider);
+    tried.push(result?.error ? `${provider}: ${result.error}` : provider);
   }
   const why = fixedProblem ? ` Fixed address ${ngrokDomain}: ${fixedProblem}` : '';
   return { error: `No tunnel could be started (tried ${tried.join(', ') || mode}).${why}` };
@@ -119,25 +120,76 @@ export async function checkNgrokDomain(port, domain) {
   return '';
 }
 
-/** With `domain`, failures come back as { error } so the caller can say why the fixed address didn't work. */
+// An offline SDK listener can hang waiting for ngrok to acknowledge the close.
+async function closeUnreachableNgrok(listener) {
+  if (!listener) return;
+  const timer = new AbortController();
+  try {
+    await Promise.race([listener.close(), delay(2000, null, { signal: timer.signal })]);
+  } catch {
+    /* already gone */
+  } finally {
+    timer.abort();
+  }
+}
+
 async function tryNgrok(port, domain = '') {
   const authtoken = ngrokAuthtoken();
   if (!authtoken) return domain ? { error: 'no ngrok account is set up on this computer' } : null;
+  let listener;
   try {
     const ngrok = await import('@ngrok/ngrok');
     const options = { addr: `127.0.0.1:${port}`, authtoken };
     if (domain) options.domain = domain;
-    const listener = await ngrok.default.forward(options);
-    return { url: listener.url(), provider: 'ngrok', fixed: Boolean(domain), close: () => listener.close().catch(() => {}) };
+    listener = await ngrok.default.forward(options);
+    const url = listener.url();
+    // The listener can return an address before the public endpoint is ready.
+    let health = await probeNgrok(url);
+    for (let attempt = 0; !health.ok && attempt < 2; attempt += 1) {
+      await delay(750);
+      health = await probeNgrok(url);
+    }
+    if (health.ok) {
+      return {
+        url,
+        provider: 'ngrok',
+        fixed: Boolean(domain),
+        close: () => listener.close().catch(() => {}),
+        closeOffline: () => closeUnreachableNgrok(listener)
+      };
+    }
+    await closeUnreachableNgrok(listener);
+    return { error: health.error };
   } catch (err) {
-    if (!domain) return null;
+    await closeUnreachableNgrok(listener);
     return { error: ngrokReason(err) };
   }
 }
 
+export async function probeNgrok(url) {
+  try {
+    const res = await fetch(new URL('/api/health', url), {
+      headers: { 'ngrok-skip-browser-warning': 'true' },
+      cache: 'no-store',
+      redirect: 'error',
+      signal: AbortSignal.timeout(3000)
+    });
+    const code = res.headers.get('ngrok-error-code');
+    if (code || !res.ok) {
+      await res.body?.cancel().catch(() => {});
+      return { ok: false, offline: code === 'ERR_NGROK_3200', error: ngrokReason(code || `HTTP ${res.status}`) };
+    }
+    if ((await res.json()).ok === true) return { ok: true };
+  } catch {
+    // A network failure alone doesn't establish that a running endpoint has been removed.
+  }
+  return { ok: false, offline: false, error: 'the public ngrok address did not reach Numenor' };
+}
+
 function ngrokReason(err) {
   const text = String(err?.message || err || '');
-  if (/ERR_NGROK_31[39]|ERR_NGROK_320|custom subdomain|not (?:reserved|found)|doesn.t exist|is not bound/i.test(text)) return 'this isn’t the fixed address on your ngrok account — copy it exactly from dashboard.ngrok.com/domains';
+  if (/ERR_NGROK_3200\b/.test(text)) return 'the ngrok endpoint is offline (ERR_NGROK_3200). Start sharing again and copy the current invite link';
+  if (/ERR_NGROK_31[39]\b|ERR_NGROK_320\b|custom subdomain|not (?:reserved|found)|doesn.t exist|is not bound/i.test(text)) return 'this isn’t the fixed address on your ngrok account — copy it exactly from dashboard.ngrok.com/domains';
   if (/ERR_NGROK_334|already online|already bound/i.test(text)) return 'it is already in use by another ngrok session';
   if (/ERR_NGROK_10[0-9]|authtoken|authentication/i.test(text)) return 'ngrok didn’t accept this computer’s account token';
   const code = text.match(/ERR_NGROK_\d+/);

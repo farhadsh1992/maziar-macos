@@ -28,6 +28,9 @@ struct SettingsView: View {
             ProjectsSettingsTab()
                 .tabItem { Label("Projects", systemImage: "doc.badge.clock") }
                 .tag(SettingsTab.projects)
+            LibraryAgenticSettings()
+                .tabItem { Label("MCP", systemImage: "link") }
+                .tag(SettingsTab.mcp)
             CustomPagesSettingsTab()
                 .tabItem { Label("Custom Pages", systemImage: "globe") }
                 .tag(SettingsTab.customPages)
@@ -1312,6 +1315,7 @@ private struct JournalSettingsRow: View {
 }
 
 private struct LibrarySettingsTab: View {
+    @EnvironmentObject private var appState: AppState
     @EnvironmentObject var libraryStore: LibraryStore
     @EnvironmentObject var aiSettings: AISettings
     @EnvironmentObject var settings: AppSettings
@@ -1338,6 +1342,9 @@ private struct LibrarySettingsTab: View {
 
     var body: some View {
         Form {
+            Section("MCP") {
+                Button("Manage MCP permissions") { appState.settingsTab = .mcp }
+            }
             Section {
                 Picker("Provider", selection: providerSelection) {
                     Text("Same as AI Assistant (\(aiSettings.activeProvider.displayName))").tag("same")
@@ -1602,10 +1609,14 @@ private struct PaperLabelEditorSheet: View {
 
 /// Settings → Projects: the color tags that can be put on a project's tasks.
 private struct ProjectsSettingsTab: View {
+    @EnvironmentObject private var appState: AppState
     @EnvironmentObject var taskTagStore: TaskTagStore
 
     var body: some View {
         Form {
+            Section("MCP") {
+                Button("Manage MCP permissions") { appState.settingsTab = .mcp }
+            }
             Section {
                 ForEach($taskTagStore.tags) { $tag in
                     HStack(spacing: 10) {

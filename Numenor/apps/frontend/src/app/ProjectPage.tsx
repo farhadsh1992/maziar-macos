@@ -1,3 +1,4 @@
+import { useOpenMCPSettings } from './MCPSettings';
 import { AIIndicator } from './AIModels';
 import { interfaceLanguages, interfaceLanguageLabel } from '../i18n';
 import CompilerSetup from './CompilerSetup';
@@ -205,6 +206,7 @@ export default function ProjectPage() {
   const [templateDropdownOpen, setTemplateDropdownOpen] = useState(false);
 
   // Settings modal state
+  const openMCPSettings = useOpenMCPSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsForm, setSettingsForm] = useState<LLMSettings>(loadLLMSettings);
 
@@ -1547,6 +1549,7 @@ export default function ProjectPage() {
               <button className="icon-btn" onClick={() => setSettingsOpen(false)}>✕</button>
             </div>
             <div className="modal-body">
+              <button className="btn" onClick={() => { setSettingsOpen(false); openMCPSettings(); }}>MCP access</button>
               <CompilerSetup />
               <div className="field">
                 <label>{t('LLM Endpoint')}</label>

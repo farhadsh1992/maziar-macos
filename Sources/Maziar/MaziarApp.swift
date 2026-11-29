@@ -12,6 +12,7 @@ struct MaziarApp: App {
     @StateObject private var journalStore = JournalStore()
     @StateObject private var paperStore = PaperStore()
     @StateObject private var libraryStore = LibraryStore()
+    @StateObject private var libraryAgentic = LibraryAgentic()
     @StateObject private var taskTagStore = TaskTagStore()
     @StateObject private var cvAutofillStore = CVAutofillStore()
 
@@ -24,6 +25,7 @@ struct MaziarApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .modifier(LibraryAgenticRequestNotice(access: libraryAgentic))
                 .environmentObject(appState)
                 .environmentObject(store)
                 .environmentObject(texManager)
@@ -38,6 +40,7 @@ struct MaziarApp: App {
                 .preferredColorScheme(settings.appearanceMode.colorScheme)
                 .tint(settings.color(for: .buttonColor))
                 .onAppear {
+                    libraryAgentic.start(library: libraryStore, projects: paperStore)
                     AppUpdater.shared.start()
                     GoogleDriveAccount.shared.attach(.init(
                         app: settings, ai: aiSettings, tex: texManager, conference: conferenceStore,
@@ -78,6 +81,7 @@ struct MaziarApp: App {
                 .environmentObject(journalStore)
                 .environmentObject(paperStore)
                 .environmentObject(libraryStore)
+                .environmentObject(libraryAgentic)
                 .environmentObject(cvAutofillStore)
                 .environmentObject(taskTagStore)
                 .preferredColorScheme(settings.appearanceMode.colorScheme)

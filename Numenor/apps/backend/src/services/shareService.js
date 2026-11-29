@@ -3,7 +3,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR } from '../config/constants.js';
-import { checkNgrokDomain, startTunnel } from './tunnel.js';
+import { checkNgrokDomain, probeNgrok, startTunnel } from './tunnel.js';
 
 // Per-computer sharing settings. `ngrokDomain` is the fixed address a free ngrok account includes, so
 // share links stay the same after Numenor or the computer restarts.
@@ -37,47 +37,89 @@ export function saveShareSettings(next) {
   return merged;
 }
 
-let state = { active: false, starting: false, url: '', provider: '', note: '', error: '', startedAt: null, fixed: false };
+const inactiveState = { active: false, starting: false, url: '', provider: '', note: '', error: '', startedAt: null, fixed: false };
+let state = inactiveState;
 let current = null;
+let lastCheck = 0;
+let healthCheck = null;
+let pendingStart = null;
 let port = 0;
 
 export function setSharePort(value) {
   port = value;
 }
 
-export function shareStatus() {
+function shareStatus() {
   const { active, starting, url, provider, note, error, startedAt, fixed } = state;
   return { active, starting, url, provider, note, error, startedAt, fixed, fixedDomain: getShareSettings().ngrokDomain };
 }
 
+export async function refreshShareStatus({ force = false } = {}) {
+  const tunnel = current;
+  if (!tunnel && healthCheck) await healthCheck.promise;
+  if (tunnel?.provider === 'ngrok' && (force || Date.now() - lastCheck >= 8000)) {
+    if (healthCheck?.tunnel !== tunnel) {
+      const promise = probeNgrok(tunnel.url).then(async (health) => {
+        if (current !== tunnel) return;
+        lastCheck = Date.now();
+        if (health.offline) {
+          // Keep the saved resume setting and existing invitations so the owner can start sharing again.
+          current = null;
+          state = { ...inactiveState, error: health.error };
+          await tunnel.closeOffline();
+        }
+      }).finally(() => {
+        if (healthCheck?.promise === promise) healthCheck = null;
+      });
+      healthCheck = { tunnel, promise };
+    }
+    await healthCheck.promise;
+  }
+  return shareStatus();
+}
+
 export async function startSharing(mode = 'auto') {
-  if (state.active) return shareStatus();
-  if (state.starting) return shareStatus();
+  if (pendingStart) return pendingStart;
+  if ((await refreshShareStatus({ force: true })).active) return shareStatus();
+  if (pendingStart) return pendingStart;
+  pendingStart = openShareTunnel(mode);
+  try {
+    return await pendingStart;
+  } finally {
+    pendingStart = null;
+  }
+}
+
+async function openShareTunnel(mode) {
   state = { ...state, starting: true, error: '' };
   const result = await startTunnel(port, mode, { ngrokDomain: getShareSettings().ngrokDomain });
   if (result?.url) {
     current = result;
+    lastCheck = Date.now();
     state = { active: true, starting: false, url: result.url.replace(/\/$/, ''), provider: result.provider, note: result.note || '', error: '', startedAt: new Date().toISOString(), fixed: Boolean(result.fixed) };
     console.log(`  Sharing on (${result.provider}): ${state.url}`);
     try { saveShareSettings({ resume: true, resumeMode: mode }); } catch { /* keep going */ }
   } else {
-    state = { active: false, starting: false, url: '', provider: '', note: '', error: result?.error || 'Couldn’t start sharing.', startedAt: null, fixed: false };
+    state = { ...inactiveState, error: result?.error || 'Couldn’t start sharing.' };
   }
   return shareStatus();
 }
 
 /** Turned off by the owner (not by Numenor stopping): don't start it again next time. */
 export async function stopSharing({ remember = true } = {}) {
+  if (pendingStart) await pendingStart;
+  await refreshShareStatus({ force: true });
   if (remember) {
     try { saveShareSettings({ resume: false }); } catch { /* keep going */ }
   }
+  const tunnel = current;
+  current = null;
   try {
-    await current?.close?.();
+    await tunnel?.close?.();
   } catch {
     /* already closed */
   }
-  current = null;
-  state = { active: false, starting: false, url: '', provider: '', note: '', error: '', startedAt: null, fixed: false };
+  state = inactiveState;
   console.log('  Sharing off');
   return shareStatus();
 }
@@ -87,13 +129,18 @@ export async function stopSharing({ remember = true } = {}) {
  * takes effect now. Resolves to { error } (nothing saved) when ngrok won't let this account use it.
  */
 export async function setFixedDomain(domain, mode = 'auto') {
-  const alreadyLive = state.active && state.fixed && getShareSettings().ngrokDomain === domain;
+  if (pendingStart) await pendingStart;
+  await refreshShareStatus({ force: true });
+  const alreadyLive = domain && state.active && state.provider === 'ngrok' && new URL(state.url).hostname === domain;
   if (domain && !alreadyLive) {
     const problem = await checkNgrokDomain(port, domain);
     if (problem) return { error: `Couldn’t use ${domain}: ${problem}.` };
   }
   saveShareSettings({ ngrokDomain: domain });
-  if (alreadyLive) return shareStatus();
+  if (alreadyLive) {
+    state = { ...state, fixed: true, note: '' };
+    return shareStatus();
+  }
   if (state.active) {
     await stopSharing({ remember: false });
     return startSharing(mode);

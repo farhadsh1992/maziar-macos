@@ -1,3 +1,4 @@
+import { useOpenMCPSettings } from './MCPSettings';
 import { interfaceLanguages } from '../i18n';
 import type { ChatSnapshot } from './ChatWindow';
 import SourceComments, { CommentBorder, CommentIcon } from './SourceComments';
@@ -43,6 +44,7 @@ import {
   IconShare, IconHistory, IconPopOut, IconPopIn, IconCopy, IconCloud, IconCheck
 } from './icons';
 import ShareDialog from './ShareDialog';
+import AgenticProjects from './AgenticProjects';
 import SyncDialog from './SyncDialog';
 import type { PdfWindowMessage } from './PdfWindowPage';
 import { synctexForward, synctexReverse, spellStatus, spellLanguages, blobUrl, whoAmI, presence, setProjectMainFile, getProjectLocation, revealProject, projectStat, refreshFolder, type ProjectLocation, type MissingFile, type Me, type PresencePerson } from '../api/client';
@@ -1036,6 +1038,7 @@ export default function EditorPage() {
   const { projectId: routeProjectId } = useParams();
   const projectId = routeProjectId || '';
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
+  const openMCPSettings = useOpenMCPSettings();
   const [settingsOpen, setSettingsOpen] = useState<false | 'general' | 'ai'>(false);
   // A file changed on disk by something else (Google Drive from another computer…) while it had unsaved edits here.
   const [externalChange, setExternalChange] = useState<{ path: string; content: string } | null>(null);
@@ -1319,6 +1322,7 @@ export default function EditorPage() {
   // Who's using this editor: the owner (on this computer) or an invited person (and their rights).
   const [me, setMe] = useState<Me | null>(null);
   const [shareOpen, setShareOpen] = useState(false);
+  const [agenticOpen, setAgenticOpen] = useState(false);
   const [syncOpen, setSyncOpen] = useState(false);
   const collaborationOn = collaboration.projectId === projectId && collaboration.enabled;
   const collabEnabled = collaborationOn && (collabActiveRef.current || !isDirty);
@@ -4636,6 +4640,7 @@ export default function EditorPage() {
       )}
       <input ref={agentFileInput} type="file" accept={FIGURE_EXTS.join(',')} hidden
         onChange={(event) => { acceptAgentFigure(event.target.files?.[0]); event.target.value = ''; }} />
+      {agenticOpen && !isGuest && projectId && <AgenticProjects key={projectId} projectId={projectId} onClose={() => setAgenticOpen(false)} />}
       {shareOpen && projectId && (
         <ShareDialog projectId={projectId} projectName={projectName || t('Project')} onClose={() => setShareOpen(false)} onStatus={setStatus} />
       )}
@@ -4721,6 +4726,8 @@ export default function EditorPage() {
               <IconShare size={16} /> <span className="nm-hide-narrow">{t('Share')}</span>
             </button>
           )}
+          {!isGuest && <button className="nm-icon-btn nm-topbar-btn" disabled={!projectId}
+            onClick={() => setAgenticOpen(true)} title="Project tasks and MAX Agentic access">Tasks</button>}
           {guestInviteToken && (
             <button type="button" className="nm-icon-btn nm-topbar-btn" title={t('Copy link for my Numenor')}
               aria-label={t('Copy link for my Numenor')} onClick={() => {
@@ -6852,6 +6859,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
             <div className="modal-body">
               {!isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
               {settingsOpen === 'general' && <>
+              {!isGuest && <button className="btn" onClick={() => { setSettingsOpen(false); openMCPSettings(); }}>MCP access</button>}
               {projectLocation && (
                 <div className="field nm-location">
                   <label>{t('Where this project is saved')}</label>

@@ -1,6 +1,6 @@
 // Turn the public share link on/off. Only the computer running Numenor may do this.
 import { isLocalRequest } from '../utils/authUtils.js';
-import { normalizeDomain, setFixedDomain, shareStatus, startSharing, stopSharing } from '../services/shareService.js';
+import { normalizeDomain, refreshShareStatus, setFixedDomain, startSharing, stopSharing } from '../services/shareService.js';
 
 function localOnly(req, reply) {
   if (isLocalRequest(req)) return true;
@@ -11,7 +11,7 @@ function localOnly(req, reply) {
 export function registerShareRoutes(fastify) {
   fastify.get('/api/share/status', async (req, reply) => {
     if (!localOnly(req, reply)) return reply;
-    return { ok: true, ...shareStatus() };
+    return { ok: true, ...(await refreshShareStatus()) };
   });
 
   fastify.post('/api/share/start', async (req, reply) => {

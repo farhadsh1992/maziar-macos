@@ -59,6 +59,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
     case journals
     case library
     case projects
+    case mcp
     case customPages
     case accounts
     case backup
