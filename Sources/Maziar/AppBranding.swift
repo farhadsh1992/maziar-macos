@@ -4,7 +4,7 @@ import AppKit
 /// Shared logo/branding — the mark shown in page headers, Settings, the About panel, and (as a
 /// low-opacity watermark) the Projects page background.
 enum AppBranding {
-    static let logoImage: NSImage? = Bundle.module.url(forResource: "Logo", withExtension: "png")
+    static let logoImage: NSImage? = AppResources.url(forResource: "Logo", withExtension: "png")
         .flatMap { NSImage(contentsOf: $0) }
 
     static var logo: Image? {

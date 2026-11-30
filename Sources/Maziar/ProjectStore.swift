@@ -147,7 +147,7 @@ final class ProjectStore: ObservableObject {
         let projectURL = uniqueURL(base: directory, name: safeName)
         try fm.createDirectory(at: projectURL, withIntermediateDirectories: true)
 
-        guard let templateURL = Bundle.module.url(
+        guard let templateURL = AppResources.url(
             forResource: "main", withExtension: "tex", subdirectory: "Templates/\(templateKey)"
         ) else {
             throw NSError(domain: "Maziar", code: 1, userInfo: [

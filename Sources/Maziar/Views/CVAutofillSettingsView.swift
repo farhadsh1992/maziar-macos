@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 /// identity (the same crest used by the standalone browser extension/Mac app it's a lighter
 /// Maziar-native counterpart to), not the app's own.
 enum CVAutofillBranding {
-    static let logoImage: NSImage? = Bundle.module.url(forResource: "CVAutoFillLogo", withExtension: "png")
+    static let logoImage: NSImage? = AppResources.url(forResource: "CVAutoFillLogo", withExtension: "png")
         .flatMap { NSImage(contentsOf: $0) }
 
     static var logo: Image? {
