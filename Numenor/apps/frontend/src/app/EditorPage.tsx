@@ -46,6 +46,7 @@ import {
 import ShareDialog from './ShareDialog';
 import AgenticProjects from './AgenticProjects';
 import SyncDialog from './SyncDialog';
+import StyleSwitch from './StyleSwitch';
 import type { PdfWindowMessage } from './PdfWindowPage';
 import { synctexForward, synctexReverse, spellStatus, spellLanguages, blobUrl, whoAmI, presence, setProjectMainFile, getProjectLocation, revealProject, projectStat, refreshFolder, type ProjectLocation, type MissingFile, type Me, type PresencePerson } from '../api/client';
 import {
@@ -6859,6 +6860,11 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
             <div className="modal-body">
               {!isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
               {settingsOpen === 'general' && <>
+              <div className="field nm-style-field">
+                <label>{t('Colour style')}</label>
+                <StyleSwitch />
+                <div className="muted">{t('Green and Blue each have a light and a dark look, following the light/dark setting.')}</div>
+              </div>
               {!isGuest && <button className="btn" onClick={() => { setSettingsOpen(false); openMCPSettings(); }}>MCP access</button>}
               {projectLocation && (
                 <div className="field nm-location">

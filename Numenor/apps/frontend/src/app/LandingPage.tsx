@@ -2,6 +2,7 @@ import { interfaceLanguages, interfaceLanguageLabel } from '../i18n';
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import StyleSwitch from './StyleSwitch';
 
 const TITLE_TEXT = 'Welcome to Numenor';
 const FEATURE_KEYS = ['completion', 'vision', 'plot', 'search', 'agent', 'review'] as const;
@@ -40,6 +41,7 @@ export default function LandingPage() {
     <div className="landing-page">
       {/* Top language selector */}
       <div className="landing-top-bar">
+        <StyleSwitch />
         <div className="ios-select-wrapper">
           <button className="ios-select-trigger" onClick={() => setLangDropdownOpen(!langDropdownOpen)}>
             <span>{interfaceLanguageLabel(i18n.language)}</span>

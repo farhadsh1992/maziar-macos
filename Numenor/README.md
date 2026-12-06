@@ -16,6 +16,11 @@ but it runs perfectly well on its own.
 - **Look** — midnight-navy dark theme and warm off-white light theme with antique-gold accents (serif
   headings, monospaced source, white PDF paper in both). It follows the system appearance, or the app
   embedding it (Maziar sets `data-theme` on the page). Theme tokens live in `apps/frontend/src/app/theme.css`.
+- **Colour styles** — besides Numenor's own navy and gold, a **Green** and a **Blue** "study notes" style
+  (calm page, Georgia headings, a dark header band), each with a light and a dark look. Switch with the
+  **Numenor | Green | Blue** pill on the Projects page and start page, or in the editor's Numenor Settings
+  (Maziar: the Appearance menu). The choice is saved per browser, every open window follows it, and
+  `?theme=green` / `?theme=blue` in the URL also works. It is applied before the first paint (`html[data-style]`).
 
 - **Projects** — create projects from templates (ACL, CVPR, NeurIPS, ICML …), import a zip or an arXiv
   source, organize files and folders, upload images by drag-and-drop into any folder.

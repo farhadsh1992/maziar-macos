@@ -3054,3 +3054,225 @@ button.nm-presence-chip:hover { background: var(--nm-hover); }
   text-decoration: underline;
   overflow-wrap: anywhere;
 }
+
+/* =====================================================================================================
+   Green / Blue styles — the "study notes" look (calm page, serif headings, dark header band).
+   html[data-style="green|blue"] picks the style (StyleSwitch.tsx, index.html's first-paint script, or
+   Maziar's Appearance menu); light/dark still follows html[data-theme] or the system, as above.
+   The spec tokens (--gb-*) are set per style and mode, then mapped onto the --nm-* tokens once, so every
+   existing screen follows without per-component colours.
+   ===================================================================================================== */
+
+/* Green, light (the Green default) */
+:root[data-style="green"]:not([data-theme="dark"]) {
+  --gb-bg: #f7f6f1; --gb-ink: #1c302c; --gb-surface: #fffefa; --gb-line: #c9d6cd; --gb-accent: #006a59;
+  --gb-head: #173c34; --gb-head-link: #a7ebd8; --gb-head-soft: #d3ebe3; --gb-active: #dcefe7;
+  --gb-syn-math: #2f6fb8; --gb-error: #b4341f;
+  color-scheme: light;
+}
+/* Blue, light */
+:root[data-style="blue"]:not([data-theme="dark"]) {
+  --gb-bg: #f4f6f9; --gb-ink: #1b2a3a; --gb-surface: #fffefc; --gb-line: #c9d3df; --gb-accent: #284e7c;
+  --gb-head: #163357; --gb-head-link: #a4c8f3; --gb-head-soft: #d6e3f3; --gb-active: #dde7f3;
+  --gb-syn-math: #8250df; --gb-error: #b4341f;
+  color-scheme: light;
+}
+/* Dark: chosen explicitly, or by the system when nothing is chosen. */
+:root[data-style="green"][data-theme="dark"] {
+  --gb-bg: #142220; --gb-ink: #e6f4ee; --gb-surface: #1d312d; --gb-line: #48635a; --gb-accent: #8be1cb;
+  --gb-head: #173c34; --gb-head-link: #a7ebd8; --gb-head-soft: #d3ebe3; --gb-active: #2c4a43;
+  --gb-syn-math: #79c0ff; --gb-error: #ff8a73;
+  color-scheme: dark;
+}
+:root[data-style="blue"][data-theme="dark"] {
+  --gb-bg: #0f1823; --gb-ink: #e3ebf5; --gb-surface: #172434; --gb-line: #3a4d66; --gb-accent: #a4c8f3;
+  --gb-head: #0f1d31; --gb-head-link: #a4c8f3; --gb-head-soft: #d6e3f3; --gb-active: #263a54;
+  --gb-syn-math: #d2a8ff; --gb-error: #ff8a73;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style="green"]:not([data-theme]) {
+    --gb-bg: #142220; --gb-ink: #e6f4ee; --gb-surface: #1d312d; --gb-line: #48635a; --gb-accent: #8be1cb;
+    --gb-head: #173c34; --gb-head-link: #a7ebd8; --gb-head-soft: #d3ebe3; --gb-active: #2c4a43;
+    --gb-syn-math: #79c0ff; --gb-error: #ff8a73;
+    color-scheme: dark;
+  }
+  :root[data-style="blue"]:not([data-theme]) {
+    --gb-bg: #0f1823; --gb-ink: #e3ebf5; --gb-surface: #172434; --gb-line: #3a4d66; --gb-accent: #a4c8f3;
+    --gb-head: #0f1d31; --gb-head-link: #a4c8f3; --gb-head-soft: #d6e3f3; --gb-active: #263a54;
+    --gb-syn-math: #d2a8ff; --gb-error: #ff8a73;
+    color-scheme: dark;
+  }
+}
+
+/* One mapping for both styles and both modes (html:root wins over every :root rule above). */
+html:root:is([data-style="green"], [data-style="blue"]) {
+  --gb-muted: color-mix(in srgb, var(--gb-ink) 70%, transparent);
+  --nm-bg: var(--gb-bg);
+  --nm-surface: var(--gb-surface);
+  --nm-surface-2: color-mix(in srgb, var(--gb-surface) 86%, var(--gb-line));
+  --nm-elevated: color-mix(in srgb, var(--gb-surface) 96%, var(--gb-ink));
+  --nm-pane: var(--gb-surface);
+  --nm-pdf-bg: color-mix(in srgb, var(--gb-bg) 82%, var(--gb-line));
+  --nm-line: var(--gb-line);
+  --nm-line-strong: color-mix(in srgb, var(--gb-line) 78%, var(--gb-ink));
+  --nm-text: var(--gb-ink);
+  --nm-text-2: color-mix(in srgb, var(--gb-ink) 85%, var(--gb-surface));
+  --nm-muted: color-mix(in srgb, var(--gb-ink) 70%, var(--gb-surface));
+  --nm-gold: var(--gb-accent);
+  --nm-gold-hover: color-mix(in srgb, var(--gb-accent) 86%, var(--gb-ink));
+  --nm-gold-text: var(--gb-accent);
+  --nm-gold-line: var(--gb-accent);
+  --nm-gold-soft: color-mix(in srgb, var(--gb-accent) 14%, transparent);
+  --nm-on-gold: var(--gb-surface);
+  --nm-chat-user-text: var(--gb-accent);
+  --nm-chat-user-bg: color-mix(in srgb, var(--gb-accent) 10%, var(--gb-surface));
+  --nm-chat-reply-text: var(--gb-ink);
+  --nm-hover: color-mix(in srgb, var(--gb-ink) 5%, transparent);
+  --nm-active: color-mix(in srgb, var(--gb-ink) 9%, transparent);
+  --nm-selected: var(--gb-active);
+  --nm-chip: color-mix(in srgb, var(--gb-line) 45%, var(--gb-surface));
+  --nm-focus: var(--gb-accent);
+  --nm-shadow: 0 1px 3px rgb(0 0 0 / 0.06), 0 10px 28px rgb(0 0 0 / 0.1);
+  --nm-success: #269a75;
+  --nm-warning: #dc8034;
+  --nm-error: var(--gb-error);
+  --nm-syn-command: var(--gb-accent);
+  --nm-syn-bracket: var(--gb-muted);
+  --nm-syn-math: var(--gb-syn-math);
+  --nm-gutter: color-mix(in srgb, var(--gb-ink) 45%, var(--gb-surface));
+  --nm-title: var(--gb-ink);
+  --nm-serif: Georgia, "Times New Roman", serif;
+  --nm-sans: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --nm-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --nm-radius: 0.4rem;
+  /* the spec's own names, for anything written against them */
+  --ink: var(--gb-ink); --surface: var(--gb-surface); --line: var(--gb-line);
+  --head: var(--gb-head); --head-link: var(--gb-head-link); --head-soft: var(--gb-head-soft);
+  --sm-active-bg: var(--gb-active);
+  --bg: var(--gb-bg);
+  --accent: var(--gb-accent);
+}
+
+:root[data-style] a:not([class]) { color: var(--gb-accent); text-underline-offset: 0.2em; }
+:root[data-style] :is(h1, h2) { font-family: var(--nm-serif); font-weight: 500; }
+:root[data-style] .project-main-title { font-weight: 500 !important; letter-spacing: 0; }
+:root[data-style] :is(.btn, button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--gb-accent) !important;
+  outline-offset: 2px;
+}
+:root[data-style] .modal-backdrop { background: rgb(0 0 0 / 0.45) !important; }
+:root[data-style] .landing-page { background: var(--gb-bg) !important; }
+
+/* Header band: the editor's top bar and the Projects page header sit on var(--head) with light text. */
+:root[data-style] .nm-topbar {
+  background: var(--gb-head) !important;
+  border-bottom-color: transparent !important;
+  color: #fffefa;
+  --nm-text: #fffefa;
+  --nm-text-2: var(--gb-head-soft);
+  --nm-muted: var(--gb-head-soft);
+  --nm-gold: var(--gb-head-link);
+  --nm-gold-text: var(--gb-head-link);
+  --nm-gold-line: var(--gb-head-link);
+  --nm-gold-hover: color-mix(in srgb, var(--gb-head-link) 85%, #fff);
+  --nm-on-gold: var(--gb-head);
+  --nm-hover: rgb(255 255 255 / 0.1);
+  --nm-active: rgb(255 255 255 / 0.16);
+  --nm-line: rgb(255 255 255 / 0.22);
+  --nm-line-strong: rgb(255 255 255 / 0.3);
+  --nm-surface: rgb(0 0 0 / 0.16);
+  --nm-surface-2: rgb(0 0 0 / 0.16);
+  --nm-focus: var(--gb-head-link);
+}
+:root[data-style] .nm-topbar :is(.nm-crumb-link, .nm-crumb-sep, .nm-topbar-sep) { color: var(--gb-head-link); }
+:root[data-style] .nm-topbar :focus-visible { outline-color: var(--gb-head-link) !important; }
+/* Dropdowns opened from the band keep the page's colours. */
+:root[data-style] .nm-topbar :is(.ios-dropdown, .ctx-menu, .modal) {
+  --nm-text: var(--gb-ink); --nm-muted: var(--gb-muted); --nm-gold-text: var(--gb-accent); --nm-gold: var(--gb-accent);
+  --nm-hover: color-mix(in srgb, var(--gb-ink) 5%, transparent); --nm-line: var(--gb-line);
+  --nm-line-strong: color-mix(in srgb, var(--gb-line) 78%, var(--gb-ink)); --nm-surface: var(--gb-surface);
+  --nm-on-gold: var(--gb-surface);
+}
+
+:root[data-style] .project-main-header {
+  background: var(--gb-head);
+  color: #fffefa;
+  border-radius: 0.7rem;
+  padding: clamp(1rem, 3vw, 1.6rem) clamp(1rem, 3vw, 1.75rem);
+  --nm-text: #fffefa;
+  --nm-muted: var(--gb-head-soft);
+  --nm-gold: var(--gb-head-link);
+  --nm-gold-text: var(--gb-head-link);
+  --nm-gold-line: var(--gb-head-link);
+  --nm-on-gold: var(--gb-head);
+  --nm-hover: rgb(255 255 255 / 0.1);
+  --nm-active: rgb(255 255 255 / 0.16);
+  --nm-line: rgb(255 255 255 / 0.22);
+  --nm-line-strong: rgb(255 255 255 / 0.28);
+  --nm-surface: rgb(0 0 0 / 0.16);
+  --nm-surface-2: rgb(0 0 0 / 0.16);
+}
+:root[data-style] .project-main-header .project-main-title { color: #fffefa !important; }
+:root[data-style] .project-main-header .ios-dropdown {
+  --nm-text: var(--gb-ink); --nm-gold-text: var(--gb-accent); --nm-hover: color-mix(in srgb, var(--gb-ink) 5%, transparent);
+  --nm-line-strong: color-mix(in srgb, var(--gb-line) 78%, var(--gb-ink));
+}
+
+/* Cards and panels: surface, 1px line, .7rem radius, light shadow. */
+:root[data-style] :is(.project-card, .nm-folders, .carousel-card, .modal) { border-radius: 0.7rem !important; }
+:root[data-style] .project-card { box-shadow: 0 1px 3px rgb(0 0 0 / 0.06) !important; }
+:root[data-style] .project-card:hover { border-color: var(--gb-accent) !important; }
+
+/* ---------- Style switch (Numenor | Green | Blue) ---------- */
+.nm-style-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--nm-line-strong);
+  border-radius: 999px;
+  background: var(--nm-surface-2);
+  flex: none;
+}
+.nm-style-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0.38rem 0.72rem;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--nm-text);
+  font: 600 12px/1 var(--nm-sans);
+  cursor: pointer;
+  white-space: nowrap;
+}
+.nm-style-btn:hover { background: var(--nm-hover); }
+.nm-style-btn[aria-pressed="true"] { background: var(--nm-gold); color: var(--nm-on-gold); }
+.nm-style-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.7); flex: none; }
+/* On a header band (Green/Blue): the spec's translucent pill with an ivory pressed button. */
+:root[data-style] :is(.project-main-header, .nm-topbar) .nm-style-switch,
+.nm-style-switch.on-band {
+  border-color: rgb(255 255 255 / 0.28);
+  background: rgb(0 0 0 / 0.16);
+}
+:root[data-style] :is(.project-main-header, .nm-topbar) .nm-style-btn,
+.nm-style-switch.on-band .nm-style-btn { color: #fffefa; }
+:root[data-style] :is(.project-main-header, .nm-topbar) .nm-style-btn[aria-pressed="true"],
+.nm-style-switch.on-band .nm-style-btn[aria-pressed="true"] { background: #fffefa; color: var(--gb-head, #173c34); }
+.landing-top-bar { gap: 10px; align-items: center; }
+.nm-style-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
+
+@media (max-width: 720px) {
+  .project-main-header-actions { flex-wrap: wrap; min-width: 0; max-width: 100%; }
+  .nm-style-switch { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+}
+@media (max-width: 420px) {
+  :root[data-style] .project-main-header { padding: 0.85rem 0.9rem; }
+  .nm-style-btn { padding: 0.34rem 0.5rem; }
+  .project-main { padding: 14px 12px 10px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  :root[data-style] *, :root[data-style] *::before, :root[data-style] *::after { transition: none !important; animation-duration: 0.01ms !important; }
+}

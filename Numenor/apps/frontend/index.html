@@ -4,6 +4,24 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Numenor</title>
+    <script>
+      /* Colour style (Numenor / Green / Blue) before the first paint, so there is no flash. ?theme=blue or
+         ?style=green in the URL also works and is remembered. Other windows follow through the storage event. */
+      (function () {
+        var KEY = 'numenor-style', root = document.documentElement;
+        function valid(v) { return v === 'green' || v === 'blue' || v === 'numenor' ? v : null; }
+        function apply(v) { if (v === 'green' || v === 'blue') root.setAttribute('data-style', v); else root.removeAttribute('data-style'); }
+        var style = null;
+        try {
+          var q = new URLSearchParams(location.search);
+          style = valid(q.get('style')) || valid(q.get('theme'));
+          if (style) localStorage.setItem(KEY, style);
+          else style = valid(localStorage.getItem(KEY));
+        } catch (e) {}
+        apply(style);
+        window.addEventListener('storage', function (e) { if (e.key === KEY) apply(valid(e.newValue)); });
+      })();
+    </script>
     <link rel="icon" type="image/png" href="/favicon.png" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
   </head>

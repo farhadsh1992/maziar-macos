@@ -38,6 +38,7 @@ import {
 } from './icons';
 import { VersionBadge } from './UpdateNotice';
 import SharedWithMe from './SharedWithMe';
+import StyleSwitch from './StyleSwitch';
 
 const TARGET_FOLDER_KEY = 'numenor.projects.targetFolder';
 
@@ -788,6 +789,7 @@ export default function ProjectPage() {
             {viewFilter === 'trash' && viewCounts.trash > 0 && (
               <button className="btn ghost" onClick={handleEmptyTrash}>{t('清空回收站')}</button>
             )}
+            <StyleSwitch />
             <AIIndicator open={openWorkspaceChat} label={t('Workspace AI')} />
             <div className="ios-select-wrapper">
               <button className="ios-select-trigger" onClick={() => setLangDropdownOpen(!langDropdownOpen)}>

@@ -161,7 +161,7 @@ enum NumenorTheme: String, CaseIterable, Identifiable {
         return "(\(json))[0]"
     }
 
-    static func pageScript(dark: Bool, popOut: Bool, greeting: String, spellLanguage: String = defaultSpellLanguage) -> String {
+    static func pageScript(dark: Bool, popOut: Bool, greeting: String, spellLanguage: String = defaultSpellLanguage, style: NumenorStyle = .numenor) -> String {
         """
         (function () {
           try { if (!localStorage.getItem('numenor-lang')) localStorage.setItem('numenor-lang', 'en-US'); } catch (e) {}
@@ -175,6 +175,18 @@ enum NumenorTheme: String, CaseIterable, Identifiable {
           root.classList.add('nm-theme-switching');
           root.setAttribute('data-theme', \(dark ? "'dark'" : "'light'"));
           requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove('nm-theme-switching'); }); });
+          // Colour style (Numenor / Green / Blue). Numenor's own switch can change it too, so the last change
+          // wins: Maziar's choice is applied only when it differs from the one it applied before.
+          try {
+            var maziarStyle = '\(style.rawValue)';
+            if (localStorage.getItem('numenor-style-maziar') !== maziarStyle) {
+              localStorage.setItem('numenor-style-maziar', maziarStyle);
+              localStorage.setItem('numenor-style', maziarStyle);
+            }
+            var pageStyle = localStorage.getItem('numenor-style');
+            if (pageStyle === 'green' || pageStyle === 'blue') root.setAttribute('data-style', pageStyle);
+            else root.removeAttribute('data-style');
+          } catch (e) {}
 
           // Opening a project is a client-side route change to /editor/<id>. When pop-out is on, turn that
           // into window.open() so the project gets its own Maziar window and the project list stays put.
@@ -243,6 +255,20 @@ enum NumenorTheme: String, CaseIterable, Identifiable {
     }
 }
 
+/// Colour style of the embedded Numenor page, on top of light/dark: Numenor's own navy and gold, or the
+/// Green / Blue study-notes styles (html[data-style] in Numenor's theme.css).
+enum NumenorStyle: String, CaseIterable, Identifiable {
+    case numenor, green, blue
+    var id: String { rawValue }
+    var title: String {
+        switch self {
+        case .numenor: return "Numenor"
+        case .green: return "Green"
+        case .blue: return "Blue"
+        }
+    }
+}
+
 /// The running editor: a small toolbar over the embedded Numenor page.
 private struct NumenorBrowser: View {
     let url: URL
@@ -254,6 +280,7 @@ private struct NumenorBrowser: View {
     @State private var currentURL: URL?
     @State private var showLog = false
     @AppStorage("maziar.openPrism.theme") private var themeRaw = NumenorTheme.auto.rawValue
+    @AppStorage("maziar.openPrism.style") private var styleRaw = NumenorStyle.numenor.rawValue
     @AppStorage("maziar.openPrism.popOutProjects") private var popOutProjects = true
     @AppStorage(NumenorTheme.greetingKey) private var greeting = NumenorTheme.defaultGreeting
     @AppStorage(NumenorTheme.spellLanguageKey) private var spellLanguage = NumenorTheme.defaultSpellLanguage
@@ -261,6 +288,7 @@ private struct NumenorBrowser: View {
     @StateObject private var webViewHolder = WebViewHolder()
 
     private var theme: NumenorTheme { NumenorTheme(rawValue: themeRaw) ?? .auto }
+    private var style: NumenorStyle { NumenorStyle(rawValue: styleRaw) ?? .numenor }
     private var isDark: Bool {
         switch theme {
         case .auto: return colorScheme == .dark
@@ -292,7 +320,7 @@ private struct NumenorBrowser: View {
 
     private func applyPageSettings() {
         guard let view = webViewHolder.view else { return }
-        let script = NumenorTheme.pageScript(dark: isDark, popOut: popOutProjects, greeting: greeting, spellLanguage: spellLanguage)
+        let script = NumenorTheme.pageScript(dark: isDark, popOut: popOutProjects, greeting: greeting, spellLanguage: spellLanguage, style: style)
         let controller = view.configuration.userContentController
         controller.removeAllUserScripts()
         controller.addUserScript(WKUserScript(source: script, injectionTime: .atDocumentStart, forMainFrameOnly: true))
@@ -331,12 +359,17 @@ private struct NumenorBrowser: View {
                         ForEach(NumenorTheme.allCases) { Text($0.title).tag($0.rawValue) }
                     }
                     .pickerStyle(.inline)
+                    Divider()
+                    Picker("Style", selection: $styleRaw) {
+                        ForEach(NumenorStyle.allCases) { Text($0.title).tag($0.rawValue) }
+                    }
+                    .pickerStyle(.inline)
                 } label: {
                     Image(systemName: isDark ? "moon.fill" : "sun.max")
                 }
                 .menuStyle(.borderlessButton)
                 .fixedSize()
-                .help("Light or dark")
+                .help("Light or dark, and colour style (Numenor, Green or Blue)")
                 Menu {
                     Toggle("Open projects in a separate window", isOn: $popOutProjects)
                     Divider()
@@ -377,11 +410,12 @@ private struct NumenorBrowser: View {
                 canGoForward: $canGoForward,
                 isLoading: $isLoading,
                 currentURL: $currentURL,
-                documentStartScript: NumenorTheme.pageScript(dark: isDark, popOut: popOutProjects, greeting: greeting, spellLanguage: spellLanguage)
+                documentStartScript: NumenorTheme.pageScript(dark: isDark, popOut: popOutProjects, greeting: greeting, spellLanguage: spellLanguage, style: style)
             )
         }
         .onChange(of: isDark) { _, _ in applyPageSettings() }
         .onChange(of: popOutProjects) { _, _ in applyPageSettings() }
+        .onChange(of: styleRaw) { _, _ in applyPageSettings() }
         .onChange(of: greeting) { _, _ in applyPageSettings() }
         .onChange(of: spellLanguage) { _, _ in applyPageSettings() }
         .sheet(isPresented: $showLog) {
