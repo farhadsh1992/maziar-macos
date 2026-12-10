@@ -5,6 +5,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
+import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
 import PdfViewer, { type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
 import { IconChevronLeft, IconChevronRight, IconMinus, IconPlus, IconPopIn, IconSync } from './icons';
 
@@ -23,6 +24,7 @@ export type PdfWindowMessage =
 export default function PdfWindowPage() {
   const { projectId = '' } = useParams();
   const { t } = useTranslation();
+  const pdfDimming = usePdfDimming();
   const [pdfUrl, setPdfUrl] = useState('');
   const [title, setTitle] = useState('');
   const [compiling, setCompiling] = useState(false);
@@ -116,6 +118,7 @@ export default function PdfWindowPage() {
         }} title={t('Show the text selected in the PDF (or where you last clicked) in the LaTeX — or double-click the PDF')}>
           <IconSync size={15} /> {t('Source')}
         </button>
+        <PdfDimmingControl {...pdfDimming} disabled={!pdfUrl} />
         <div className="nm-spacer" />
         {compiling && <span className="muted nm-pdf-window-status">{t('编译中...')}</span>}
         <button className="btn nm-primary" disabled={orphan || compiling} onClick={() => send({ type: 'nm-pdf:compile' })}>{t('编译 PDF')}</button>
@@ -134,6 +137,7 @@ export default function PdfWindowPage() {
             ref={viewerRef}
             pdfUrl={pdfUrl}
             spread={false}
+            dimming={pdfDimming.value}
             annotations={[]}
             annotateMode={false}
             onZoomChange={setZoom}

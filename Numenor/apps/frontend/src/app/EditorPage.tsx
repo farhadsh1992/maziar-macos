@@ -34,6 +34,7 @@ import { GlobalWorkerOptions, getDocument, renderTextLayer } from 'pdfjs-dist';
 import pdfWorker from 'pdfjs-dist/build/pdf.worker.min?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 // Maziar: PDF viewer, SyncTeX, compile diagnostics, spelling/grammar.
+import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
 import PdfViewer, { type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
 import { parseLatexLog, diagnosticsExtension, showDiagnostics, revealLine, type LatexDiagnostic } from '../latex/diagnostics';
 import { spellExtension, listVocabulary, onVocabularyChange, removeFromVocabulary, type SpellStatus } from '../latex/spell';
@@ -111,7 +112,22 @@ type InlineEdit =
 
 type CompileEngine = 'pdflatex' | 'xelatex' | 'lualatex' | 'latexmk' | 'tectonic';
 
+const EDITOR_FONTS = {
+  default: ['Theme default', 'var(--nm-mono)'],
+  menlo: ['Menlo', 'Menlo, Monaco, monospace'],
+  consolas: ['Consolas', 'Consolas, Menlo, monospace'],
+  courier: ['Courier New', '"Courier New", monospace'],
+  system: ['System sans-serif', 'system-ui, sans-serif'],
+  arial: ['Arial', 'Arial, sans-serif'],
+  georgia: ['Georgia', 'Georgia, serif']
+} as const;
+
+type EditorFont = keyof typeof EDITOR_FONTS;
+
 type AppSettings = {
+  editorFont: EditorFont;
+  editorColor: string;
+  editorBold: boolean;
   compileEngine: CompileEngine;
   latex: LatexOptions;
   latexTextFiles: Record<string, boolean>;
@@ -137,6 +153,9 @@ const RIGHT_VIEW_OPTIONS = (t: (key: string) => string) => [
 
 const SETTINGS_KEY = 'numenor-settings-v1';
 const DEFAULT_SETTINGS: AppSettings = {
+  editorFont: 'default',
+  editorColor: '',
+  editorBold: false,
   compileEngine: 'pdflatex',
   latex: defaultLatexOptions,
   latexTextFiles: {}
@@ -163,6 +182,11 @@ function loadSettings(): AppSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      editorFont: typeof parsed.editorFont === 'string' && Object.prototype.hasOwnProperty.call(EDITOR_FONTS, parsed.editorFont)
+        ? parsed.editorFont : DEFAULT_SETTINGS.editorFont,
+      editorColor: typeof parsed.editorColor === 'string' && /^#[0-9a-f]{6}$/i.test(parsed.editorColor)
+        ? parsed.editorColor : DEFAULT_SETTINGS.editorColor,
+      editorBold: parsed.editorBold === true,
       latex: { ...defaultLatexOptions, ...parsed.latex },
       latexTextFiles: parsed.latexTextFiles ?? {},
       compileEngine
@@ -812,11 +836,13 @@ const editorTheme = EditorView.theme(
       color: 'var(--nm-text)'
     },
     '.cm-scroller': {
-      fontFamily: 'var(--nm-mono)',
+      fontFamily: 'var(--editor-font-family, var(--nm-mono))',
       fontSize: 'var(--editor-font-size, 11px)',
       lineHeight: '1.65'
     },
     '.cm-content': {
+      color: 'var(--editor-text-color, var(--nm-text))',
+      fontWeight: 'var(--editor-font-weight, normal)',
       padding: '14px 16px 40px 8px',
       caretColor: 'var(--nm-gold)'
     },
@@ -1133,6 +1159,7 @@ export default function EditorPage() {
   const [pdfFitWidth, setPdfFitWidth] = useState(true);
   const [pdfFitScale, setPdfFitScale] = useState<number | null>(null);
   const [pdfSpread, setPdfSpread] = useState(false);
+  const pdfDimming = usePdfDimming();
   const [pdfOutline, setPdfOutline] = useState<{ title: string; page?: number; level: number }[]>([]);
   const [pdfAnnotations, setPdfAnnotations] = useState<{ id: string; page: number; x: number; y: number; text: string }[]>([]);
   const [pdfAnnotateMode, setPdfAnnotateMode] = useState(false);
@@ -1224,6 +1251,9 @@ export default function EditorPage() {
       return 11;
     }
   });
+  useEffect(() => {
+    cmViewRef.current?.requestMeasure();
+  }, [editorFontSize, settings.editorFont, settings.editorBold]);
   const editorZoomRef = useRef<(delta: number | 'reset') => void>(() => {});
   const [visionMode, setVisionMode] = useState<'equation' | 'table' | 'figure' | 'algorithm' | 'ocr'>('equation');
   const [visionFile, setVisionFile] = useState<File | null>(null);
@@ -6095,7 +6125,12 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                   </button>
                 </div>
               )}
-              <div ref={editorHostRef} className="editor-host" style={{ '--editor-font-size': `${editorFontSize}px` } as React.CSSProperties} />
+              <div ref={editorHostRef} className="editor-host" style={{
+                '--editor-font-size': `${editorFontSize}px`,
+                '--editor-font-family': EDITOR_FONTS[settings.editorFont][1],
+                '--editor-text-color': settings.editorColor || undefined,
+                '--editor-font-weight': settings.editorBold ? 'bold' : 'normal'
+              } as CSSProperties} />
               <div className="editor-hint muted">{t('快捷键: Option/Alt + / 或 Cmd/Ctrl + Space 补全；Cmd/Ctrl + / 注释；Cmd/Ctrl + F 搜索；Cmd/Ctrl + S 保存')} · {t('Cmd/Ctrl + Shift + J: show in PDF')}</div>
               {(inlineSuggestionText || isSuggesting) && suggestionPos && (
                 <div
@@ -6235,11 +6270,13 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                     <button className="nm-icon-btn" onClick={popOutPdf} title={t('Open the PDF in a separate window — the editor gets the full width')} aria-label={t('Open PDF in a separate window')}><IconPopOut size={16} /></button>
                     <button className="nm-icon-btn" onClick={downloadPdf} disabled={!pdfUrl} title={t('下载 PDF')} aria-label={t('下载 PDF')}><IconDownload size={16} /></button>
                     <div className="nm-menu">
-                      <button className="nm-icon-btn borderless" onClick={() => setNmMenu(nmMenu === 'pdfmore' ? '' : 'pdfmore')} aria-haspopup="menu" aria-label={t('More PDF tools')}><IconDots size={18} /></button>
+                      <button className="nm-icon-btn borderless" onClick={() => setNmMenu(nmMenu === 'pdfmore' ? '' : 'pdfmore')} aria-expanded={nmMenu === 'pdfmore'} aria-label={t('More PDF tools')}><IconDots size={18} /></button>
                       {nmMenu === 'pdfmore' && (
                         <>
                           <div className="nm-menu-backdrop" onClick={() => setNmMenu('')} />
-                          <div className="nm-menu-list" role="menu" onClick={() => setNmMenu('')}>
+                          <div className="nm-menu-list" onClick={() => setNmMenu('')}>
+                            <PdfDimmingControl {...pdfDimming} disabled={!pdfUrl} />
+                            <div className="nm-menu-sep" />
                             <button className={`nm-menu-item ${pdfSpread ? 'on' : ''}`} disabled={!pdfUrl} onClick={() => setPdfSpread((prev) => !prev)}>{pdfSpread ? '✓ ' : ''}{t('双页')}</button>
                             <button className={`nm-menu-item ${pdfAnnotateMode ? 'on' : ''}`} disabled={!pdfUrl} onClick={() => setPdfAnnotateMode((prev) => !prev)}>{pdfAnnotateMode ? '✓ ' : ''}{t('注释')}</button>
                             <div className="nm-menu-sep" />
@@ -6344,6 +6381,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                       ref={pdfViewerRef}
                       pdfUrl={pdfUrl}
                       spread={pdfSpread}
+                      dimming={pdfDimming.value}
                       onOutline={handlePdfOutline}
                       onZoomChange={setPdfZoom}
                       onPageChange={(page, total) => setPdfPage({ page, total })}
@@ -6935,6 +6973,53 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                   </div>
                 </div>
               )}
+              <fieldset className="nm-latex-settings">
+                <legend>{t('Editor appearance')}</legend>
+                <label className="nm-appearance-row">
+                  {t('Font family')}
+                  <select className="input" value={settings.editorFont}
+                    onChange={(event) => {
+                      const editorFont = event.currentTarget.value as EditorFont;
+                      setSettings((previous) => ({ ...previous, editorFont }));
+                    }}>
+                    {Object.entries(EDITOR_FONTS).map(([id, [label]]) => (
+                      <option key={id} value={id}>{t(label)}</option>
+                    ))}
+                  </select>
+                </label>
+                <label className="nm-appearance-row">
+                  {t('Font size (px)')}
+                  <input type="range" min={8} max={32} step={1} value={editorFontSize}
+                    onChange={(event) => setEditorFontSize(event.currentTarget.valueAsNumber)} />
+                  <span>{editorFontSize}</span>
+                </label>
+                <div className="nm-appearance-row">
+                  <label>
+                    {t('Font color')}
+                    <input type="color" value={settings.editorColor || '#222222'}
+                      onChange={(event) => {
+                        const editorColor = event.currentTarget.value;
+                        setSettings((previous) => ({ ...previous, editorColor }));
+                      }} />
+                  </label>
+                  <button type="button" className="btn small ghost" disabled={!settings.editorColor}
+                    onClick={() => setSettings((previous) => ({ ...previous, editorColor: '' }))}>
+                    {t('Use theme color')}
+                  </button>
+                </div>
+                <label className="nm-latex-switch">
+                  <input type="checkbox" checked={settings.editorBold}
+                    onChange={(event) => {
+                      const editorBold = event.currentTarget.checked;
+                      setSettings((previous) => ({ ...previous, editorBold }));
+                    }} />
+                  {t('Bold text')}
+                </label>
+              </fieldset>
+              <fieldset className="nm-latex-settings">
+                <legend>{t('PDF Preview')}</legend>
+                <PdfDimmingControl {...pdfDimming} />
+              </fieldset>
               <fieldset className="nm-latex-settings">
                 <legend>{t('Editor')} / LaTeX</legend>
                 {(Object.keys(latexOptions) as (keyof LatexOptions)[]).map((key) => (

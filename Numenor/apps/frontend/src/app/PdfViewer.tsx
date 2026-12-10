@@ -9,7 +9,7 @@
 //    pointer; plain wheel/trackpad scrolling is left alone. Space+drag or middle-button drag pans.
 //  * Double-click (or Cmd/Ctrl+click) a spot to jump to its LaTeX source via SyncTeX; `revealBox` scrolls to
 //    and briefly highlights a SyncTeX position coming the other way.
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, type RefObject } from 'react';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, type CSSProperties, type RefObject } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getDocument, renderTextLayer, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist';
 
@@ -43,6 +43,7 @@ type Annotation = { id: string; page: number; x: number; y: number; text: string
 type Props = {
   pdfUrl: string;
   spread: boolean;
+  dimming: number;
   annotations: Annotation[];
   annotateMode: boolean;
   onAddAnnotation?: (page: number, x: number, y: number) => void;
@@ -94,7 +95,7 @@ function loadZoom(): { mode: PdfZoomMode; scale: number } {
 }
 
 const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
-  { pdfUrl, spread, annotations, annotateMode, onAddAnnotation, onOutline, onZoomChange, onReverseSync, rememberKey, onPageChange, containerRef: externalRef },
+  { pdfUrl, spread, dimming, annotations, annotateMode, onAddAnnotation, onOutline, onZoomChange, onReverseSync, rememberKey, onPageChange, containerRef: externalRef },
   ref
 ) {
   const { t } = useTranslation();
@@ -904,7 +905,10 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     }
   }), [containerRef, zoomTo]);
 
-  return <div className={`pdf-preview ${annotateMode ? 'annotate' : ''}`} ref={containerRef} />;
+  return (
+    <div className={`pdf-preview ${annotateMode ? 'annotate' : ''}${dimming ? ' pdf-dimmed' : ''}`} ref={containerRef}
+      style={{ '--pdf-dimming': dimming ? `${dimming}%` : undefined } as CSSProperties} />
+  );
 });
 
 export default PdfViewer;

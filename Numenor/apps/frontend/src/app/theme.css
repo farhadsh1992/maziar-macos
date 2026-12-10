@@ -3276,3 +3276,39 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 @media (prefers-reduced-motion: reduce) {
   :root[data-style] *, :root[data-style] *::before, :root[data-style] *::after { transition: none !important; animation-duration: 0.01ms !important; }
 }
+
+.nm-appearance-row,
+.nm-appearance-row label,
+.nm-pdf-dimming {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.nm-pdf-dimming {
+  padding: 4px 8px;
+  font-size: 12px;
+}
+
+.nm-pdf-dimming input {
+  width: 88px;
+}
+
+.nm-appearance-row input,
+.nm-pdf-dimming input {
+  accent-color: var(--nm-gold-line);
+}
+
+.pdf-preview.pdf-dimmed .pdf-page {
+  background: color-mix(in srgb, black var(--pdf-dimming), white) !important;
+}
+
+.pdf-preview.pdf-dimmed .pdf-canvas {
+  filter: brightness(calc(100% - var(--pdf-dimming)));
+}
+
+.nm-appearance-row .input {
+  width: auto;
+  max-width: 100%;
+}
