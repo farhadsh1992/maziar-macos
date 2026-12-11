@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useState, type React
 import { getCollabToken, listProjects, type ProjectMeta } from '../api/client';
 
 type Client = { id: string; label: string; status: 'pending' | 'approved' | 'denied'; projects: string[]; canPropose: boolean };
-type Access = { enabled: boolean; hasPassphrase: boolean; clients: Client[]; grants: { projectId: string }[] };
+type Access = { enabled: boolean; clients: Client[]; grants: { projectId: string }[] };
 const OpenSettings = createContext<(id?: string) => void>(() => {});
 export function useOpenMCPSettings() { return useContext(OpenSettings); }
 
@@ -65,7 +65,6 @@ function MCPSettings({ access, setAccess, initialClient, onClose }: {
 }) {
   const [projects, setProjects] = useState<ProjectMeta[]>([]);
   const [draft, setDraft] = useState<Client | undefined>(() => access?.clients.find((client) => client.id === initialClient));
-  const [passphrase, setPassphrase] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   useEffect(() => {
@@ -82,9 +81,8 @@ function MCPSettings({ access, setAccess, initialClient, onClose }: {
     setError('');
     setBusy(true);
     try {
-      const next = await request({ ...action, passphrase });
+      const next = await request(action);
       setAccess(next);
-      setPassphrase('');
       if (clientId) setDraft(next.clients.find((client) => client.id === clientId));
     } catch (failure) { setError((failure as Error).message); }
     finally { setBusy(false); }
@@ -96,10 +94,6 @@ function MCPSettings({ access, setAccess, initialClient, onClose }: {
       <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto', display: 'grid', gap: 12 }}>
         {error && <div className="share-error" role="alert">{error}</div>}
         {access && <>
-          <label>{access.hasPassphrase ? 'Owner passphrase' : 'Set an owner passphrase (at least 12 characters)'}
-            <input className="input" type="password" value={passphrase} autoComplete={access.hasPassphrase ? 'current-password' : 'new-password'}
-              onChange={(event) => setPassphrase(event.target.value)} />
-          </label>
           <div><strong>MCP is {access.enabled ? 'on' : 'off'}</strong>{' '}
             <button className="btn" disabled={busy} onClick={() => save({ action: 'toggle', enabled: !access.enabled })}>Turn {access.enabled ? 'off for all clients' : 'on'}</button>
           </div>

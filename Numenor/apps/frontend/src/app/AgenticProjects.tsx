@@ -17,7 +17,7 @@ type Preview = {
     conflicts: { taskId: string; reason: string; remainingMinutes?: number }[]; assumptions: string[] }) | null;
   decidedAt?: string; decidedBy?: string;
 };
-type Overview = { tasks: Task[]; proposals: Preview[]; timeZone: string; shared: boolean; hasPassphrase: boolean };
+type Overview = { tasks: Task[]; proposals: Preview[]; timeZone: string; shared: boolean };
 type Change = { taskId?: string; fields: Fields };
 type Draft = { changes: Change[]; plan?: Plan; projectFields?: { name: string; tags: string }; proposal?: Preview };
 
@@ -28,7 +28,6 @@ export default function AgenticProjects({ projectId, onClose }: { projectId: str
   const openMCPSettings = useOpenMCPSettings();
   const [data, setData] = useState<Overview>();
   const [timeZone, setTimeZone] = useState('');
-  const [passphrase, setPassphrase] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [draft, setDraft] = useState<Draft>();
@@ -60,8 +59,7 @@ export default function AgenticProjects({ projectId, onClose }: { projectId: str
     setBusy(true);
     setError('');
     try {
-      const result = await request({ action, passphrase, ...values });
-      setPassphrase('');
+      const result = await request({ action, ...values });
       setData(result);
       done?.(result);
     } catch (failure) {
@@ -85,10 +83,6 @@ export default function AgenticProjects({ projectId, onClose }: { projectId: str
       <div className="modal-body" style={{ maxHeight: '75vh', overflowY: 'auto', display: 'grid', gap: 12 }}>
         {error && <div className="share-error" role="alert">{error}</div>}
         {data && <>
-          <label>{data.hasPassphrase ? 'Owner passphrase' : 'Set an owner passphrase (at least 12 characters)'}
-            <input className="input" type="password" autoComplete={data.hasPassphrase ? 'current-password' : 'new-password'}
-              value={passphrase} onChange={(event) => setPassphrase(event.target.value)} />
-          </label>
           <label>Planning time zone <input className="input" value={timeZone || data.timeZone} onChange={(event) => setTimeZone(event.target.value)} /></label>
           <div>
             <button className="btn" disabled={busy} onClick={() => submit('share', { shared: true, timeZone: timeZone || data.timeZone }, () => setTimeZone(''))}>

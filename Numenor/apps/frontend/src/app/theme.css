@@ -2255,13 +2255,22 @@ button.nm-brand-btn:hover { background: var(--nm-hover); }
 
 .modal.nm-share-modal { width: min(640px, calc(100vw - 32px)); max-height: calc(100vh - 64px); display: flex; flex-direction: column; }
 .nm-share-modal .modal-header > div:first-child { font-family: var(--nm-serif); font-size: 18px; font-weight: 700; }
-.nm-share-body { display: flex; flex-direction: column; gap: 12px; overflow: auto; }
+.nm-share-body { display: flex; flex-direction: column; gap: 12px; min-height: 0; overflow: auto; }
 .nm-share-form { display: grid; grid-template-columns: 1fr 1.3fr auto auto; gap: 8px; }
 .nm-share-form .input { min-width: 0; height: 34px; padding: 0 10px; }
 .nm-share-role { height: 34px; padding: 0 8px; }
 .nm-share-role.small { height: 30px; font-size: 12.5px; width: auto; }
 .nm-share-section-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.06em; color: var(--nm-muted); margin-top: 4px; }
-.nm-share-people { display: flex; flex-direction: column; border: 1px solid var(--nm-line); border-radius: var(--nm-radius); overflow: hidden; }
+.nm-share-people {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  max-height: min(320px, 40vh);
+  border: 1px solid var(--nm-line);
+  border-radius: var(--nm-radius);
+  overflow-y: auto;
+}
+.nm-share-people > * { flex-shrink: 0; }
 .nm-share-person { display: flex; align-items: center; gap: 10px; padding: 9px 12px; border-top: 1px solid var(--nm-line); }
 .nm-share-person:first-child { border-top: none; }
 .nm-share-person.new { background: var(--nm-gold-soft); }

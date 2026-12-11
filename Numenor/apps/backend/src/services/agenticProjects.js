@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID, scryptSync, timingSafeEqual, createHash } from 'node:crypto';
+import { randomUUID, createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { STATE_DIR, OWNER_NAME } from '../config/constants.js';
@@ -244,22 +244,6 @@ function checkFresh(proposal, tasks, grant) {
   }
 }
 
-let failures = 0;
-let retryAt = 0;
-function ownerCheck(state, passphrase) {
-  if (Date.now() < retryAt) fail('Too many attempts. Try again shortly.', 429);
-  if (typeof passphrase !== 'string' || passphrase.length > 200 || passphrase.length < 12) fail('Use an owner passphrase of 12–200 characters.', 403);
-  if (!state.owner) {
-    const salt = randomBytes(24).toString('hex');
-    state.owner = { salt, digest: scryptSync(passphrase, salt, 32).toString('hex') };
-  } else if (!timingSafeEqual(Buffer.from(state.owner.digest, 'hex'), scryptSync(passphrase, state.owner.salt, 32))) {
-    failures++;
-    if (failures >= 5) { retryAt = Date.now() + 30000; failures = 0; }
-    fail('Incorrect owner passphrase.', 403);
-  }
-  failures = 0;
-}
-
 async function searchProject({ root }, query) {
   const needle = cleanText(query, 200).toLowerCase();
   if (!needle) return [];
@@ -315,10 +299,9 @@ export function connectAgentClient(identity) {
 
 export function agentClientSettings(input) {
   return transaction(async (state) => {
-    const overview = () => ({ enabled: state.mcpEnabled !== false, hasPassphrase: Boolean(state.owner),
+    const overview = () => ({ enabled: state.mcpEnabled !== false,
       clients: clientsFor(state), grants: state.grants });
     if (!input) return { value: overview() };
-    ownerCheck(state, input.passphrase);
     if (input.action === 'toggle') {
       if (typeof input.enabled !== 'boolean') fail('Choose whether MCP is enabled.');
       state.mcpEnabled = input.enabled;
@@ -434,12 +417,11 @@ export async function agentProjectOwner(id, action, input = {}) {
     const tasks = tasksFor(state, id);
     const grant = state.grants.find((item) => item.projectId === id);
     const overview = () => ({ project: entry.public, tasks: tasksFor(state, id), shared: state.grants.some((item) => item.projectId === id),
-      timeZone: state.grants.find((item) => item.projectId === id)?.timeZone ?? 'Europe/Lisbon', hasPassphrase: Boolean(state.owner),
+      timeZone: state.grants.find((item) => item.projectId === id)?.timeZone ?? 'Europe/Lisbon',
       proposals: state.proposals.filter((item) => item.project.id === id).map((item) => committedProposal(item, entry.meta, entry.public.openPath)).map((item) => ({
         ...item, stale: item.status === 'pending' && (item.grantVersion !== (item.local ? null : state.grants.find((g) => g.projectId === id)?.version) || item.revision !== revision(tasksFor(state, id)) || staleProject(item, entry.meta) || !currentProposalClient(state, item))
       })).reverse() });
     if (!action) return { value: overview() };
-    ownerCheck(state, input.passphrase);
     if (action === 'share') {
       if (typeof input.shared !== 'boolean' || typeof input.timeZone !== 'string' || input.timeZone.length > 80) fail('Invalid sharing settings.');
       try { today(input.timeZone); } catch { fail('Enter a valid IANA time zone.'); }

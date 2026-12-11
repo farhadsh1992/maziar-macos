@@ -11,7 +11,6 @@ process.env.NUMENOR_STATE_DIR = path.join(root, 'state');
 process.env.NUMENOR_OWNER_NAME = 'Fixture Owner';
 const { registerAgenticRoutes } = await import('../src/routes/agentic.js');
 const app = Fastify();
-const passphrase = 'fixture owner passphrase';
 const origin = 'http://localhost:80';
 let auth;
 const identity = { key: 'a'.repeat(64), label: 'MAX Agentic' };
@@ -37,7 +36,7 @@ after(async () => {
 function owner(action, input = {}, headers = {}, id = 'shared') {
   return app.inject({ url: '/api/max-agentic/owner/' + id, method: action ? 'POST' : 'GET',
     headers: { host: 'localhost:80', 'x-numenor-owner': 'review', ...(action ? { origin } : {}), ...headers },
-    ...(action ? { payload: { action, passphrase, ...input } } : {}) });
+    ...(action ? { payload: { action, ...input } } : {}) });
 }
 
 function call(name, args = {}, headers = {}) {
@@ -48,7 +47,7 @@ function call(name, args = {}, headers = {}) {
 function settings(payload) {
   return app.inject({ url: '/api/max-agentic/settings', method: payload ? 'POST' : 'GET',
     headers: { host: 'localhost:80', 'x-numenor-owner': 'review', ...(payload ? { origin } : {}) },
-    ...(payload ? { payload: { ...payload, passphrase } } : {}) });
+    ...(payload ? { payload } : {}) });
 }
 
 function connect(client = identity) {
@@ -74,7 +73,6 @@ test('scoped MCP reads, previews, decisions, drafts, and retry handling', async 
   assert.equal((await owner(undefined, {}, { origin: 'https://foreign.example' })).statusCode, 403);
   assert.equal((await owner('share', { shared: true, timeZone: 'Europe/Lisbon' }, { authorization: auth })).statusCode, 403);
   await result(owner('share', { shared: true, timeZone: 'Europe/Lisbon' }));
-  assert.equal((await owner('share', { shared: false, timeZone: 'Europe/Lisbon', passphrase: 'incorrect passphrase' })).statusCode, 403);
   const permissions = { action: 'client', id: registration.id, projects: [projectId] };
   await result(settings({ ...permissions, status: 'denied', canPropose: false }));
   assert.equal((await result(connect())).status, 'denied');

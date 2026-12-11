@@ -1,6 +1,6 @@
 // "Share" in the editor: invite people one by one (name + email, can edit / can view), email them their
 // link, see who has access and when they last opened it, change their role or remove their access.
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   clearMailSettings,
@@ -52,6 +52,7 @@ function ago(iso: string | null, t: (k: string, o?: Record<string, unknown>) => 
 
 export default function ShareDialog({ projectId, projectName, onClose, onStatus }: Props) {
   const { t } = useTranslation();
+  const peopleHeadingId = useId();
   const [share, setShare] = useState<ShareState | null>(null);
   const [invites, setInvites] = useState<Invite[]>([]);
   const [owner, setOwner] = useState('');
@@ -375,8 +376,8 @@ export default function ShareDialog({ projectId, projectName, onClose, onStatus 
           </div>
           {(error || share?.error) && <div className="share-error">{error || share?.error}</div>}
 
-          <div className="nm-share-section-title">{t('People with access')}</div>
-          <div className="nm-share-people">
+          <div className="nm-share-section-title" id={peopleHeadingId}>{t('People with access')}</div>
+          <div className="nm-share-people" role="region" aria-labelledby={peopleHeadingId} tabIndex={0}>
             <div className="nm-share-person owner">
               <span className="nm-avatar">{initials(owner || 'You')}</span>
               <div className="nm-share-who">

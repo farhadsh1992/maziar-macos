@@ -1326,12 +1326,15 @@ export default function EditorPage() {
   const inlineAnchorRef = useRef<number | null>(null);
   const applyingSuggestionRef = useRef(false);
   const suppressDirtyRef = useRef(false);
+  // Set by typing in the editor, cleared when a compile starts: the 2-minute auto-compile skips when nothing changed.
+  const editedSinceCompileRef = useRef(false);
   const typewriterTimerRef = useRef<number | null>(null);
   const requestSuggestionRef = useRef<() => void>(() => {});
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
   const saveActiveFileRef = useRef<() => void>(() => {});
+  const saveActiveFileSilentRef = useRef<() => Promise<void>>(async () => {});
   const gridRef = useRef<HTMLDivElement | null>(null);
   const editorSplitRef = useRef<HTMLDivElement | null>(null);
   const pdfContainerRef = useRef<HTMLDivElement | null>(null);
@@ -1536,6 +1539,7 @@ export default function EditorPage() {
         const value = update.state.doc.toString();
         const programmatic = suppressDirtyRef.current;
         setEditorValue(value);
+        if (!programmatic) editedSinceCompileRef.current = true;
         if (!programmatic && !collabActiveRef.current) {
           setIsDirty(true);
         } else {
@@ -2162,6 +2166,7 @@ export default function EditorPage() {
 
   useEffect(() => {
     saveActiveFileRef.current = () => saveActiveFile();
+    saveActiveFileSilentRef.current = () => saveActiveFile({ silent: true });
   }, [saveActiveFile]);
 
   useEffect(() => {
@@ -3419,6 +3424,7 @@ export default function EditorPage() {
 
   const compile = async () => {
     if (!projectId) return;
+    editedSinceCompileRef.current = false;
     setIsCompiling(true);
     setStatus(t('编译中...'));
     try {
@@ -3494,6 +3500,26 @@ export default function EditorPage() {
     autoCompiledRef.current = projectId;
     compileRef.current().catch(() => {});
   }, [projectId, mainFile, mainCandidates, activeFileLoaded]);
+
+  // Maziar: every 2 minutes, save the open file and recompile — but only when something was edited
+  // since the last compile, so an idle project isn't recompiled over and over.
+  const isCompilingRef = useRef(false);
+  isCompilingRef.current = isCompiling;
+  // Another computer changed a file and you haven't chosen which version to keep: don't save over it.
+  const externalChangeRef = useRef(externalChange);
+  externalChangeRef.current = externalChange;
+  useEffect(() => {
+    if (!projectId || viewOnly) return;
+    const timer = window.setInterval(() => {
+      if (!editedSinceCompileRef.current || isCompilingRef.current) return;
+      if (document.hidden || externalChangeRef.current) return;
+      (async () => {
+        try { await saveActiveFileSilentRef.current(); } catch { /* compile still uses what's on disk */ }
+        await compileRef.current();
+      })().catch(() => {});
+    }, 2 * 60 * 1000);
+    return () => window.clearInterval(timer);
+  }, [projectId, viewOnly]);
 
   const selectionText = useMemo(() => {
     const [start, end] = selectionRange;

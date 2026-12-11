@@ -44,7 +44,9 @@ but it runs perfectly well on its own.
   BibTeX runs from the project folder like on Overleaf, so paths such as `\bibliography{./references}` work.
   The main file can be any `.tex` file, or a `.txt` / `.ltx` file that starts with `\documentclass` (as some
   Overleaf projects have); the choice is saved in the project, so it is the same for everyone.
-  Opening a project compiles it and shows the PDF where you last left it.
+  Opening a project compiles it and shows the PDF where you last left it. Edits save on their own a moment
+  after you stop typing, and every 2 minutes the editor saves and recompiles if anything changed since the
+  last compile (not while the window is hidden, or while a change from another computer is waiting for you).
 - **PDF viewer** — keeps your page, position and zoom across recompiles; pinch or Cmd/Ctrl + scroll zooms
   around the pointer; fit width / fit page; Space + drag to pan.
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
