@@ -77,6 +77,12 @@ but it runs perfectly well on its own.
   table, and note styling, equation and table folds and previews, and the Outline independently.
   Comment headings such as `%%h1/g> Experiments` support sizes `h1` through `h5` and green, red,
   blue, purple, and orange (`g`, `r`, `b`, `p`, `o`). Use `%%h2/>` for the normal editor text color.
+  The same settings page has a **Comment rules (%) and suggestions** box that sums these rules up.
+- **Suggestions while typing** — `%%` lists every heading marker and the `%%%` note; `\ref{` (and `\eqref`,
+  `\cref`, …) lists the labels of all project files; `\cite{` (and `\citep`, `\citet`, …, also after a comma)
+  lists the keys of the project's `.bib` files with author and year; `\label{` proposes a name from its place
+  (`fig:`, `tab:`, `eq:`, `sec:` plus words of the caption or heading); `\includegraphics{`, `\input{`, `\include{`
+  and `\bibliography{` complete project paths folder by folder, folders first — picking a folder opens its contents.
 - **AI & Models** — open **Numenor Settings → AI & Models** to configure a provider. Click the glowing star
   in the editor toolbar to open **Chat**. AI starts Off. Choose a managed Qwen3 model, Apple's system model, Ollama, an OpenAI-compatible endpoint
   such as a llama.cpp server, or Gemini. Provider selection and remote connection tests are explicit.

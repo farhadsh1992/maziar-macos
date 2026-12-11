@@ -23,6 +23,8 @@ import {
 } from '../latex/editorStructure';
 import { blockKind, parseLatexStructure, type LatexHeading } from '../latex/structure';
 import { tableSnippet } from '../latex/table';
+import { projectCompletionSource } from '../latex/projectCompletions';
+import { LatexCommentHelp } from './LatexCommentHelp';
 import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, DecorationSet, WidgetType, keymap, gutter, GutterMarker } from '@codemirror/view';
 import { search, searchKeymap, openSearchPanel } from '@codemirror/search';
@@ -1084,6 +1086,25 @@ export default function EditorPage() {
   const [files, setFiles] = useState<Record<string, string>>({});
   const filesRef = useRef(files);
   filesRef.current = files;
+  // Maziar: project-aware suggestions (%% markers, \ref labels, \cite keys, \label names, figure paths).
+  const treeRef = useRef(tree);
+  treeRef.current = tree;
+  const projectIdRef = useRef(projectId);
+  projectIdRef.current = projectId;
+  const completionTextCache = useRef(new Map<string, { at: number; text: string }>());
+  const projectCompletions = useMemo(() => projectCompletionSource({
+    items: () => treeRef.current,
+    activePath: () => activePathRef.current,
+    read: async (path) => {
+      const open = filesRef.current[path];
+      if (typeof open === 'string') return open;
+      const hit = completionTextCache.current.get(path);
+      if (hit && Date.now() - hit.at < 30000) return hit.text;
+      const { content } = await getFile(projectIdRef.current, path);
+      completionTextCache.current.set(path, { at: Date.now(), text: content });
+      return content;
+    }
+  }), []);
   const [editorValue, setEditorValue] = useState<string>('');
   // Text loaded from outside the editor (file open, AI edits) waits here until the effect below puts it into
   // CodeMirror. The editor's own keystrokes never round-trip back: when typing outpaced React, the stale
@@ -1713,7 +1734,7 @@ export default function EditorPage() {
         strongComments(),
         spellCompartment.of([]),
         search(),
-        autocompletion({ override: [latexCompletionSource] }),
+        autocompletion({ override: [latexCompletionSource, projectCompletions] }),
         updateListener,
         keymapExtension
       ]
@@ -7146,6 +7167,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                     {t(latexOptions[key])}
                   </label>
                 ))}
+                <LatexCommentHelp />
               </fieldset>
               <CompilerSetup />
               <div className="field">

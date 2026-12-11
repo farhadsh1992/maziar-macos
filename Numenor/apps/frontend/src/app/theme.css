@@ -3321,3 +3321,21 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   width: auto;
   max-width: 100%;
 }
+
+/* Settings → Editor / LaTeX: the % comment rules (LatexCommentHelp.tsx) */
+.nm-comment-help { border-top: 1px solid var(--nm-line); padding-top: 9px; font-size: 12.5px; line-height: 1.5; }
+.nm-comment-help summary { cursor: pointer; font-weight: 650; }
+.nm-comment-help p { margin: 7px 0; }
+.nm-comment-help table { width: 100%; border-collapse: collapse; margin-top: 6px; }
+.nm-comment-help td { padding: 5px 6px; vertical-align: top; border-bottom: 1px solid var(--nm-line); }
+.nm-comment-help td:first-child { white-space: nowrap; width: 1%; }
+.nm-comment-help code { font-family: ui-monospace, Menlo, monospace; font-size: 12px; }
+.nm-comment-help .nm-ch-note { color: var(--nm-latex-note-g); font-weight: 700; }
+.nm-comment-help .nm-ch-color { display: inline-block; margin-right: 8px; font-weight: 650; }
+.nm-comment-help .nm-ch-g { color: var(--nm-latex-note-g); }
+.nm-comment-help .nm-ch-r { color: var(--nm-latex-note-r); }
+.nm-comment-help .nm-ch-b { color: var(--nm-latex-note-b); }
+.nm-comment-help .nm-ch-p { color: var(--nm-latex-note-p); }
+.nm-comment-help .nm-ch-o { color: var(--nm-latex-note-o); }
+.nm-comment-help .nm-ch-sub { font-weight: 650; margin-top: 10px; }
+.nm-comment-help ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
