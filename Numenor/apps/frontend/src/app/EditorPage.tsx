@@ -795,7 +795,9 @@ const envDepthField = StateField.define<number[]>({
   create: computeEnvDepths,
   update(value, transaction) {
     if (transaction.docChanged || transaction.startState.facet(language) !== transaction.state.facet(language)) {
-      return computeEnvDepths(transaction.state);
+      const next = computeEnvDepths(transaction.state);
+      // Keep the old array when nothing moved, so the scope gutter isn't redrawn on every keystroke.
+      return next.length === value.length && next.every((depth, i) => depth === value[i]) ? value : next;
     }
     return value;
   }
@@ -1083,6 +1085,16 @@ export default function EditorPage() {
   const filesRef = useRef(files);
   filesRef.current = files;
   const [editorValue, setEditorValue] = useState<string>('');
+  // Text loaded from outside the editor (file open, AI edits) waits here until the effect below puts it into
+  // CodeMirror. The editor's own keystrokes never round-trip back: when typing outpaced React, the stale
+  // value used to replace the whole document, which made the editor jump.
+  const externalValueRef = useRef<string | null>(null);
+  const [editorLoadTick, setEditorLoadTick] = useState(0);
+  const loadEditorValue = (value: string) => {
+    externalValueRef.current = value;
+    setEditorValue(value);
+    setEditorLoadTick((n) => n + 1);
+  };
   const [selectionRange, setSelectionRange] = useState<[number, number]>([0, 0]);
   const [isSuggesting, setIsSuggesting] = useState(false);
   const [inlineSuggestionText, setInlineSuggestionText] = useState('');
@@ -1157,6 +1169,8 @@ export default function EditorPage() {
   }, [pendingChanges]);
   const [compileLog, setCompileLog] = useState('');
   const [pdfUrl, setPdfUrl] = useState('');
+  const pdfUrlRef = useRef('');
+  pdfUrlRef.current = pdfUrl;
   const [pdfScale, setPdfScale] = useState(1);
   const [pdfFitWidth, setPdfFitWidth] = useState(true);
   const [pdfFitScale, setPdfFitScale] = useState<number | null>(null);
@@ -1278,7 +1292,7 @@ export default function EditorPage() {
   const [citeTargetFile, setCiteTargetFile] = useState('');
   const [outlineItems, setOutlineItems] = useState<LatexHeading[]>([]);
   const [currentHeading, setCurrentHeading] = useState<LatexHeading | null>(null);
-  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor } | null>(null);
+  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor; pdfLine?: number } | null>(null);
   const [tableInsertPath, setTableInsertPath] = useState('');
   const isTxt = /\.txt$/i.test(activePath);
   const languageKey = JSON.stringify([projectId, activePath]);
@@ -1463,7 +1477,7 @@ export default function EditorPage() {
       suppressDirtyRef.current = true;
       view.dispatch({ changes: { from: 0, to: currentDoc.length, insert: '' } });
     }
-    setEditorValue('');
+    loadEditorValue('');
     setIsDirty(false);
 
     const ydoc = new Y.Doc();
@@ -1672,14 +1686,19 @@ export default function EditorPage() {
             const file = activePathRef.current;
             const comment = canComment.current && file && isTextPath(file) && quote.trim()
               ? { file, quote, from: selection.from, line: view.state.doc.lineAt(selection.from).number } : undefined;
-            if (!block && !comment) return false;
+            // With text selected, offer to show that part in the compiled PDF.
+            const pdfLine = !selection.empty && pdfUrlRef.current
+              ? view.state.doc.lineAt(selection.from).number : undefined;
+            if (!block && !comment && !pdfLine) return false;
             event.preventDefault();
+            const items = [block, comment, pdfLine].filter(Boolean).length;
             setPreviewMenu({
               x: Math.min(event.clientX, Math.max(0, window.innerWidth - 220)),
-              y: Math.min(event.clientY, Math.max(0, window.innerHeight - (block && comment ? 90 : 54))),
+              y: Math.min(event.clientY, Math.max(0, window.innerHeight - (18 + 36 * items))),
               position,
               kind: block?.kind,
-              comment
+              comment,
+              pdfLine
             });
             return true;
           }
@@ -1769,7 +1788,7 @@ export default function EditorPage() {
     if (Object.prototype.hasOwnProperty.call(files, filePath)) {
       const cached = files[filePath] ?? '';
       const collabTextFile = collabEnabled && isTextPath(filePath);
-      setEditorValue(collabTextFile ? '' : cached);
+      loadEditorValue(collabTextFile ? '' : cached);
       setIsDirty(false);
       if (!collabTextFile) {
         setEditorDoc(cached);
@@ -1783,7 +1802,7 @@ export default function EditorPage() {
     setFiles((prev) => ({ ...prev, [filePath]: data.content }));
     if (activePathRef.current !== filePath) return data.content;
     const collabTextFile = collabEnabled && isTextPath(filePath);
-    setEditorValue(collabTextFile ? '' : data.content);
+    loadEditorValue(collabTextFile ? '' : data.content);
     setIsDirty(false);
     if (!collabTextFile) {
       setEditorDoc(data.content);
@@ -1845,6 +1864,19 @@ export default function EditorPage() {
     if (!view || item.line > view.state.doc.lines) return;
     const line = view.state.doc.line(item.line);
     revealLine(view, item.line, item.pos - line.from);
+    // Show the same section in the compiled PDF.
+    if (pdfUrlRef.current) forwardSyncLineRef.current(item.line);
+  };
+  // Outline ↑/↓: go to the previous / next heading from the cursor (editor + PDF).
+  const stepHeading = (direction: -1 | 1) => {
+    const view = cmViewRef.current;
+    const items = outlineItems;
+    if (!view || items.length === 0) return;
+    const cursorLine = view.state.doc.lineAt(view.state.selection.main.head).number;
+    const target = direction < 0
+      ? [...items].reverse().find((item) => item.line < cursorLine)
+      : items.find((item) => item.line > cursorLine);
+    if (target) jumpToHeading(target);
   };
   const publishOutline = useCallback(() => {
     if (!outlineWindow.current?.closed) {
@@ -2175,9 +2207,12 @@ export default function EditorPage() {
 
   useEffect(() => {
     if (!cmViewRef.current) return;
+    const pending = externalValueRef.current;
+    if (pending === null) return;
+    externalValueRef.current = null;
     if (collabActiveRef.current || collabEnabled) return;
-    setEditorDoc(editorValue);
-  }, [editorValue, setEditorDoc, collabEnabled]);
+    setEditorDoc(pending);
+  }, [editorLoadTick, setEditorDoc, collabEnabled]);
 
   useEffect(() => {
     if (collabActiveRef.current) return;
@@ -2262,6 +2297,21 @@ export default function EditorPage() {
 
   const insertAlgorithmSnippet = () =>
     insertAtCursor(['\\begin{algorithm}[t]', '\\caption{Algorithm}', '\\label{alg:main}', '\\begin{algorithmic}', '\\State Initialize', '\\end{algorithmic}', '\\end{algorithm}'].join('\n'), { block: true });
+
+  // A bold group heading row that ends a longtable (cursor lands inside \textbf{}).
+  const insertLongtableEndSnippet = () => {
+    const view = cmViewRef.current;
+    if (!view || !activePath) return;
+    const head = '\\midrule\n\\multicolumn{4}{@{}l}{\\textbf{';
+    const snippet = `${head}}}\\\\*\n\\midrule \\end{longtable}\n\\endgroup`;
+    insertAtCursor(snippet, { block: true });
+    const end = view.state.selection.main.head;
+    const start = view.state.doc.sliceString(Math.max(0, end - snippet.length - 4), end).lastIndexOf(head);
+    if (start >= 0) {
+      view.dispatch({ selection: { anchor: Math.max(0, end - snippet.length - 4) + start + head.length } });
+    }
+    view.focus();
+  };
 
   const insertCiteSnippet = () => insertAtCursor('\\cite{citation-key}');
 
@@ -2455,7 +2505,7 @@ export default function EditorPage() {
       await writeFileCompat(targetBib, content);
       setFiles((prev) => ({ ...prev, [targetBib]: content }));
       if (activePath === targetBib) {
-        setEditorValue(content);
+        loadEditorValue(content);
         if (!collabActiveRef.current) {
           setEditorDoc(content);
         }
@@ -2786,7 +2836,7 @@ export default function EditorPage() {
       await writeFileCompat(targetFile, nextContent);
       setFiles((prev) => ({ ...prev, [targetFile]: nextContent }));
       if (activePath === targetFile) {
-        setEditorValue(nextContent);
+        loadEditorValue(nextContent);
         if (!collabActiveRef.current) {
           setEditorDoc(nextContent);
         }
@@ -3750,7 +3800,7 @@ export default function EditorPage() {
     setFiles((prev) => ({ ...prev, [path]: content }));
     if (path === activePathRef.current) {
       replaceEditorText(content);
-      setEditorValue(content);
+      loadEditorValue(content);
       setIsDirty(false);
     }
   }, [replaceEditorText]);
@@ -5026,6 +5076,12 @@ export default function EditorPage() {
                         <span><IconChevronDown size={11} /> {t('Outline')}</span>
                         <span className="muted">{activePath.split('/').pop()}</span>
                       </button>
+                      <button type="button" className="icon-btn" title={t('Previous section')} aria-label={t('Previous section')}
+                        disabled={outlineItems.length === 0} onClick={() => stepHeading(-1)}>
+                        <IconChevronDown size={14} style={{ transform: 'rotate(180deg)' }} /></button>
+                      <button type="button" className="icon-btn" title={t('Next section')} aria-label={t('Next section')}
+                        disabled={outlineItems.length === 0} onClick={() => stepHeading(1)}>
+                        <IconChevronDown size={14} /></button>
                       <button type="button" className="icon-btn" title={t('Open Outline in a floating window')}
                         aria-label={t('Open Outline in a floating window')} onClick={() => {
                           if (outlineWindow.current && !outlineWindow.current.closed) { outlineWindow.current.focus(); return; }
@@ -6129,6 +6185,8 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                     <button className="nm-menu-item" onClick={insertFigureTemplate}>{t('Figure')}</button>
                     <button className="nm-menu-item" disabled={!activePath || !isTextPath(activePath) || viewOnly}
                       onClick={() => setTableInsertPath(activePath)}>{t('Insert Table')}</button>
+                    <button className="nm-menu-item" disabled={!activePath || !isTextPath(activePath) || viewOnly}
+                      onClick={insertLongtableEndSnippet}>{t('Longtable group row + end')}</button>
                     <button className="nm-menu-item" onClick={insertListingSnippet}>{t('Listing')}</button>
                     <div className="nm-menu-sep" />
                     <button className="nm-menu-item" onClick={insertCiteSnippet}>{t('Cite')}</button>
@@ -6522,6 +6580,17 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                               setRightView('pdf');
                               scrollToPdfPage(item.page);
                             }
+                            // Also show the matching heading in the editor (open file only).
+                            const key = (text: string) => text.toLowerCase().replace(/\\[a-z]+\*?|[^\p{L}\p{N}]+/gu, '');
+                            const wanted = key(item.title);
+                            const heading = outlineItems.find((h) => {
+                              const have = key(h.title);
+                              return have && (have === wanted || wanted.replace(/^\d+/, '') === have);
+                            });
+                            const view = cmViewRef.current;
+                            if (heading && view && heading.line <= view.state.doc.lines) {
+                              revealLine(view, heading.line, heading.pos - view.state.doc.line(heading.line).from);
+                            }
                           }}
                         >
                           <span className="toc-title-text">{item.title}</span>
@@ -6897,6 +6966,11 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               if (view) { openLatexPreview(view, previewMenu.position); view.focus(); }
               setPreviewMenu(null);
             }}>{t(previewMenu.kind === 'equation' ? 'Preview Equation' : 'Preview Table')}</button>}
+            {previewMenu.pdfLine && <button autoFocus={!previewMenu.comment && !previewMenu.kind} type="button" className="ctx-menu-item" onClick={() => {
+              const line = previewMenu.pdfLine;
+              setPreviewMenu(null);
+              if (line) forwardSyncLineRef.current(line);
+            }}>{t('Show in PDF')}</button>}
           </div>
         </div>
       )}

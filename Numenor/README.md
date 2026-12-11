@@ -51,6 +51,7 @@ but it runs perfectly well on its own.
   around the pointer; fit width / fit page; Space + drag to pan.
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
   PDF; **←** (or double-click the PDF) jumps from the PDF back to the right `.tex` file and line.
+  Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with
   next / previous / replace) or in the compiled PDF (every match highlighted, the current one in orange,
   Enter / Shift + Enter to move, Esc to close; text selected in the PDF is searched right away).
@@ -65,10 +66,13 @@ but it runs perfectly well on its own.
 - **Writing status** — use the trailing button on a TXT file in Project Files to mark it To do, In progress, or Done. The optional note and date live in project metadata and follow in-project renames and moves.
 - **Source comments** — select text and choose **Add Comment** from the editor menu. The bottom-bar **Comments** button shows this file or the whole project, and note rows and gutter bubbles jump back to the passage. Comments live in project metadata.
 - **LaTeX structure** — the file sidebar's **Outline** follows the cursor through sections, subsections,
-  and subsubsections. Drag the divider above Outline to resize it, or open it in a floating window in Maziar. TXT files use LaTeX syntax colors and tools by default. The **LaTeX mode** button beside a TXT tab toggles extra heading, note, equation, table, and figure highlighting.
+  and subsubsections. Clicking a section shows it in both the editor and the compiled PDF (clicking a PDF
+  bookmark also moves the editor); the **↑ / ↓** buttons in the Outline header go to the previous / next
+  section. Drag the divider above Outline to resize it, or open it in a floating window in Maziar. TXT files use LaTeX syntax colors and tools by default. The **LaTeX mode** button beside a TXT tab toggles extra heading, note, equation, table, and figure highlighting.
   Display equations and tables have gutter folds and right-click previews. **View in PDF** uses the
   last compiled PDF for project macros and complex table formatting. Use **Insert → Insert Table**
-  to choose the number of data rows and columns and add an optional header.
+  to choose the number of data rows and columns and add an optional header. **Insert → Longtable group row + end**
+  adds a bold `\multicolumn` group row followed by `\end{longtable}` and `\endgroup`.
 - **LaTeX editor settings** — under **Numenor Settings → Editor / LaTeX**, control heading, equation,
   table, and note styling, equation and table folds and previews, and the Outline independently.
   Comment headings such as `%%h1/g> Experiments` support sizes `h1` through `h5` and green, red,
