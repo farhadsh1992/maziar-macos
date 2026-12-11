@@ -85,7 +85,12 @@ final class LibraryAgentic: ObservableObject {
             try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true,
                                                     attributes: [.posixPermissions: 0o700])
             try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: directory.path)
-            // NWListener replaces its own stale Unix socket when reuse is enabled.
+            // A quit Maziar leaves its socket file behind, and NWListener cannot bind over it
+            // (allowLocalEndpointReuse does not help). Remove the file only when nothing answers on it,
+            // so a socket another running Maziar still serves is never taken over.
+            if FileManager.default.fileExists(atPath: socket.path), !Self.socketAnswers(socket.path) {
+                try? FileManager.default.removeItem(at: socket)
+            }
             let parameters = NWParameters.tcp
             parameters.requiredLocalEndpoint = .unix(path: socket.path)
             parameters.allowLocalEndpointReuse = true
@@ -116,6 +121,27 @@ final class LibraryAgentic: ObservableObject {
         } catch {
             connectionStatus = "Local connection unavailable: \(error.localizedDescription)"
         }
+    }
+
+    /// True when a process accepts connections on the Unix socket at `path`.
+    private nonisolated static func socketAnswers(_ path: String) -> Bool {
+        let descriptor = Darwin.socket(AF_UNIX, SOCK_STREAM, 0)
+        guard descriptor >= 0 else { return true }
+        defer { Darwin.close(descriptor) }
+        var address = sockaddr_un()
+        address.sun_family = sa_family_t(AF_UNIX)
+        let bytes = Array(path.utf8)
+        guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else { return true }
+        withUnsafeMutableBytes(of: &address.sun_path) { buffer in
+            buffer.copyBytes(from: bytes)
+            buffer[bytes.count] = 0
+        }
+        let result = withUnsafePointer(to: &address) {
+            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+            }
+        }
+        return result == 0
     }
 
     private nonisolated static func receive(_ connection: NWConnection, buffer: Data, completion: @escaping @Sendable (Data) -> Void) {
