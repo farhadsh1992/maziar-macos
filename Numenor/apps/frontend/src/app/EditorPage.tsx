@@ -1069,6 +1069,8 @@ export default function EditorPage() {
   const [settingsOpen, setSettingsOpen] = useState<false | 'general' | 'ai'>(false);
   // A file changed on disk by something else (Google Drive from another computer…) while it had unsaved edits here.
   const [externalChange, setExternalChange] = useState<{ path: string; content: string } | null>(null);
+  /** What each file held on disk the last time this window read or wrote it — tells our own saves apart from another computer's. */
+  const diskTextRef = useRef<Record<string, string>>({});
   // Settings → "Where this project is saved" (owner's computer only).
   const [projectLocation, setProjectLocation] = useState<ProjectLocation | null>(null);
   const [locationNote, setLocationNote] = useState('');
@@ -1777,6 +1779,7 @@ export default function EditorPage() {
       return cached;
     }
     const data = await getFile(projectId, filePath);
+    diskTextRef.current[filePath] = data.content;
     setFiles((prev) => ({ ...prev, [filePath]: data.content }));
     if (activePathRef.current !== filePath) return data.content;
     const collabTextFile = collabEnabled && isTextPath(filePath);
@@ -2133,6 +2136,7 @@ export default function EditorPage() {
       setIsSaving(true);
       try {
         await writeFile(projectId, activePath, editorValue);
+        diskTextRef.current[activePath] = editorValue;
         setIsDirty(false);
         setSavePulse(true);
         window.setTimeout(() => setSavePulse(false), 1200);
@@ -3742,6 +3746,7 @@ export default function EditorPage() {
     view.dispatch({ changes: { from: start, to: endCur, insert: next.slice(start, endNext) } });
   }, []);
   const loadExternalVersion = useCallback((path: string, content: string) => {
+    diskTextRef.current[path] = content;
     setFiles((prev) => ({ ...prev, [path]: content }));
     if (path === activePathRef.current) {
       replaceEditorText(content);
@@ -3773,18 +3778,26 @@ export default function EditorPage() {
           if (!isActive && !Object.prototype.hasOwnProperty.call(filesRef.current, p)) continue;
           const { content } = await getFile(projectId, p);
           if (stop) return;
+          // Only the date changed, or it is what this window itself saved (you kept typing after the save).
+          if (content === diskTextRef.current[p]) continue;
           if (isActive) {
             if (collabActiveRef.current) continue; // live editing keeps everyone's text in step itself
             const shown = cmViewRef.current?.state.doc.toString() ?? '';
-            if (content === shown) { setFiles((f) => ({ ...f, [p]: content })); continue; } // our own save
+            if (content === shown) { diskTextRef.current[p] = content; setFiles((f) => ({ ...f, [p]: content })); continue; }
             if (isDirtyRef.current) {
-              setExternalChange({ path: p, content });
+              // Changed elsewhere (e.g. Google Drive catching up after working offline) while you have unsaved
+              // edits here: keep yours without asking. The other version is copied to this Mac first.
+              await writeFile(projectId, p, shown, { keepReplaced: true });
+              if (stop) return;
+              diskTextRef.current[p] = shown;
+              setStatus(t('{{file}} was also changed on another computer. Kept your version; the other one is saved on this Mac (Numenor › local-versions).', { file: p }));
             } else {
               loadExternalVersion(p, content);
               setStatus(t('{{file}} was updated outside Numenor (e.g. from another computer) — showing the new version.', { file: p }));
             }
-          } else if (filesRef.current[p] !== content) {
-            setFiles((f) => ({ ...f, [p]: content }));
+          } else {
+            diskTextRef.current[p] = content;
+            if (filesRef.current[p] !== content) setFiles((f) => ({ ...f, [p]: content }));
           }
         }
       } catch {
@@ -4563,6 +4576,7 @@ export default function EditorPage() {
             });
           } else {
             await writeFile(projectId, item.filePath, item.proposed, { expected: disk });
+            diskTextRef.current[item.filePath] = item.proposed;
             if (activePathRef.current === item.filePath) {
               const latest = cmViewRef.current?.state.doc.toString();
               if (latest === item.original) {

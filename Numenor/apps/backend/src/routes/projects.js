@@ -8,6 +8,7 @@ import unzipper from 'unzipper';
 import crypto from 'crypto';
 import { DATA_DIR, TEMPLATE_DIR, OWNER_NAME } from '../config/constants.js';
 import { recordEdit, recordEvent, authorOf } from '../services/historyService.js';
+import { keepLocalVersion, keepReplacedVersion } from '../services/localVersionService.js';
 import { ensureDir, readJson, writeJson, copyDir, listFilesRecursive } from '../utils/fsUtils.js';
 import { safeJoin, sanitizeUploadPath, projectAgentPath } from '../utils/pathUtils.js';
 import { isTextFile, extractDocumentBody, mergeTemplateBody } from '../utils/texUtils.js';
@@ -608,7 +609,7 @@ export function registerProjectRoutes(fastify) {
 
   fastify.put('/api/projects/:id/file', async (req, reply) => {
     const { id } = req.params;
-    const { path: filePath, content, createOnly, expected } = req.body || {};
+    const { path: filePath, content, createOnly, expected, keepReplaced } = req.body || {};
     if (!filePath) return { ok: false };
     const projectRoot = await getProjectRoot(id);
     const agent = createOnly === true || typeof expected === 'string';
@@ -619,13 +620,20 @@ export function registerProjectRoutes(fastify) {
     if (typeof expected === 'string' && expected !== before) {
       return reply.code(409).send({ ok: false, error: 'This file changed after the edit was prepared.' });
     }
+    // Another computer's version is being replaced by this one: keep a copy of it on this Mac first.
+    if (keepReplaced === true && typeof before === 'string' && before !== (content ?? '') && isTextFile(filePath)) {
+      await keepReplacedVersion(id, filePath, before);
+    }
     try {
       await fs.writeFile(abs, content ?? '', { encoding: 'utf8', flag: createOnly === true ? 'wx' : 'w' });
     } catch (error) {
       if (error.code !== 'EEXIST' || createOnly !== true) throw error;
       return reply.code(409).send({ ok: false, error: 'A file already exists at this path.' });
     }
-    if (isTextFile(filePath)) recordEdit(projectRoot, filePath, before, content ?? '', authorOf(req, OWNER_NAME));
+    if (isTextFile(filePath)) {
+      recordEdit(projectRoot, filePath, before, content ?? '', authorOf(req, OWNER_NAME));
+      keepLocalVersion(id, filePath, content ?? '');
+    }
     try {
       await updateProjectMetadata(projectRoot, (meta) => ({ ...meta, updatedAt: new Date().toISOString() }));
     } catch { /* ignore */ }

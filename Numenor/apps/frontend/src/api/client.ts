@@ -215,7 +215,7 @@ export function getFile(id: string, filePath: string, agent = false) {
   return request<{ content: string }>(`/api/projects/${id}/file?${qs}`);
 }
 
-export function writeFile(id: string, filePath: string, content: string, options?: { createOnly?: boolean; expected?: string }) {
+export function writeFile(id: string, filePath: string, content: string, options?: { createOnly?: boolean; expected?: string; keepReplaced?: boolean }) {
   return request<{ ok: boolean }>(`/api/projects/${id}/file`, {
     method: 'PUT',
     body: JSON.stringify({ path: filePath, content, ...options })
