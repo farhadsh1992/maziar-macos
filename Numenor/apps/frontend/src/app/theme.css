@@ -3479,3 +3479,18 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-inline-chat-triggers { border-collapse: collapse; font-size: 12px; }
 .nm-inline-chat-triggers td { padding: 3px 6px; vertical-align: top; }
 .nm-inline-chat-triggers td:first-child { white-space: nowrap; }
+
+/* Settings → Overleaf & GitHub sync (GitSyncInfo.tsx) — description only until the feature is built. */
+.nm-git-sync-info details { border-top: 1px solid var(--nm-line); padding-top: 7px; font-size: 12.5px; line-height: 1.5; }
+.nm-git-sync-info summary { cursor: pointer; font-weight: 650; }
+.nm-git-sync-info ul { margin: 6px 0; padding-left: 18px; display: grid; gap: 3px; }
+.nm-git-sync-info details p { margin: 6px 0 2px; }
+.nm-soon {
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--nm-latex-note-o);
+  border: 1px solid currentColor;
+}
