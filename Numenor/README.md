@@ -50,7 +50,10 @@ but it runs perfectly well on its own.
 - **PDF viewer** — keeps your page, position and zoom across recompiles; pinch or Cmd/Ctrl + scroll zooms
   around the pointer; fit width / fit page; Space + drag to pan.
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
-  PDF; **←** (or double-click the PDF) jumps from the PDF back to the right `.tex` file and line.
+  PDF; **←** (or right-click the PDF → **Show in editor**, or Cmd/Ctrl-click) jumps from the PDF back to the right
+  `.tex` file and line. Selecting text in the PDF never moves the editor by itself.
+- **PDF right-click menu** — **Translate** (the selected text, with the AI model from Settings → AI & Models;
+  pick the language in the popup, remembered), **Copy**, **Show in editor**.
   Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with
   next / previous / replace) or in the compiled PDF (every match highlighted, the current one in orange,

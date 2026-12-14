@@ -48,6 +48,9 @@ async function mainFileCandidates(projectRoot, items) {
   return out;
 }
 
+/** Per-file chain of pending writes (absolute path → promise that settles when the last queued write is done). */
+const fileWriteQueue = new Map();
+
 export function registerProjectRoutes(fastify) {
   fastify.get('/api/projects', async (req) => {
     await ensureDir(DATA_DIR);
@@ -614,30 +617,46 @@ export function registerProjectRoutes(fastify) {
     const projectRoot = await getProjectRoot(id);
     const agent = createOnly === true || typeof expected === 'string';
     const abs = agent ? await projectAgentPath(projectRoot, filePath) : safeJoin(projectRoot, filePath);
-    await ensureDir(path.dirname(abs));
-    let before = null;
-    try { before = await fs.readFile(abs, 'utf8'); } catch { /* new file */ }
-    if (typeof expected === 'string' && expected !== before) {
-      return reply.code(409).send({ ok: false, error: 'This file changed after the edit was prepared.' });
-    }
-    // Another computer's version is being replaced by this one: keep a copy of it on this Mac first.
-    if (keepReplaced === true && typeof before === 'string' && before !== (content ?? '') && isTextFile(filePath)) {
-      await keepReplacedVersion(id, filePath, before);
-    }
+    // One write per file at a time, in the order they arrived: on a slow disk (Google Drive) two saves of the
+    // same file could otherwise finish out of order and leave the older text on disk.
+    const previous = fileWriteQueue.get(abs) || Promise.resolve();
+    let release;
+    const turn = new Promise((resolve) => { release = resolve; });
+    const queued = previous.then(() => turn);
+    fileWriteQueue.set(abs, queued);
+    await previous;
     try {
-      await fs.writeFile(abs, content ?? '', { encoding: 'utf8', flag: createOnly === true ? 'wx' : 'w' });
-    } catch (error) {
-      if (error.code !== 'EEXIST' || createOnly !== true) throw error;
-      return reply.code(409).send({ ok: false, error: 'A file already exists at this path.' });
+      return await writeProjectFile();
+    } finally {
+      release();
+      if (fileWriteQueue.get(abs) === queued) fileWriteQueue.delete(abs);
     }
-    if (isTextFile(filePath)) {
-      recordEdit(projectRoot, filePath, before, content ?? '', authorOf(req, OWNER_NAME));
-      keepLocalVersion(id, filePath, content ?? '');
+    async function writeProjectFile() {
+      await ensureDir(path.dirname(abs));
+      let before = null;
+      try { before = await fs.readFile(abs, 'utf8'); } catch { /* new file */ }
+      if (typeof expected === 'string' && expected !== before) {
+        return reply.code(409).send({ ok: false, error: 'This file changed after the edit was prepared.' });
+      }
+      // Another computer's version is being replaced by this one: keep a copy of it on this Mac first.
+      if (keepReplaced === true && typeof before === 'string' && before !== (content ?? '') && isTextFile(filePath)) {
+        await keepReplacedVersion(id, filePath, before);
+      }
+      try {
+        await fs.writeFile(abs, content ?? '', { encoding: 'utf8', flag: createOnly === true ? 'wx' : 'w' });
+      } catch (error) {
+        if (error.code !== 'EEXIST' || createOnly !== true) throw error;
+        return reply.code(409).send({ ok: false, error: 'A file already exists at this path.' });
+      }
+      if (isTextFile(filePath)) {
+        recordEdit(projectRoot, filePath, before, content ?? '', authorOf(req, OWNER_NAME));
+        keepLocalVersion(id, filePath, content ?? '');
+      }
+      try {
+        await updateProjectMetadata(projectRoot, (meta) => ({ ...meta, updatedAt: new Date().toISOString() }));
+      } catch { /* ignore */ }
+      return { ok: true };
     }
-    try {
-      await updateProjectMetadata(projectRoot, (meta) => ({ ...meta, updatedAt: new Date().toISOString() }));
-    } catch { /* ignore */ }
-    return { ok: true };
   });
 
   fastify.get('/api/projects/:id/files', async (req) => {

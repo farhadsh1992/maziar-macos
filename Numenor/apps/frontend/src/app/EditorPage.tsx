@@ -1075,6 +1075,12 @@ export default function EditorPage() {
   const [externalChange, setExternalChange] = useState<{ path: string; content: string } | null>(null);
   /** What each file held on disk the last time this window read or wrote it — tells our own saves apart from another computer's. */
   const diskTextRef = useRef<Record<string, string>>({});
+  /** Saves run one at a time (a slow disk such as Google Drive could otherwise land an older save last). */
+  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  /** Files with a save on its way to the disk: the on-disk check leaves them alone until it has landed. */
+  const savingRef = useRef<Record<string, number>>({});
+  /** The last few texts this window wrote per file, so a late copy of our own save is never taken for someone else's. */
+  const recentSavesRef = useRef<Record<string, string[]>>({});
   // Settings → "Where this project is saved" (owner's computer only).
   const [projectLocation, setProjectLocation] = useState<ProjectLocation | null>(null);
   const [locationNote, setLocationNote] = useState('');
@@ -1963,7 +1969,11 @@ export default function EditorPage() {
     if (!view || !pos) return;
     const head = Math.min(Math.max(0, Number(pos.head) || 0), view.state.doc.length);
     view.dispatch({ selection: { anchor: head } });
+    const restored = view.state.selection;
     window.requestAnimationFrame(() => {
+      // Something already moved the cursor (PDF → source, outline, error list, a comment…) and scrolled to it:
+      // putting back the old scroll position now would leave the view on another part of the text.
+      if (!view.state.selection.eq(restored)) return;
       view.scrollDOM.scrollTop = Number(pos.top) || 0;
     });
   };
@@ -2186,21 +2196,37 @@ export default function EditorPage() {
         }
         return;
       }
-      setIsSaving(true);
-      try {
-        await writeFile(projectId, activePath, editorValue);
-        diskTextRef.current[activePath] = editorValue;
-        setIsDirty(false);
-        setSavePulse(true);
-        window.setTimeout(() => setSavePulse(false), 1200);
-        if (!opts?.silent) {
-          setStatus(t('已保存 {{path}}', { path: activePath }));
+      const path = activePath;
+      // The text to write is read when this save's turn comes, so a queued save writes what is in the editor
+      // then (typing goes on while a slow disk such as Google Drive is still writing the previous save).
+      const currentText = () => (activePathRef.current === path && cmViewRef.current
+        ? cmViewRef.current.state.doc.toString() : editorValue);
+      const job = saveChainRef.current.then(async () => {
+        const text = currentText();
+        savingRef.current[path] = (savingRef.current[path] || 0) + 1;
+        setIsSaving(true);
+        try {
+          if (diskTextRef.current[path] !== text) {
+            await writeFile(projectId, path, text);
+            diskTextRef.current[path] = text;
+            recentSavesRef.current[path] = [...(recentSavesRef.current[path] || []).slice(-5), text];
+          }
+          // Typed more while this was being written: stay unsaved so autosave writes the rest.
+          if (currentText() === text) setIsDirty(false);
+          setSavePulse(true);
+          window.setTimeout(() => setSavePulse(false), 1200);
+          if (!opts?.silent) {
+            setStatus(t('已保存 {{path}}', { path }));
+          }
+        } catch (err) {
+          setStatus(t('保存失败: {{error}}', { error: String(err) }));
+        } finally {
+          savingRef.current[path] = Math.max(0, (savingRef.current[path] || 1) - 1);
+          setIsSaving(false);
         }
-      } catch (err) {
-        setStatus(t('保存失败: {{error}}', { error: String(err) }));
-      } finally {
-        setIsSaving(false);
-      }
+      });
+      saveChainRef.current = job.catch(() => {});
+      await job;
     },
     [activePath, editorValue, projectId, t]
   );
@@ -3845,22 +3871,38 @@ export default function EditorPage() {
         for (const [p, sig] of next) {
           const before = prev.get(p);
           if (!before || before === sig || !isTextPath(p)) continue;
+          // This window is writing the file right now: what is on disk may be half-way. Look again next time.
+          if (savingRef.current[p]) { next.set(p, before); continue; }
           const isActive = p === activePathRef.current;
           if (!isActive && !Object.prototype.hasOwnProperty.call(filesRef.current, p)) continue;
           const { content } = await getFile(projectId, p);
           if (stop) return;
+          if (savingRef.current[p]) { next.set(p, before); continue; }
           // Only the date changed, or it is what this window itself saved (you kept typing after the save).
           if (content === diskTextRef.current[p]) continue;
           if (isActive) {
             if (collabActiveRef.current) continue; // live editing keeps everyone's text in step itself
             const shown = cmViewRef.current?.state.doc.toString() ?? '';
             if (content === shown) { diskTextRef.current[p] = content; setFiles((f) => ({ ...f, [p]: content })); continue; }
+            // An older save of this window's own that reached the disk late: write what the editor shows again
+            // instead of loading it back (that used to undo recent typing and move the cursor).
+            if ((recentSavesRef.current[p] || []).includes(content)) {
+              diskTextRef.current[p] = content;
+              setIsDirty(true);
+              saveActiveFileSilentRef.current();
+              continue;
+            }
             if (isDirtyRef.current) {
               // Changed elsewhere (e.g. Google Drive catching up after working offline) while you have unsaved
               // edits here: keep yours without asking. The other version is copied to this Mac first.
-              await writeFile(projectId, p, shown, { keepReplaced: true });
+              const keep = saveChainRef.current.then(async () => {
+                await writeFile(projectId, p, shown, { keepReplaced: true });
+                diskTextRef.current[p] = shown;
+                recentSavesRef.current[p] = [...(recentSavesRef.current[p] || []).slice(-5), shown];
+              });
+              saveChainRef.current = keep.catch(() => {});
+              await keep;
               if (stop) return;
-              diskTextRef.current[p] = shown;
               setStatus(t('{{file}} was also changed on another computer. Kept your version; the other one is saved on this Mac (Numenor › local-versions).', { file: p }));
             } else {
               loadExternalVersion(p, content);
@@ -6301,7 +6343,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               className="sync-btn"
               onClick={reverseSyncFromPdf}
               disabled={!pdfUrl}
-              title={t('Show the text selected in the PDF (or where you last clicked) in the LaTeX — or double-click the PDF')}
+              title={t('Show the text selected in the PDF (or where you last clicked) in the LaTeX — or right-click the PDF › Show in editor')}
             >
               ←
             </button>
@@ -6381,7 +6423,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                       className="nm-icon-btn"
                       onClick={() => forwardSyncRef.current()}
                       disabled={!pdfUrl}
-                      title={t('Show the cursor’s line in the PDF (Cmd/Ctrl + Shift + J). Double-click the PDF to jump back to the source.')}
+                      title={t('Show the cursor’s line in the PDF (Cmd/Ctrl + Shift + J). Right-click the PDF › Show in editor to jump back to the source.')}
                     >
                       <IconSync size={15} /> {t('Sync')}
                     </button>

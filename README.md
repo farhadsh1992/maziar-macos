@@ -2044,8 +2044,8 @@ talking to the editor via `window.opener`/`postMessage`; Maziar gives it a prope
   Cmd/Ctrl + = / − / 0, or the toolbar's +/− (remembered as `maziar.editor.fontSize`).
 - **SyncTeX** — compiles with `-synctex=1`; the last PDF + `.synctex.gz` are kept in
   `<project>/.compile/last/`. Cmd/Ctrl + Shift + J (or "Source → PDF") shows the cursor's line in the
-  PDF with a brief highlight; double-click (or Cmd/Ctrl-click) the PDF to open the right `.tex` file at
-  that line. Backend: `apps/backend/src/routes/synctex.js` (uses the `synctex` CLI from TeX).
+  PDF with a brief highlight; right-click the PDF → Show in editor (or Cmd/Ctrl-click) to open the right `.tex`
+  file at that line. The PDF's right-click menu also has Translate (selected text, via the AI model) and Copy. Backend: `apps/backend/src/routes/synctex.js` (uses the `synctex` CLI from TeX).
 - **Problems panel** — compiles with `-file-line-error` and an unwrapped log; errors, warnings and
   over/underfull boxes are listed with file:line (`apps/frontend/src/latex/diagnostics.ts`), clicking one
   opens and flashes the line, affected lines glow in the editor (errors #DE2900, warnings #F5C814,

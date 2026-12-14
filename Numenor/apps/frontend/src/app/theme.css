@@ -3339,3 +3339,78 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-comment-help .nm-ch-o { color: var(--nm-latex-note-o); }
 .nm-comment-help .nm-ch-sub { font-weight: 650; margin-top: 10px; }
 .nm-comment-help ul { margin: 4px 0 0; padding-left: 18px; display: grid; gap: 4px; }
+
+/* PDF right-click menu (Translate / Copy / Show in editor) and the translation popup. */
+.nm-pdf-menu .ctx-menu-item:disabled {
+  opacity: 0.45;
+  cursor: default;
+  background: none !important;
+}
+
+.nm-pdf-translation {
+  position: fixed;
+  z-index: 10001;
+  width: min(380px, calc(100vw - 16px));
+  max-height: min(60vh, 420px);
+  display: flex;
+  flex-direction: column;
+  background: var(--nm-elevated);
+  color: var(--nm-text);
+  border: 1px solid var(--nm-line-strong);
+  border-radius: var(--nm-radius);
+  box-shadow: var(--nm-shadow);
+  font-size: 13px;
+}
+
+.nm-pdf-translation-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border-bottom: 1px solid var(--nm-line);
+  color: var(--nm-muted);
+  font-size: 12px;
+}
+
+.nm-pdf-translation-head select {
+  flex: 1;
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--nm-line-strong);
+  border-radius: 6px;
+  background: var(--nm-surface);
+  color: var(--nm-text);
+  font: inherit;
+}
+
+.nm-pdf-translation-close {
+  border: none;
+  background: none;
+  color: var(--nm-muted);
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 2px;
+}
+
+.nm-pdf-translation-close:hover {
+  color: var(--nm-text);
+}
+
+.nm-pdf-translation-body {
+  padding: 10px 12px;
+  overflow: auto;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  user-select: text;
+}
+
+.nm-pdf-translation-error {
+  color: var(--nm-error);
+}
+
+.nm-pdf-translation-foot {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 10px 10px;
+}

@@ -7,10 +7,13 @@
 //    moment later.
 //  * Pinch-to-zoom (Safari gesture events and Chrome's ctrl+wheel), Cmd/Ctrl + wheel, all anchored on the
 //    pointer; plain wheel/trackpad scrolling is left alone. Space+drag or middle-button drag pans.
-//  * Double-click (or Cmd/Ctrl+click) a spot to jump to its LaTeX source via SyncTeX; `revealBox` scrolls to
-//    and briefly highlights a SyncTeX position coming the other way.
-import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, type CSSProperties, type RefObject } from 'react';
+//  * Selecting text never moves the editor. Right-click offers Translate, Copy and Show in editor (SyncTeX);
+//    Cmd/Ctrl+click is a shortcut for Show in editor. `revealBox` scrolls to and briefly highlights a SyncTeX
+//    position coming the other way.
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
+import { callLLM } from '../api/client';
 import { getDocument, renderTextLayer, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist';
 
 export type PdfZoomMode = 'fitWidth' | 'fitPage' | 'custom';
@@ -39,6 +42,39 @@ type FindRect = { left: number; top: number; width: number; height: number }; //
 type PageText = { text: string; items: { start: number; end: number; x: number; y: number; w: number; h: number }[] };
 
 type Annotation = { id: string; page: number; x: number; y: number; text: string };
+
+/** Right-click menu over the PDF: the selected text (may be empty) and the PDF spot to look up in the source. */
+type PdfMenu = { x: number; y: number; text: string; point: { page: number; x: number; y: number } | null };
+type Translation = { x: number; y: number; text: string; result: string; busy: boolean; error: string };
+
+const TRANSLATE_KEY = 'numenor.pdfTranslate.target';
+const TRANSLATE_TARGETS = ['English', 'فارسی (Persian)', 'Português', 'Español', 'Français', 'Deutsch', 'Italiano', '中文', '日本語', '한국어', 'العربية', 'Türkçe', 'Русский'];
+
+function loadTranslateTarget() {
+  try {
+    const saved = localStorage.getItem(TRANSLATE_KEY);
+    if (saved && TRANSLATE_TARGETS.includes(saved)) return saved;
+  } catch {
+    /* ignore */
+  }
+  return 'English';
+}
+
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    return;
+  } catch {
+    /* fall back below (e.g. no clipboard permission in an embedded web view) */
+  }
+  const area = document.createElement('textarea');
+  area.value = text;
+  area.style.position = 'fixed';
+  area.style.opacity = '0';
+  document.body.appendChild(area);
+  area.select();
+  try { document.execCommand('copy'); } finally { area.remove(); }
+}
 
 type Props = {
   pdfUrl: string;
@@ -117,6 +153,9 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
   const callbacksRef = useRef({ onZoomChange, onReverseSync, onAddAnnotation, onOutline, annotateMode, onPageChange });
   callbacksRef.current = { onZoomChange, onReverseSync, onAddAnnotation, onOutline, annotateMode, onPageChange };
   const lastPageRef = useRef({ page: 0, total: 0 });
+  const [menu, setMenu] = useState<PdfMenu | null>(null);
+  const [translation, setTranslation] = useState<Translation | null>(null);
+  const translateSeqRef = useRef(0);
   const reportPage = () => {
     const anchor = slotsRef.current.length ? captureAnchor() : null;
     const total = slotsRef.current.length;
@@ -649,11 +688,31 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
       callbacksRef.current.onReverseSync?.(slot.number, x, y);
       return true;
     };
-    const onDblClick = (event: MouseEvent) => {
+    // Right-click: Translate / Copy / Show in editor. Selecting text (double-click, drag) does nothing else, so
+    // the editor never jumps on its own.
+    const onContextMenu = (event: MouseEvent) => {
       if (callbacksRef.current.annotateMode) return;
-      if (reverseAt(event)) {
-        window.getSelection()?.removeAllRanges();
+      const pageEl = (event.target as HTMLElement | null)?.closest('.pdf-page') as HTMLElement | null;
+      const selection = window.getSelection();
+      const hasSelection = Boolean(selection && !selection.isCollapsed && selection.rangeCount && container.contains(selection.anchorNode));
+      if (!pageEl && !hasSelection) return;
+      event.preventDefault();
+      const text = hasSelection ? selection!.toString().replace(/\s+/g, ' ').trim() : '';
+      // Look up where the selection starts, else the clicked spot.
+      let at = { x: event.clientX, y: event.clientY };
+      if (hasSelection) {
+        const rect = selection!.getRangeAt(0).getBoundingClientRect();
+        if (rect.width || rect.height) at = { x: rect.left + Math.min(rect.width / 2, 20), y: rect.top + rect.height / 2 };
       }
+      const hit = locate(at.x, at.y);
+      const point = hit ? { page: hit.slot.number, x: hit.fx * hit.slot.width, y: hit.fy * hit.slot.height } : null;
+      setTranslation(null);
+      setMenu({
+        x: Math.min(event.clientX, Math.max(0, window.innerWidth - 200)),
+        y: Math.min(event.clientY, Math.max(0, window.innerHeight - 140)),
+        text,
+        point
+      });
     };
     const onClick = (event: MouseEvent) => {
       if (callbacksRef.current.annotateMode) {
@@ -689,7 +748,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     container.addEventListener('gesturestart', onGestureStart as EventListener, { passive: false } as AddEventListenerOptions);
     container.addEventListener('gesturechange', onGestureChange as EventListener, { passive: false } as AddEventListenerOptions);
     container.addEventListener('mousedown', onMouseDown);
-    container.addEventListener('dblclick', onDblClick);
+    container.addEventListener('contextmenu', onContextMenu);
     container.addEventListener('click', onClick);
     window.addEventListener('mousemove', onMouseMove);
     window.addEventListener('mouseup', onMouseUp);
@@ -702,7 +761,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
       container.removeEventListener('gesturestart', onGestureStart as EventListener);
       container.removeEventListener('gesturechange', onGestureChange as EventListener);
       container.removeEventListener('mousedown', onMouseDown);
-      container.removeEventListener('dblclick', onDblClick);
+      container.removeEventListener('contextmenu', onContextMenu);
       container.removeEventListener('click', onClick);
       window.removeEventListener('mousemove', onMouseMove);
       window.removeEventListener('mouseup', onMouseUp);
@@ -905,9 +964,124 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     }
   }), [containerRef, zoomTo]);
 
+  // ---------- right-click menu: Translate / Copy / Show in editor ----------
+
+  const runTranslation = useCallback(async (text: string, x: number, y: number, target: string) => {
+    const seq = ++translateSeqRef.current;
+    setTranslation({ x, y, text, result: '', busy: true, error: '' });
+    try {
+      const res = await callLLM({
+        messages: [
+          {
+            role: 'system',
+            content: `You translate text copied from a PDF into ${target}. The text may contain line-break hyphens, `
+              + 'ligatures or citation markers from the PDF; read past them. Reply with the translation only, no notes.'
+          },
+          { role: 'user', content: text.slice(0, 6000) }
+        ]
+      });
+      if (seq !== translateSeqRef.current) return;
+      if (!res.ok || !res.content) throw new Error(res.error || t('No translation came back.'));
+      setTranslation((cur) => (cur && cur.text === text ? { ...cur, result: res.content!.trim(), busy: false } : cur));
+    } catch (err) {
+      if (seq !== translateSeqRef.current) return;
+      setTranslation((cur) => (cur && cur.text === text ? { ...cur, busy: false, error: (err as Error).message } : cur));
+    }
+  }, [t]);
+
+  useEffect(() => {
+    if (!menu && !translation) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape') return;
+      setMenu(null);
+      setTranslation(null);
+    };
+    // The menu belongs to a spot on the page: scrolling the PDF closes it (the translation stays).
+    const container = containerRef.current;
+    const onScroll = () => setMenu(null);
+    window.addEventListener('keydown', onKey);
+    container?.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      container?.removeEventListener('scroll', onScroll);
+    };
+  }, [menu, translation, containerRef]);
+
+  const [translateTarget, setTranslateTarget] = useState(loadTranslateTarget);
+  const popupLeft = (x: number) => Math.max(8, Math.min(x, window.innerWidth - 400));
+  const popupTop = (y: number) => Math.max(8, Math.min(y, window.innerHeight - 300));
+
   return (
-    <div className={`pdf-preview ${annotateMode ? 'annotate' : ''}${dimming ? ' pdf-dimmed' : ''}`} ref={containerRef}
-      style={{ '--pdf-dimming': dimming ? `${dimming}%` : undefined } as CSSProperties} />
+    <>
+      <div className={`pdf-preview ${annotateMode ? 'annotate' : ''}${dimming ? ' pdf-dimmed' : ''}`} ref={containerRef}
+        style={{ '--pdf-dimming': dimming ? `${dimming}%` : undefined } as CSSProperties} />
+      {menu && createPortal(
+        <div className="ctx-menu-backdrop" onClick={() => setMenu(null)}
+          onContextMenu={(event) => { event.preventDefault(); setMenu(null); }}>
+          <div className="ctx-menu nm-pdf-menu" role="menu" style={{ left: menu.x, top: menu.y }}
+            onClick={(event) => event.stopPropagation()}>
+            <button type="button" className="ctx-menu-item" role="menuitem" disabled={!menu.text}
+              title={menu.text ? undefined : t('Select some text in the PDF first.')}
+              onClick={() => {
+                const { text, x, y } = menu;
+                setMenu(null);
+                runTranslation(text, x, y, translateTarget).catch(() => {});
+              }}>
+              {t('Translate')}
+            </button>
+            <button type="button" className="ctx-menu-item" role="menuitem" disabled={!menu.text}
+              title={menu.text ? undefined : t('Select some text in the PDF first.')}
+              onClick={() => {
+                const { text } = menu;
+                setMenu(null);
+                copyText(text).catch(() => {});
+              }}>
+              {t('Copy')}
+            </button>
+            <button type="button" className="ctx-menu-item" role="menuitem" disabled={!menu.point || !onReverseSync}
+              onClick={() => {
+                const { point } = menu;
+                setMenu(null);
+                if (point) callbacksRef.current.onReverseSync?.(point.page, point.x, point.y);
+              }}>
+              {t('Show in editor')}
+            </button>
+          </div>
+        </div>,
+        document.body
+      )}
+      {translation && createPortal(
+        <div className="nm-pdf-translation" role="dialog" aria-label={t('Translation')}
+          style={{ left: popupLeft(translation.x), top: popupTop(translation.y) }}>
+          <div className="nm-pdf-translation-head">
+            <span>{t('Translate to')}</span>
+            <select value={translateTarget} onChange={(event) => {
+              const target = event.target.value;
+              setTranslateTarget(target);
+              try { localStorage.setItem(TRANSLATE_KEY, target); } catch { /* ignore */ }
+              runTranslation(translation.text, translation.x, translation.y, target).catch(() => {});
+            }}>
+              {TRANSLATE_TARGETS.map((name) => <option key={name} value={name}>{name}</option>)}
+            </select>
+            <button type="button" className="nm-pdf-translation-close" aria-label={t('Close')}
+              onClick={() => { translateSeqRef.current += 1; setTranslation(null); }}>×</button>
+          </div>
+          <div className="nm-pdf-translation-body" dir="auto">
+            {translation.busy ? t('Translating…') : translation.error ? (
+              <span className="nm-pdf-translation-error">{translation.error}</span>
+            ) : translation.result}
+          </div>
+          {!translation.busy && translation.result && (
+            <div className="nm-pdf-translation-foot">
+              <button type="button" className="btn small ghost" onClick={() => { copyText(translation.result).catch(() => {}); }}>
+                {t('Copy translation')}
+              </button>
+            </div>
+          )}
+        </div>,
+        document.body
+      )}
+    </>
   );
 });
 

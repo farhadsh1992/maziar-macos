@@ -1,6 +1,6 @@
 // The PDF preview in a window of its own ("Open PDF in a separate window" in the editor), so the editor gets
 // the whole width. The editor stays in charge: it sends every new PDF here, and forward sync (source → PDF)
-// lands here; double-clicking or "← Source" here jumps the editor to the spot. Talks to the editor that
+// lands here; right-click › Show in editor or "← Source" here jumps the editor to the spot. Talks to the editor that
 // opened it through window.opener / postMessage.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
@@ -115,7 +115,7 @@ export default function PdfWindowPage() {
         <button className="nm-icon-btn" disabled={!pdfUrl || orphan} onClick={() => {
           const point = viewerRef.current?.sourcePoint();
           if (point) send({ type: 'nm-pdf:reverse', ...point });
-        }} title={t('Show the text selected in the PDF (or where you last clicked) in the LaTeX — or double-click the PDF')}>
+        }} title={t('Show the text selected in the PDF (or where you last clicked) in the LaTeX — or right-click the PDF › Show in editor')}>
           <IconSync size={15} /> {t('Source')}
         </button>
         <PdfDimmingControl {...pdfDimming} disabled={!pdfUrl} />
