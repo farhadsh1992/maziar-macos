@@ -3464,3 +3464,6 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .cm-nm-chat-proposal-bar { display: flex; align-items: center; gap: 8px; }
 .cm-nm-chat-proposal-bar span { flex: 1; font-weight: 600; }
 .cm-nm-chat-proposal-bar .btn { padding: 3px 14px; min-height: 0; }
+.nm-inline-chat-triggers { border-collapse: collapse; font-size: 12px; }
+.nm-inline-chat-triggers td { padding: 3px 6px; vertical-align: top; }
+.nm-inline-chat-triggers td:first-child { white-space: nowrap; }

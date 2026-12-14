@@ -1,5 +1,6 @@
 // Maziar: project-aware suggestions in the editor (CodeMirror autocompletion source).
-//   %%          → the comment-heading and note markers (%%h1/g> … %%h5/o>, %%h2/>, %%%), see LatexCommentHelp.
+//   %% / %%%    → the chat prefixes (%%%chat:, %%%ai:, %%%chatgpt: — latex/inlineChat.ts), the comment-heading
+//                 and note markers (%%h1/g> … %%h5/o>, %%h2/>, %%%), see LatexCommentHelp.
 //   \ref{  \eqref{  \autoref{  \cref{ …   → the \label{…} names found in the project's .tex/.txt files.
 //   \cite{  \citep{  \citet{  \parencite{ … (after a comma too) → the keys of the project's .bib files.
 //   \label{     → a name built from where it stands: fig:/tab:/eq:/sec: + words of the caption or heading.
@@ -51,10 +52,16 @@ function uncommentText(text: string) {
 function commentMarkers(context: CompletionContext): CompletionResult | null {
   const line = context.state.doc.lineAt(context.pos);
   const before = line.text.slice(0, context.pos - line.from);
-  const m = /^(\s*)(%%[A-Za-z0-9/]*)$/.exec(before);
+  const m = /^(\s*)(%%%?[A-Za-z0-9/]*)$/.exec(before);
   if (!m) return null;
   const from = line.from + m[1].length;
   const options: Completion[] = [
+    { label: '%%%ai:', detail: 'ask the agent (Claude Code)', apply: '%%%ai: ', type: 'function', boost: 5,
+      info: 'Ask the agent — Claude Code with your Claude account; it can read the project. Type the question and press Enter; the answer appears below. Ask for a change to get Yes / No buttons.' },
+    { label: '%%%chat:', detail: 'ask the chatbot (AI & Models)', apply: '%%%chat: ', type: 'function', boost: 4,
+      info: 'Ask the chatbot chosen in Settings → AI & Models (local model, Apple, Ollama, OpenAI-compatible, Gemini). Type the question and press Enter.' },
+    { label: '%%%chatgpt:', detail: 'ask ChatGPT (Codex)', apply: '%%%chatgpt: ', type: 'function', boost: 3,
+      info: 'Ask the ChatGPT worker — the Codex CLI with your ChatGPT account. Type the question and press Enter.' },
     { label: '%%%', detail: 'note, shown bold green', apply: '%%% ', type: 'text', boost: 2,
       info: 'A note that stands out: everything from %%% to the end of the line is shown in bold green. Can go anywhere on a line.' }
   ];
@@ -71,7 +78,7 @@ function commentMarkers(context: CompletionContext): CompletionResult | null {
       });
     }
   }
-  return { from, options, validFor: /^%%[A-Za-z0-9/]*$/ };
+  return { from, options, validFor: /^%%%?[A-Za-z0-9/]*$/ };
 }
 
 // ---- project scan (labels and bib keys), cached for a few seconds ----

@@ -20,6 +20,10 @@ export function LatexCommentHelp() {
             <td>{t('Note: from %%% to the end of the line is shown in bold green. Can go anywhere on a line.')}</td>
           </tr>
           <tr>
+            <td><code>%%%chat: …</code><br /><code>%%%ai: …</code><br /><code>%%%chatgpt: …</code></td>
+            <td>{t('Ask an AI right here and press Enter: %%%chat: the chatbot (AI & Models), %%%ai: the agent (Claude Code), %%%chatgpt: ChatGPT (Codex). The answer appears below as %%%chat> / %%%ai> / %%%chatgpt> lines. See Settings → Inline chat.')}</td>
+          </tr>
+          <tr>
             <td><code>%%h1/g&gt; Title</code></td>
             <td>
               {t('Comment heading. Size h1 (largest) to h5 (smallest); colour after the /:')}{' '}
@@ -36,7 +40,7 @@ export function LatexCommentHelp() {
       </p>
       <p className="nm-ch-sub">{t('Suggestions while typing')}</p>
       <ul>
-        <li><code>%%</code> — {t('lists every heading marker and the %%% note.')}</li>
+        <li><code>%%</code> / <code>%%%</code> — {t('lists the chat prefixes (%%%chat:, %%%ai:, %%%chatgpt:), every heading marker and the %%% note.')}</li>
         <li><code>\ref{'{'}</code>, <code>\eqref{'{'}</code>, <code>\cref{'{'}</code> … — {t('the labels of all project files.')}</li>
         <li><code>\cite{'{'}</code>, <code>\citep{'{'}</code>, <code>\citet{'{'}</code> … — {t('the keys of the project’s .bib files, also after a comma.')}</li>
         <li><code>\label{'{'}</code> — {t('a name from where it stands: fig:, tab:, eq: or sec: plus words of the caption or heading.')}</li>

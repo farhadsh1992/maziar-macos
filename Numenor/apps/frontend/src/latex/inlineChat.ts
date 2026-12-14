@@ -1,31 +1,37 @@
-// "%%%chat:" — chat with an AI right inside a .tex file.
+// Chat with an AI right inside a .tex file. The prefix says who answers:
 //
-//   %%%chat: How do I put two figures side by side?
-//   %%%claude: Use two minipage environments inside one figure: …
-//   %%%chat: And with subcaption?          ← a follow-up keeps the conversation above it
+//   %%%chat:    the chatbot — the provider chosen in Settings → AI & Models (local model, Apple, Ollama, …)
+//   %%%ai:      the agent — Claude Code on this computer (your Claude account), may read the project's files
+//   %%%chatgpt: the ChatGPT worker — the Codex CLI on this computer (your ChatGPT account)
 //
-// Pressing Enter at the end of a "%%%chat: …" line sends it (Shift+Enter makes a normal new line). The answer is
-// inserted below as %%%-comment lines, so the document still compiles. Which AI answers is set in
-// Settings → Inline chat (services/ai/inlineChat.js on the server).
+//   %%%ai: How do I put two figures side by side?
+//   %%%ai> Use two minipage environments inside one figure: …      ← answers use ">" instead of ":"
+//   %%%ai: And with subcaption?          ← a follow-up keeps the conversation above it
+//
+// Pressing Enter at the end of a question line sends it (Shift+Enter makes a normal new line). The answer is
+// inserted below as %%%-comment lines, so the document still compiles. Change requests come back as proposed
+// edits with Yes / No buttons (below). Server side: services/ai/inlineChat.js.
 import { Facet, Prec, RangeSetBuilder, StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
 
 export type InlineChatProvider = 'ai' | 'claude' | 'codex';
-export const answerName: Record<InlineChatProvider, string> = { ai: 'ai', claude: 'claude', codex: 'chatgpt' };
-const answerNames = ['ai', 'claude', 'chatgpt'];
+export type ChatTrigger = 'chat' | 'ai' | 'chatgpt';
+/** Which provider answers each prefix (server names: ai = AI & Models, claude = Claude Code, codex = Codex). */
+export const triggerProvider: Record<ChatTrigger, InlineChatProvider> = { chat: 'ai', ai: 'claude', chatgpt: 'codex' };
 
-const chatLine = /^\s*%%%chat:\s?(.*)$/;
-const answerLine = /^\s*%%%(ai|claude|chatgpt|numenor):\s?(.*)$/;
+const chatLine = /^\s*%%%(chat|ai|chatgpt):\s?(.*)$/;
+// Answers: %%%chat> / %%%ai> / %%%chatgpt> (and %%%numenor> for errors). %%%claude: is the old answer form.
+const answerLine = /^\s*%%%(?:(chat|ai|chatgpt|numenor)>|(claude):)\s?(.*)$/;
 const pendingMark = /…thinking \(#([a-z0-9]{6})\)/;
 
-/** The question on this line, if it is a "%%%chat:" line with text. */
+/** The question on this line and who it is for, if it is a "%%%chat:" / "%%%ai:" / "%%%chatgpt:" line with text. */
 export function chatQuestion(text: string) {
   const match = text.match(chatLine);
-  return match && match[1].trim() ? match[1].trim() : null;
+  return match && match[2].trim() ? { trigger: match[1] as ChatTrigger, text: match[2].trim() } : null;
 }
 
 /**
- * The conversation ending at `lineNumber` (a %%%chat: line): consecutive %%%chat:/%%%<answer>: lines above it.
+ * The conversation ending at `lineNumber` (a question line): consecutive question/answer lines above it.
  * Consecutive answer lines form one assistant message.
  */
 export function chatTranscript(state: EditorState, lineNumber: number) {
@@ -40,15 +46,15 @@ export function chatTranscript(state: EditorState, lineNumber: number) {
     const text = state.doc.line(number).text;
     const question = text.match(chatLine);
     if (question) {
-      if (question[1].trim()) messages.push({ role: 'user', content: question[1].trim() });
+      if (question[2].trim()) messages.push({ role: 'user', content: question[2].trim() });
       continue;
     }
     const answer = text.match(answerLine);
-    // Errors (%%%numenor:) and unfinished answers are not part of the conversation.
-    if (!answer || !answerNames.includes(answer[1]) || pendingMark.test(answer[2])) continue;
+    // Errors (%%%numenor>) and unfinished answers are not part of the conversation.
+    if (!answer || answer[1] === 'numenor' || pendingMark.test(answer[3])) continue;
     const last = messages[messages.length - 1];
-    if (last?.role === 'assistant') last.content += `\n${answer[2]}`;
-    else messages.push({ role: 'assistant', content: answer[2] });
+    if (last?.role === 'assistant') last.content += `\n${answer[3]}`;
+    else messages.push({ role: 'assistant', content: answer[3] });
   }
   return { messages, firstLine: first };
 }
@@ -65,7 +71,7 @@ export function newPendingId() {
 }
 
 export function pendingLine(name: string, id: string) {
-  return `%%%${name}: …thinking (#${id})`;
+  return `%%%${name}> …thinking (#${id})`;
 }
 
 /** Where the placeholder line with this id is now (it may have moved while waiting). */
@@ -80,7 +86,7 @@ export function findPending(state: EditorState, id: string) {
 /** The answer as %%%-comment lines (every line commented, so the file still compiles). */
 export function answerLines(name: string, answer: string, indent = '') {
   const lines = answer.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().split('\n');
-  return lines.map((line) => `${indent}%%%${name}:${line.trim() ? ` ${line.replace(/\s+$/, '')}` : ''}`).join('\n');
+  return lines.map((line) => `${indent}%%%${name}>${line.trim() ? ` ${line.replace(/\s+$/, '')}` : ''}`).join('\n');
 }
 
 const chatMark = Decoration.line({ class: 'cm-nm-chat-line' });

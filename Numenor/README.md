@@ -55,15 +55,16 @@ but it runs perfectly well on its own.
 - **PDF right-click menu** — **Translate** (the selected text, with the AI model from Settings → AI & Models;
   pick the language in the popup, remembered), **Copy**, **Show in editor**.
   Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
-- **Inline chat (`%%%chat:`)** — type `%%%chat: your question` on a line of a `.tex` file and press Enter: the
-  answer appears right below as `%%%claude:` / `%%%chatgpt:` / `%%%ai:` comment lines (so the document still
-  compiles). Ask for a change ("change all subsections into sections") and it proposes the edits instead, with
-  **Yes** / **No** buttons: Yes applies them, and either way the conversation lines are removed. A `%%%chat:` line
-  typed right under an answer follows up on that conversation. Shift+Enter makes a
-  normal new line. Who answers is chosen in Settings → **Inline chat**: Numenor AI (the AI & Models provider:
-  local model, Apple, Ollama, OpenAI-compatible, Gemini), **Claude** through the Claude Code CLI or **ChatGPT**
-  through the Codex CLI, each signed in with your own account (no API key). The CLIs only get read access: they
-  may read the project's files (optional), never change them. Only on the computer that owns the project.
+- **Inline chat (`%%%chat:`, `%%%ai:`, `%%%chatgpt:`)** — on a line of a `.tex` file type a prefix and your
+  question, then press Enter. The prefix says who answers: `%%%chat:` the chatbot (the AI & Models provider:
+  local model, Apple, Ollama, OpenAI-compatible, Gemini), `%%%ai:` the agent (Claude Code with your own Claude
+  account; it can read the project's files), `%%%chatgpt:` the ChatGPT worker (the Codex CLI with your own ChatGPT
+  account). The answer appears below as `%%%chat>` / `%%%ai>` / `%%%chatgpt>` comment lines, so the document
+  still compiles. Ask for a change ("change all subsections into sections") and it proposes the edits with
+  **Yes** / **No** buttons: Yes applies them, and either way the conversation is removed. A question line typed
+  right under an answer follows up on it. Typing `%%` suggests the prefixes. Shift+Enter makes a normal new line.
+  Settings → **Inline chat** shows whether Claude Code and Codex are installed and signed in. Only on the
+  computer that owns the project.
 - **Select a whole block** — right-click inside a table, equation, figure or (sub)section in the editor →
   **Select Table / Equation / Figure / Section** selects all of it (every enclosing section level is offered).
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with

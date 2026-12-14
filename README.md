@@ -2042,8 +2042,9 @@ talking to the editor via `window.opener`/`postMessage`; Maziar gives it a prope
   selected LaTeX (or the cursor's line) in the PDF, ← shows the text selected in the PDF (or the last
   spot clicked there) in the LaTeX. The editor zooms with Cmd/Ctrl + scroll or pinch over the text,
   Cmd/Ctrl + = / − / 0, or the toolbar's +/− (remembered as `maziar.editor.fontSize`).
-- **Inline chat (`%%%chat:`)** — Enter on a `%%%chat: …` line asks the AI chosen in Numenor Settings → Inline chat
-  (AI & Models provider, Claude Code CLI or Codex CLI) and inserts the answer below as `%%%<name>:` comments
+- **Inline chat** — Enter on a `%%%chat: …` (chatbot = AI & Models provider), `%%%ai: …` (agent = Claude Code CLI)
+  or `%%%chatgpt: …` (Codex CLI) line asks that AI and inserts the answer below as `%%%chat>`/`%%%ai>`/`%%%chatgpt>` comments;
+  typing `%%` suggests the prefixes
   (change requests come back as `<numenor-edit>` find/replace blocks shown with Yes / No buttons; both remove the
   conversation)
   (`latex/inlineChat.ts`, backend `services/ai/inlineChat.js`, routes `/api/ai/chat*`, local-only). Maziar's

@@ -149,7 +149,7 @@ function systemText({ file, context, projectAccess, tool, limit }) {
   const documentText = context ? context.slice(0, limit) : '';
   return [
     'You are a helpful assistant chatting with a LaTeX author inside the Numenor LaTeX editor.',
-    'The author typed the request on a "%%%chat:" line of their document; your reply is shown right below it as LaTeX comment lines.',
+    'The author typed the request on a "%%%chat:", "%%%ai:" or "%%%chatgpt:" line of their document; your reply is shown right below it as LaTeX comment lines.',
     'Reply directly and concisely, in plain text (LaTeX code is fine when it helps). No Markdown headings, no tables in Markdown.',
     'Do not start your lines with % or %%%: Numenor turns every line of your reply into a comment itself.',
     'Never edit any file yourself.',

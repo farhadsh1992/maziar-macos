@@ -7,10 +7,10 @@ import { displayComments, jumpToComment, resolveComment, sourceCommentsExtension
 import { addSourceComment, type CommentAnchor, type SourceComment } from '../api/client';
 import WritingStatus from './WritingStatus';
 import { setFileWritingStatus, type FileItem } from '../api/client';
-import { getInlineChat, inlineChatAsk } from '../api/client';
+import { inlineChatAsk } from '../api/client';
 import {
-  answerLines, answerName, chatContext, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
-  pendingLine, proposalMarker, proposeEdits, resolveProposal, type ChatEdit, type InlineChatProvider
+  answerLines, chatContext, chatQuestion, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
+  pendingLine, proposalMarker, proposeEdits, resolveProposal, triggerProvider, type ChatEdit
 } from '../latex/inlineChat';
 import AIModels, { AIIndicator, useAIStatus } from './AIModels';
 import InlineChatSettings from './InlineChatSettings';
@@ -1381,7 +1381,6 @@ export default function EditorPage() {
   const requestSuggestionRef = useRef<() => void>(() => {});
   // "%%%chat:" lines — Enter sends the question (latex/inlineChat.ts).
   const inlineChatRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
-  const inlineChatProviderRef = useRef<InlineChatProvider>('ai');
   const inlineChatDecideRef = useRef<(view: EditorView, id: string, apply: boolean) => void>(() => {});
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
@@ -2186,12 +2185,6 @@ export default function EditorPage() {
     updateSuggestionPosition();
   }, [columnSizes, editorSplit, updateSuggestionPosition]);
 
-  // Which AI answers "%%%chat:" lines (Settings → Inline chat); re-read whenever Settings closes.
-  useEffect(() => {
-    if (isGuest || settingsOpen) return;
-    getInlineChat().then((chat) => { inlineChatProviderRef.current = chat.provider; }).catch(() => {});
-  }, [isGuest, settingsOpen]);
-
   inlineChatRef.current = (view, lineNumber) => {
     if (isGuest) {
       setStatus(t('%%%chat: works on the computer that owns this project.'));
@@ -2202,7 +2195,11 @@ export default function EditorPage() {
     if (!messages.length) return false;
     const context = chatContext(view.state, firstLine, lineNumber);
     const indent = line.text.match(/^\s*/)?.[0] ?? '';
-    const name = answerName[inlineChatProviderRef.current];
+    const question = chatQuestion(line.text);
+    if (!question) return false;
+    // %%%chat: → the chatbot (AI & Models), %%%ai: → the agent (Claude Code), %%%chatgpt: → Codex.
+    const name = question.trigger;
+    const provider = triggerProvider[question.trigger];
     const id = newPendingId();
     view.dispatch({
       changes: { from: line.to, insert: `\n${indent}${pendingLine(name, id)}` },
@@ -2234,8 +2231,8 @@ export default function EditorPage() {
         userEvent: 'input.chat'
       });
     };
-    inlineChatAsk({ messages, context, file: activePathRef.current || '', projectId: projectIdRef.current || '' })
-      .then((result) => finish(result.answer, answerName[result.provider] ?? name, result.edits))
+    inlineChatAsk({ messages, context, provider, file: activePathRef.current || '', projectId: projectIdRef.current || '' })
+      .then((result) => finish(result.answer, name, result.edits))
       .catch((error) => {
         let message = error instanceof Error ? error.message : String(error);
         try { message = JSON.parse(message).error ?? message; } catch {}

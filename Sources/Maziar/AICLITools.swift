@@ -5,7 +5,7 @@ import SwiftUI
 /// Pro/Max account) and Codex (`codex`, your ChatGPT account). Signing in happens in the CLI itself — Maziar
 /// only finds the tool, shows whether it is signed in, and opens Terminal with the right command.
 ///
-/// Numenor uses them for "%%%chat:" lines (Numenor Settings → Inline chat): `NumenorServer` passes the paths
+/// Numenor uses them for "%%%ai:" (Claude Code) and "%%%chatgpt:" (Codex) lines (Numenor Settings → Inline chat): `NumenorServer` passes the paths
 /// found here as `NUMENOR_CLAUDE_CLI` / `NUMENOR_CODEX_CLI`, so Numenor uses the same tools this section shows.
 enum AICLITool: String, CaseIterable, Identifiable {
     case claude
@@ -223,7 +223,7 @@ struct AICLIToolsSection: View {
         } header: {
             Text("AI Command-Line Tools")
         } footer: {
-            Text("Connect your own Claude or ChatGPT account through its command-line tool. Numenor can then answer \"%%%chat:\" lines with it — choose who answers in Numenor → Settings → Inline chat. Sign In opens Terminal; finish signing in in your browser, then press Check Again.")
+            Text("Connect your own Claude or ChatGPT account through its command-line tool. In Numenor, \"%%%ai:\" lines are then answered by Claude Code (the agent) and \"%%%chatgpt:\" lines by Codex; \"%%%chat:\" uses the chatbot from Numenor's AI & Models. Sign In opens Terminal; finish signing in in your browser, then press Check Again.")
                 .font(.caption)
         }
         .onAppear { if model.statuses.isEmpty { model.refresh() } }
