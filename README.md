@@ -2042,6 +2042,8 @@ talking to the editor via `window.opener`/`postMessage`; Maziar gives it a prope
   selected LaTeX (or the cursor's line) in the PDF, ← shows the text selected in the PDF (or the last
   spot clicked there) in the LaTeX. The editor zooms with Cmd/Ctrl + scroll or pinch over the text,
   Cmd/Ctrl + = / − / 0, or the toolbar's +/− (remembered as `maziar.editor.fontSize`).
+- **Select a whole block** — the editor's right-click menu offers Select Table / Equation / Figure / Section
+  (every enclosing section level) for the block under the pointer (`selectableBlocks` in `latex/editorStructure.ts`).
 - **SyncTeX** — compiles with `-synctex=1`; the last PDF + `.synctex.gz` are kept in
   `<project>/.compile/last/`. Cmd/Ctrl + Shift + J (or "Source → PDF") shows the cursor's line in the
   PDF with a brief highlight; right-click the PDF → Show in editor (or Cmd/Ctrl-click) to open the right `.tex`

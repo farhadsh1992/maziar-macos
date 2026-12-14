@@ -55,6 +55,8 @@ but it runs perfectly well on its own.
 - **PDF right-click menu** — **Translate** (the selected text, with the AI model from Settings → AI & Models;
   pick the language in the popup, remembered), **Copy**, **Show in editor**.
   Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
+- **Select a whole block** — right-click inside a table, equation, figure or (sub)section in the editor →
+  **Select Table / Equation / Figure / Section** selects all of it (every enclosing section level is offered).
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with
   next / previous / replace) or in the compiled PDF (every match highlighted, the current one in orange,
   Enter / Shift + Enter to move, Esc to close; text selected in the PDF is searched right away).

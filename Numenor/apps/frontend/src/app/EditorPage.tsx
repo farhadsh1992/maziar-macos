@@ -19,7 +19,7 @@ import { basicSetup } from 'codemirror';
 import { latex, strongComments } from '../latex/lang';
 import {
   defaultLatexOptions, latexConfiguration, latexOptions, latexStructure, openLatexPreview,
-  previewTarget, structuredFold, structuredLatexEditor, unfoldLatexBlocks, type LatexOptions
+  previewTarget, selectableBlocks, structuredFold, structuredLatexEditor, unfoldLatexBlocks, type LatexOptions
 } from '../latex/editorStructure';
 import { blockKind, parseLatexStructure, type LatexHeading } from '../latex/structure';
 import { tableSnippet } from '../latex/table';
@@ -1319,7 +1319,7 @@ export default function EditorPage() {
   const [citeTargetFile, setCiteTargetFile] = useState('');
   const [outlineItems, setOutlineItems] = useState<LatexHeading[]>([]);
   const [currentHeading, setCurrentHeading] = useState<LatexHeading | null>(null);
-  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor; pdfLine?: number } | null>(null);
+  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor; pdfLine?: number; select?: { label: string; from: number; to: number }[] } | null>(null);
   const [tableInsertPath, setTableInsertPath] = useState('');
   const isTxt = /\.txt$/i.test(activePath);
   const languageKey = JSON.stringify([projectId, activePath]);
@@ -1716,16 +1716,18 @@ export default function EditorPage() {
             // With text selected, offer to show that part in the compiled PDF.
             const pdfLine = !selection.empty && pdfUrlRef.current
               ? view.state.doc.lineAt(selection.from).number : undefined;
-            if (!block && !comment && !pdfLine) return false;
+            const select = selectableBlocks(view.state, position);
+            if (!block && !comment && !pdfLine && !select.length) return false;
             event.preventDefault();
-            const items = [block, comment, pdfLine].filter(Boolean).length;
+            const items = [block, comment, pdfLine].filter(Boolean).length + select.length;
             setPreviewMenu({
               x: Math.min(event.clientX, Math.max(0, window.innerWidth - 220)),
               y: Math.min(event.clientY, Math.max(0, window.innerHeight - (18 + 36 * items))),
               position,
               kind: block?.kind,
               comment,
-              pdfLine
+              pdfLine,
+              select
             });
             return true;
           }
@@ -7034,6 +7036,16 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               setPreviewMenu(null);
               if (line) forwardSyncLineRef.current(line);
             }}>{t('Show in PDF')}</button>}
+            {previewMenu.select?.map((item, index) => (
+              <button key={item.label} autoFocus={index === 0 && !previewMenu.comment && !previewMenu.kind && !previewMenu.pdfLine}
+                type="button" className="ctx-menu-item" onClick={() => {
+                  const view = cmViewRef.current;
+                  setPreviewMenu(null);
+                  if (!view || item.to > view.state.doc.length) return;
+                  view.dispatch({ selection: { anchor: item.from, head: item.to }, scrollIntoView: true });
+                  view.focus();
+                }}>{t(item.label)}</button>
+            ))}
           </div>
         </div>
       )}

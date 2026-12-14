@@ -94,6 +94,44 @@ export function previewTarget(state: EditorState, position: number) {
     position >= item.from && position < item.to && previewAllowed(options, item.kind));
 }
 
+export type SelectableBlock = { kind: 'table' | 'equation' | 'figure' | 'section'; label: string; from: number; to: number };
+
+/**
+ * The table, equation, figure and (sub)section around `position`, for "Select …" in the editor's right-click menu.
+ * Works whether or not the LaTeX highlighting options are on (parses the text itself when needed).
+ */
+export function selectableBlocks(state: EditorState, position: number): SelectableBlock[] {
+  const structure = state.field(latexStructure, false) ?? parseLatexStructure(state.doc.toString());
+  const out: SelectableBlock[] = [];
+  const innermost = <T extends { from: number; to: number }>(items: T[]) => items
+    .filter((item) => position >= item.from && position < item.to)
+    .sort((a, b) => (a.to - a.from) - (b.to - b.from))[0];
+  for (const kind of ['table', 'equation'] as const) {
+    const block = innermost(structure.blocks.filter((item) => item.kind === kind));
+    if (block) out.push({ kind, label: kind === 'table' ? 'Select Table' : 'Select Equation', from: block.from, to: block.to });
+  }
+  const figure = innermost(structure.figures);
+  if (figure) out.push({ kind: 'figure', label: 'Select Figure', from: figure.from, to: figure.to });
+  // A section runs from its heading to the next heading of the same or a higher level (or \end{document}).
+  const headings = structure.headings;
+  const documentEnd = structure.source.search(/\\end\s*\{document\}/);
+  const limit = documentEnd >= 0 ? documentEnd : state.doc.length;
+  const sections: (SelectableBlock & { level: number })[] = [];
+  headings.forEach((heading, index) => {
+    if (heading.pos > position) return;
+    const next = headings.slice(index + 1).find((other) => other.level <= heading.level);
+    const end = next ? state.doc.lineAt(next.pos).from : limit;
+    if (position >= end) return;
+    let to = end;
+    while (to > heading.pos && /\s/.test(state.sliceDoc(to - 1, to))) to--;
+    const label = heading.level === 1 ? 'Select Section' : heading.level === 2 ? 'Select Subsection' : 'Select Subsubsection';
+    sections.push({ kind: 'section', label, level: heading.level, from: state.doc.lineAt(heading.pos).from, to });
+  });
+  // Innermost first: subsubsection, subsection, section.
+  sections.sort((a, b) => b.level - a.level).forEach(({ level: _level, ...section }) => out.push(section));
+  return out;
+}
+
 export function openLatexPreview(view: EditorView, position: number) {
   const block = previewTarget(view.state, position);
   if (!block) return;
