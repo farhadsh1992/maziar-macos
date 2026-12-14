@@ -1069,6 +1069,15 @@ function resolveSpellLanguage(fromMaziar?: string) {
   }
 }
 
+type SettingsTab = 'general' | 'editor' | 'ai' | 'chat' | 'sync';
+const settingsTabs: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = [
+  { id: 'general', label: 'General' },
+  { id: 'editor', label: 'Editor & LaTeX' },
+  { id: 'ai', label: 'AI & Models', ownerOnly: true },
+  { id: 'chat', label: 'Inline chat', ownerOnly: true },
+  { id: 'sync', label: 'Overleaf & GitHub', ownerOnly: true }
+];
+
 export default function EditorPage() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -1078,6 +1087,11 @@ export default function EditorPage() {
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const openMCPSettings = useOpenMCPSettings();
   const [settingsOpen, setSettingsOpen] = useState<false | 'general' | 'ai'>(false);
+  // Settings is split into pages (tabs along the top) so it doesn't become one long scroll.
+  const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
+  useEffect(() => {
+    if (settingsOpen) setSettingsTab(settingsOpen === 'ai' ? 'ai' : 'general');
+  }, [settingsOpen]);
   // A file changed on disk by something else (Google Drive from another computer…) while it had unsaved edits here.
   const [externalChange, setExternalChange] = useState<{ path: string; content: string } | null>(null);
   /** What each file held on disk the last time this window read or wrote it — tells our own saves apart from another computer's. */
@@ -7160,14 +7174,18 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
           />}
           <div className="modal nm-settings-modal" onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
-              <div>{t(settingsOpen === 'ai' ? 'AI & Models' : 'Numenor Settings')}</div>
+              <div>{t('Numenor Settings')}</div>
               <button className="icon-btn" onClick={() => setSettingsOpen(false)}>✕</button>
             </div>
+            <nav className="nm-settings-tabs" role="tablist" aria-label={t('Settings pages')}>
+              {settingsTabs.filter((tab) => !isGuest || !tab.ownerOnly).map((tab) => (
+                <button key={tab.id} type="button" role="tab" aria-selected={settingsTab === tab.id}
+                  className={`nm-settings-tab ${settingsTab === tab.id ? 'active' : ''}`}
+                  onClick={() => setSettingsTab(tab.id)}>{t(tab.label)}</button>
+              ))}
+            </nav>
             <div className="modal-body">
-              {!isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
-              {!isGuest && <InlineChatSettings />}
-              {!isGuest && settingsOpen === 'general' && <GitSyncInfo />}
-              {settingsOpen === 'general' && <>
+              {settingsTab === 'general' && <>
               <div className="field nm-style-field">
                 <label>{t('Colour style')}</label>
                 <StyleSwitch />
@@ -7243,6 +7261,15 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                   </div>
                 </div>
               )}
+              <div className="field">
+                <label>{t('Language')}</label>
+                <select className="input" value={i18n.language} onChange={(e) => i18n.changeLanguage(e.target.value)}>
+                  {interfaceLanguages.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                </select>
+                <div className="muted">{t('The language of Numenor’s menus and buttons.')}</div>
+              </div>
+              </>}
+              {settingsTab === 'editor' && <>
               <fieldset className="nm-latex-settings">
                 <legend>{t('Editor appearance')}</legend>
                 <label className="nm-appearance-row">
@@ -7305,14 +7332,10 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                 <LatexCommentHelp />
               </fieldset>
               <CompilerSetup />
-              <div className="field">
-                <label>{t('Language')}</label>
-                <select className="input" value={i18n.language} onChange={(e) => i18n.changeLanguage(e.target.value)}>
-                  {interfaceLanguages.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                </select>
-                <div className="muted">{t('The language of Numenor’s menus and buttons.')}</div>
-              </div>
               </>}
+              {settingsTab === 'ai' && !isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
+              {settingsTab === 'chat' && !isGuest && <InlineChatSettings />}
+              {settingsTab === 'sync' && !isGuest && <GitSyncInfo />}
             </div>
             <div className="modal-actions">
               <button className="btn ghost" onClick={() => setSettingsOpen(false)}>{t('关闭')}</button>
