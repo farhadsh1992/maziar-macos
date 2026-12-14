@@ -1051,5 +1051,5 @@ export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provi
 export function inlineChatAsk(body: {
   messages: { role: 'user' | 'assistant'; content: string }[]; file?: string; context?: string; projectId?: string;
 }, signal?: AbortSignal) {
-  return request<{ provider: 'ai' | 'claude' | 'codex'; answer: string }>('/api/ai/chat', { method: 'POST', body: JSON.stringify(body), signal });
+  return request<{ provider: 'ai' | 'claude' | 'codex'; answer: string; edits?: { find: string; replace: string }[] }>('/api/ai/chat', { method: 'POST', body: JSON.stringify(body), signal });
 }

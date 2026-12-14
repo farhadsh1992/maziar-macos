@@ -145,17 +145,47 @@ function cleanTranscript(messages) {
     .map((item) => ({ role: item.role, content: item.content.slice(0, 8000) }));
 }
 
-function systemText({ file, context, projectAccess, tool }) {
+function systemText({ file, context, projectAccess, tool, limit }) {
+  const documentText = context ? context.slice(0, limit) : '';
   return [
     'You are a helpful assistant chatting with a LaTeX author inside the Numenor LaTeX editor.',
-    'The author typed the question on a "%%%chat:" line of their document; your answer is inserted right below it as LaTeX comment lines.',
-    'Answer directly and concisely, in plain text (LaTeX code is fine when it helps). No Markdown headings, no tables in Markdown.',
-    'Do not start your lines with % or %%%: Numenor turns every line of your answer into a comment itself.',
-    'Do not edit any files: only answer.',
+    'The author typed the request on a "%%%chat:" line of their document; your reply is shown right below it as LaTeX comment lines.',
+    'Reply directly and concisely, in plain text (LaTeX code is fine when it helps). No Markdown headings, no tables in Markdown.',
+    'Do not start your lines with % or %%%: Numenor turns every line of your reply into a comment itself.',
+    'Never edit any file yourself.',
+    '',
+    'If the author asks you to CHANGE the document (rename, replace, rewrite, fix, reformat, add or delete text, …), do not paste the changed text.',
+    'Instead write one short sentence saying what you will change, then propose the change as edit blocks. Numenor shows them to the author with',
+    'Yes / No buttons and applies them only if the author says Yes. Edit block format (repeat the block for every change):',
+    '<numenor-edit>',
+    '<find>',
+    'exact text copied from the document, character for character',
+    '</find>',
+    '<replace>',
+    'the new text',
+    '</replace>',
+    '</numenor-edit>',
+    'Every occurrence of the <find> text in the document is replaced. Keep each <find> short but specific: for a change that repeats',
+    'the same way (e.g. every \\subsection{ → \\section{) one block with just that text is enough. To delete text, leave <replace> empty.',
+    'To insert text, find a nearby line and replace it with itself plus the new text. Only change what was asked.',
+    'Questions that do not ask for a change get a normal answer without edit blocks.',
+    '',
     file ? `The author is editing the file "${file}".` : '',
-    tool && projectAccess ? 'Your working folder is the author’s project: you may read its files if that helps you answer.' : '',
-    context ? `Text around the question in that file (for context):\n<<<\n${context.slice(0, 12000)}\n>>>` : ''
-  ].filter(Boolean).join('\n');
+    tool && projectAccess ? 'Your working folder is the author’s project: you may read its files if that helps, but edits only apply to the file above.' : '',
+    documentText ? `The file's current text (the %%%chat conversation is marked where it is):\n<<<DOCUMENT\n${documentText}\nDOCUMENT>>>` : '',
+    documentText.length < (context?.length ?? 0) ? '(The file was cut off here because it is long.)' : ''
+  ].filter((line) => line !== null && line !== undefined).join('\n').replace(/\n{3,}/g, '\n\n');
+}
+
+/** Splits the model's reply into its text and the proposed edits (<numenor-edit> blocks). */
+function splitEdits(reply) {
+  const edits = [];
+  const blocks = /<numenor-edit>\s*<find>\n?([\s\S]*?)\n?<\/find>\s*<replace>\n?([\s\S]*?)\n?<\/replace>\s*<\/numenor-edit>/g;
+  const text = reply.replace(blocks, (_, find, replace) => {
+    if (find.length) edits.push({ find, replace });
+    return '';
+  });
+  return { answer: text.replace(/```[a-z]*\s*```/g, '').replace(/\n{3,}/g, '\n\n').trim(), edits: edits.slice(0, 200) };
 }
 
 function transcriptPrompt(system, messages) {
@@ -212,7 +242,7 @@ async function askCodex(prompt, { cwd, model, signal }) {
   }
 }
 
-/** Answers the last user message. Returns { provider, label, answer }. */
+/** Answers the last user message. Returns { provider, answer, edits: [{ find, replace }] } (edits only for change requests). */
 export async function inlineChat({ messages, file, context, projectRoot, provider: requested }, signal) {
   const config = await settings();
   const provider = chatProviders.includes(requested) ? requested : config.provider;
@@ -221,20 +251,20 @@ export async function inlineChat({ messages, file, context, projectRoot, provide
   running++;
   try {
     if (provider === 'ai') {
-      const system = systemText({ file, context, projectAccess: false, tool: false });
+      const system = systemText({ file, context, projectAccess: false, tool: false, limit: 40000 });
       const result = await providerCompletion({ messages: [{ role: 'system', content: system }, ...transcript], temperature: 0.3 }, signal);
       const answer = result.choices?.[0]?.message?.content;
       if (typeof answer !== 'string' || !answer.trim()) throw new Error('The AI provider did not return text.');
-      return { provider, answer: answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim() };
+      return { provider, ...splitEdits(answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim()) };
     }
     const projectAccess = config.projectAccess && Boolean(projectRoot);
-    const prompt = transcriptPrompt(systemText({ file, context, projectAccess, tool: true }), transcript);
+    const prompt = transcriptPrompt(systemText({ file, context, projectAccess, tool: true, limit: 200000 }), transcript);
     const folder = await workFolder(projectRoot, projectAccess);
     try {
       const answer = provider === 'claude'
         ? await askClaude(prompt, { cwd: folder.cwd, projectAccess, model: config.claudeModel, signal })
         : await askCodex(prompt, { cwd: folder.cwd, model: config.codexModel, signal });
-      return { provider, answer: answer.trim() };
+      return { provider, ...splitEdits(answer.trim()) };
     } finally {
       await folder.cleanup();
     }

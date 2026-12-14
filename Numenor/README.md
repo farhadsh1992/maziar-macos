@@ -57,7 +57,9 @@ but it runs perfectly well on its own.
   Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
 - **Inline chat (`%%%chat:`)** — type `%%%chat: your question` on a line of a `.tex` file and press Enter: the
   answer appears right below as `%%%claude:` / `%%%chatgpt:` / `%%%ai:` comment lines (so the document still
-  compiles). A `%%%chat:` line typed right under an answer follows up on that conversation. Shift+Enter makes a
+  compiles). Ask for a change ("change all subsections into sections") and it proposes the edits instead, with
+  **Yes** / **No** buttons: Yes applies them, and either way the conversation lines are removed. A `%%%chat:` line
+  typed right under an answer follows up on that conversation. Shift+Enter makes a
   normal new line. Who answers is chosen in Settings → **Inline chat**: Numenor AI (the AI & Models provider:
   local model, Apple, Ollama, OpenAI-compatible, Gemini), **Claude** through the Claude Code CLI or **ChatGPT**
   through the Codex CLI, each signed in with your own account (no API key). The CLIs only get read access: they

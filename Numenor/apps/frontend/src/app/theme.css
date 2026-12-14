@@ -3445,3 +3445,22 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-inline-chat-tool code { font-size: 12px; overflow-wrap: anywhere; }
 .nm-inline-chat-ok { color: #2e8b57; }
 .nm-inline-chat-warn { color: #c0392b; }
+.cm-nm-chat-proposal {
+  margin: 4px 0 6px 3px;
+  padding: 8px 10px;
+  border: 1px solid var(--nm-gold-line);
+  border-radius: 6px;
+  background: var(--nm-surface-2);
+  font-family: var(--nm-font, system-ui, sans-serif);
+  font-size: 12px;
+  display: grid;
+  gap: 8px;
+  white-space: normal;
+}
+.cm-nm-chat-proposal-list { display: grid; gap: 4px; font-family: ui-monospace, Menlo, monospace; }
+.cm-nm-chat-proposal-list > div { display: grid; gap: 1px; }
+.cm-nm-chat-del { color: #c0392b; }
+.cm-nm-chat-add { color: #2e8b57; }
+.cm-nm-chat-proposal-bar { display: flex; align-items: center; gap: 8px; }
+.cm-nm-chat-proposal-bar span { flex: 1; font-weight: 600; }
+.cm-nm-chat-proposal-bar .btn { padding: 3px 14px; min-height: 0; }

@@ -2044,6 +2044,8 @@ talking to the editor via `window.opener`/`postMessage`; Maziar gives it a prope
   Cmd/Ctrl + = / − / 0, or the toolbar's +/− (remembered as `maziar.editor.fontSize`).
 - **Inline chat (`%%%chat:`)** — Enter on a `%%%chat: …` line asks the AI chosen in Numenor Settings → Inline chat
   (AI & Models provider, Claude Code CLI or Codex CLI) and inserts the answer below as `%%%<name>:` comments
+  (change requests come back as `<numenor-edit>` find/replace blocks shown with Yes / No buttons; both remove the
+  conversation)
   (`latex/inlineChat.ts`, backend `services/ai/inlineChat.js`, routes `/api/ai/chat*`, local-only). Maziar's
   Settings → Accounts → **AI Command-Line Tools** (`AICLITools.swift`) shows whether `claude`/`codex` are installed
   and signed in, opens Terminal for install/sign-in/sign-out, and passes their paths to Numenor as

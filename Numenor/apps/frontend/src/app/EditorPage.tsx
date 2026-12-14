@@ -9,8 +9,8 @@ import WritingStatus from './WritingStatus';
 import { setFileWritingStatus, type FileItem } from '../api/client';
 import { getInlineChat, inlineChatAsk } from '../api/client';
 import {
-  answerLines, answerName, chatContext, chatTranscript, findPending, inlineChatExtension, newPendingId, pendingLine,
-  type InlineChatProvider
+  answerLines, answerName, chatContext, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
+  pendingLine, proposalMarker, proposeEdits, resolveProposal, type ChatEdit, type InlineChatProvider
 } from '../latex/inlineChat';
 import AIModels, { AIIndicator, useAIStatus } from './AIModels';
 import InlineChatSettings from './InlineChatSettings';
@@ -1382,6 +1382,7 @@ export default function EditorPage() {
   // "%%%chat:" lines — Enter sends the question (latex/inlineChat.ts).
   const inlineChatRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
   const inlineChatProviderRef = useRef<InlineChatProvider>('ai');
+  const inlineChatDecideRef = useRef<(view: EditorView, id: string, apply: boolean) => void>(() => {});
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
@@ -1754,7 +1755,10 @@ export default function EditorPage() {
         autocompletion({ override: [latexCompletionSource, projectCompletions] }),
         updateListener,
         keymapExtension,
-        inlineChatExtension((view, lineNumber) => inlineChatRef.current(view, lineNumber))
+        inlineChatExtension(
+          (view, lineNumber) => inlineChatRef.current(view, lineNumber),
+          (view, id, apply) => inlineChatDecideRef.current(view, id, apply)
+        )
       ]
     });
 
@@ -2205,23 +2209,48 @@ export default function EditorPage() {
       selection: { anchor: line.to },
       userEvent: 'input.chat'
     });
-    const finish = (text: string, who: string) => {
+    const finish = (text: string, who: string, edits: ChatEdit[] = []) => {
       const current = cmViewRef.current;
       const pending = current && findPending(current.state, id);
       if (!current || !pending) {
         setStatus(t('The %%%chat: answer arrived after its line was removed or another file was opened.'));
         return;
       }
-      current.dispatch({ changes: { from: pending.from, to: pending.to, insert: answerLines(who, text, pending.indent) }, userEvent: 'input.chat' });
+      let reply = text;
+      let effects;
+      if (edits.length) {
+        // Only edits whose text is really in the file (outside the conversation) can be offered.
+        const usable = edits.filter((edit) => editChanges(current.state, [edit], pending).usable > 0);
+        if (usable.length) {
+          reply = `${text || t('Proposed change:')}\n${t('Apply? Choose Yes or No below.')} ${proposalMarker(id)}`;
+          effects = proposeEdits(id, usable);
+        } else {
+          reply = `${text}\n${t('(The proposed change did not match the text in this file, so there is nothing to apply.)')}`;
+        }
+      }
+      current.dispatch({
+        changes: { from: pending.from, to: pending.to, insert: answerLines(who, reply.trim(), pending.indent) },
+        effects,
+        userEvent: 'input.chat'
+      });
     };
     inlineChatAsk({ messages, context, file: activePathRef.current || '', projectId: projectIdRef.current || '' })
-      .then((result) => finish(result.answer, answerName[result.provider] ?? name))
+      .then((result) => finish(result.answer, answerName[result.provider] ?? name, result.edits))
       .catch((error) => {
         let message = error instanceof Error ? error.message : String(error);
         try { message = JSON.parse(message).error ?? message; } catch {}
         finish(`⚠ ${message}`, 'numenor');
       });
     return true;
+  };
+
+  inlineChatDecideRef.current = (view, id, apply) => {
+    const changed = resolveProposal(view, id, apply);
+    if (apply) {
+      setStatus(changed > 0 ? t('Applied the change in {{count}} places.', { count: changed })
+        : changed === 0 ? t('Nothing to change: the text was already different.') : t('This proposal is no longer available.'));
+    }
+    view.focus();
   };
 
   useEffect(() => {
