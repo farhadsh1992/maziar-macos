@@ -124,7 +124,7 @@ export function selectableBlocks(state: EditorState, position: number): Selectab
     if (position >= end) return;
     let to = end;
     while (to > heading.pos && /\s/.test(state.sliceDoc(to - 1, to))) to--;
-    const label = heading.level === 1 ? 'Select Section' : heading.level === 2 ? 'Select Subsection' : 'Select Subsubsection';
+    const label = heading.level === 0 ? 'Select Chapter' : heading.level === 1 ? 'Select Section' : heading.level === 2 ? 'Select Subsection' : 'Select Subsubsection';
     sections.push({ kind: 'section', label, level: heading.level, from: state.doc.lineAt(heading.pos).from, to });
   });
   // Innermost first: subsubsection, subsection, section.

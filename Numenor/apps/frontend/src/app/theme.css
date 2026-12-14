@@ -1958,6 +1958,7 @@ button.nm-brand-btn:hover { background: var(--nm-hover); }
 }
 
 .outline-item,
+.outline-item.level-0,
 .outline-item.level-1,
 .outline-item.level-2,
 .outline-item.level-3 {
@@ -2588,6 +2589,12 @@ button.nm-presence-chip:hover { background: var(--nm-hover); }
     inset 0 -1px color-mix(in srgb, var(--nm-heading-accent) 65%, transparent);
 }
 
+/* \chapter: its own colour, a stronger tint and the thickest rule. */
+.cm-nm-heading-0, .cm-nm-heading-gutter-0 {
+  --nm-heading-accent: var(--nm-latex-note-o);
+  --nm-heading-tint: 24%;
+  --nm-heading-rule: 5px;
+}
 .cm-nm-heading-1, .cm-nm-heading-gutter-1 {
   --nm-heading-accent: var(--nm-gold-text);
   --nm-heading-tint: 18%;
@@ -2604,13 +2611,18 @@ button.nm-presence-chip:hover { background: var(--nm-hover); }
   --nm-heading-rule: 2px;
 }
 
-.cm-lineNumbers :is(.cm-nm-heading-gutter-1, .cm-nm-heading-gutter-2, .cm-nm-heading-gutter-3) {
+.cm-lineNumbers :is(.cm-nm-heading-gutter-0, .cm-nm-heading-gutter-1, .cm-nm-heading-gutter-2, .cm-nm-heading-gutter-3) {
   box-shadow: inset var(--nm-heading-rule) 0 var(--nm-heading-accent);
 }
 
 .cm-nm-heading-title-1, .cm-nm-heading-title-1 * {
   color: var(--nm-text);
   font-weight: 800;
+}
+.cm-nm-heading-title-0, .cm-nm-heading-title-0 * {
+  color: var(--nm-text);
+  font-weight: 850;
+  letter-spacing: .01em;
 }
 .cm-nm-heading-title-2, .cm-nm-heading-title-2 *,
 .cm-nm-heading-title-3, .cm-nm-heading-title-3 * {

@@ -1048,6 +1048,10 @@ body {
   color: var(--accent-strong);
 }
 
+.outline-item.level-0 {
+  font-weight: 700;
+}
+
 .outline-item.level-2 {
   padding-left: 16px;
 }
@@ -2061,6 +2065,10 @@ body {
   cursor: pointer;
   font-size: 11px;
   color: var(--text);
+}
+
+.toc-item.level-0 {
+  font-weight: 700;
 }
 
 .toc-item.level-1 {

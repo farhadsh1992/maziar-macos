@@ -76,7 +76,7 @@ but it runs perfectly well on its own.
   **Move it back** for moved files and folders. Moving a file onto one that already exists is refused.
 - **Problems panel** — errors and warnings with file and line; click one to jump there. Problem lines
   glow in the editor.
-- **Editor** — LaTeX highlighting, folding, autocompletion, Cmd/Ctrl + / to comment lines, `%%%` notes
+- **Editor** — LaTeX highlighting (`\chapter` headings get their own orange band, above the section colours), folding, autocompletion, Cmd/Ctrl + / to comment lines, `%%%` notes
   shown in bold green, zoom with Cmd/Ctrl + scroll or Cmd/Ctrl + = / −.
 - **Writing status** — use the trailing button on a TXT file in Project Files to mark it To do, In progress, or Done. The optional note and date live in project metadata and follow in-project renames and moves.
 - **Source comments** — select text and choose **Add Comment** from the editor menu. The bottom-bar **Comments** button shows this file or the whole project, and note rows and gutter bubbles jump back to the passage. Comments live in project metadata.

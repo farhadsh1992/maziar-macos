@@ -5,7 +5,8 @@ const literalEnvironments = new Set([
   'verbatim', 'verbatim*', 'Verbatim', 'BVerbatim', 'LVerbatim', 'SaveVerbatim',
   'lstlisting', 'minted', 'alltt', 'listing', 'comment', 'filecontents', 'filecontents*'
 ]);
-const headingLevels: Record<string, number> = { section: 1, subsection: 2, subsubsection: 3 };
+// \chapter is level 0 (above \section), so section/subsection/subsubsection keep 1/2/3.
+const headingLevels: Record<string, number> = { chapter: 0, section: 1, subsection: 2, subsubsection: 3 };
 
 export type LatexHeading = {
   title: string; level: number; command: string; pos: number; line: number;
@@ -134,8 +135,8 @@ export function parseLatexStructure(text: string): LatexStructure {
   for (let match; (match = commands.exec(source));) {
     const [command] = match;
     const from = match.index;
-    const heading = Object.prototype.hasOwnProperty.call(headingLevels, command.slice(1)) ? headingLevels[command.slice(1)] : 0;
-    if (heading) {
+    const heading = Object.prototype.hasOwnProperty.call(headingLevels, command.slice(1)) ? headingLevels[command.slice(1)] : -1;
+    if (heading >= 0) {
       const commandEnd = skipSpace(source, commands.lastIndex);
       const after = source[commandEnd] === '*' ? commandEnd + 1 : commandEnd;
       const short = readGroup(source, after, '[');

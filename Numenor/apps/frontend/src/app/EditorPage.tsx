@@ -2479,7 +2479,7 @@ export default function EditorPage() {
         continue;
       }
       const outline = parseLatexStructure(content).headings.slice(0, 12);
-      const headings = outline.map((item) => `${'  '.repeat(item.level - 1)}- ${item.title}`);
+      const headings = outline.map((item) => `${'  '.repeat(Math.max(0, item.level - 1))}- ${item.title}`);
       summaries.push(t('File: {{file}}\n{{headings}}', { file: current, headings: headings.join('\n') }));
       const baseDir = getParentPath(current);
       const includes = extractIncludeTargets(content);
