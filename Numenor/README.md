@@ -55,6 +55,13 @@ but it runs perfectly well on its own.
 - **PDF right-click menu** — **Translate** (the selected text, with the AI model from Settings → AI & Models;
   pick the language in the popup, remembered), **Copy**, **Show in editor**.
   Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
+- **Inline chat (`%%%chat:`)** — type `%%%chat: your question` on a line of a `.tex` file and press Enter: the
+  answer appears right below as `%%%claude:` / `%%%chatgpt:` / `%%%ai:` comment lines (so the document still
+  compiles). A `%%%chat:` line typed right under an answer follows up on that conversation. Shift+Enter makes a
+  normal new line. Who answers is chosen in Settings → **Inline chat**: Numenor AI (the AI & Models provider:
+  local model, Apple, Ollama, OpenAI-compatible, Gemini), **Claude** through the Claude Code CLI or **ChatGPT**
+  through the Codex CLI, each signed in with your own account (no API key). The CLIs only get read access: they
+  may read the project's files (optional), never change them. Only on the computer that owns the project.
 - **Select a whole block** — right-click inside a table, equation, figure or (sub)section in the editor →
   **Select Table / Equation / Figure / Section** selects all of it (every enclosing section level is offered).
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with
@@ -190,6 +197,7 @@ Set these as environment variables before `npm start` (all optional):
 | `NUMENOR_STATE_DIR` | Where per-computer sharing state lives (`invites.json`, `shared-with-me.json`); default: the data folder |
 | `NUMENOR_OWNER_NAME` | Your name in project history (default: `Owner`) |
 | `NUMENOR_UPDATE_REPO` | GitHub repository updates come from (default `farhadsh1992/numenor`) |
+| `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI` | Paths to the `claude` / `codex` command-line tools for `%%%chat:` (default: found automatically) |
 | `NUMENOR_SUPERVISED` | `1` = after an update, exit with code 75 and let the app running Numenor (Maziar) restart it |
 
 The AI endpoint, key and model can also be entered in the Settings panel in the browser. Older

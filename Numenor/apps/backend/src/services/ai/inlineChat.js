@@ -1,0 +1,244 @@
+// "%%%chat:" in the editor: a one-line question typed into a .tex file, answered below it as %%%-comments.
+// The answer comes from the provider chosen in Settings → Inline chat:
+//   ai     — the provider chosen in AI & Models (local model, Apple, Ollama, OpenAI-compatible, Gemini)
+//   claude — the Claude Code CLI (`claude`), signed in with the user's own Claude account
+//   codex  — the Codex CLI (`codex`), signed in with the user's own ChatGPT account
+// The CLIs run on this computer only (the /api/ai routes are local-only), never with write access: Claude Code
+// gets the read-only tools (or none), Codex runs in its read-only sandbox.
+import { spawn } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { constants, promises as fs } from 'node:fs';
+import { homedir, tmpdir } from 'node:os';
+import path from 'node:path';
+import { aiDirectory, atomicJSON } from './storage.js';
+import { providerCompletion } from './providers.js';
+
+const settingsFile = path.join(aiDirectory, 'inline-chat.json');
+const chatProviders = ['ai', 'claude', 'codex'];
+const cliNames = { claude: 'claude', codex: 'codex' };
+const envOverride = { claude: 'NUMENOR_CLAUDE_CLI', codex: 'NUMENOR_CODEX_CLI' };
+const defaults = { provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '' };
+const TIMEOUT_MS = 5 * 60 * 1000;
+
+let loaded;
+const resolved = {};
+const status = {};
+let running = 0;
+
+async function readSettings() {
+  try {
+    const stored = JSON.parse(await fs.readFile(settingsFile, 'utf8'));
+    return {
+      provider: chatProviders.includes(stored.provider) ? stored.provider : defaults.provider,
+      projectAccess: stored.projectAccess !== false,
+      claudeModel: typeof stored.claudeModel === 'string' ? stored.claudeModel : '',
+      codexModel: typeof stored.codexModel === 'string' ? stored.codexModel : ''
+    };
+  } catch { return { ...defaults }; }
+}
+const settings = () => loaded ??= readSettings();
+
+export async function setInlineChatSettings(input = {}) {
+  const current = await settings();
+  const next = { ...current };
+  if (input.provider !== undefined) {
+    if (!chatProviders.includes(input.provider)) throw new Error('Unknown chat provider.');
+    next.provider = input.provider;
+  }
+  if (input.projectAccess !== undefined) next.projectAccess = input.projectAccess === true;
+  for (const key of ['claudeModel', 'codexModel']) {
+    if (input[key] === undefined) continue;
+    const model = String(input[key]).trim();
+    if (model.length > 120 || /[^\w.:\-/[\]]/.test(model)) throw new Error('Enter a model name like “sonnet” or “gpt-5”, or leave it blank.');
+    next[key] = model;
+  }
+  await fs.mkdir(aiDirectory, { recursive: true, mode: 0o700 });
+  await atomicJSON(settingsFile, next);
+  loaded = Promise.resolve(next);
+  return next;
+}
+
+async function executable(file) {
+  try { await fs.access(file, constants.X_OK); return (await fs.stat(file)).isFile(); }
+  catch { return false; }
+}
+
+function run(binary, args, { input = '', cwd, signal, timeout = 20000 } = {}) {
+  return new Promise((resolve) => {
+    // A GUI-started server has a short PATH: add the CLI's own folder and Node's (Codex is a Node script).
+    const extra = [path.dirname(binary), path.dirname(process.execPath), '/opt/homebrew/bin', '/usr/local/bin',
+      path.join(homedir(), '.local', 'bin')];
+    const env = { ...process.env, PATH: [...extra, process.env.PATH || '/usr/bin:/bin'].join(':') };
+    const child = spawn(binary, args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] });
+    let stdout = '';
+    let stderr = '';
+    let finished = false;
+    const stop = () => { if (!finished) child.kill('SIGTERM'); };
+    const timer = setTimeout(stop, timeout);
+    signal?.addEventListener('abort', stop, { once: true });
+    child.stdout.setEncoding('utf8').on('data', (chunk) => { if (stdout.length < 4e6) stdout += chunk; });
+    child.stderr.setEncoding('utf8').on('data', (chunk) => { if (stderr.length < 2e5) stderr += chunk; });
+    child.stdin.on('error', () => {});
+    child.on('error', (error) => { finished = true; clearTimeout(timer); resolve({ code: -1, stdout, stderr: error.message }); });
+    child.on('close', (code) => {
+      finished = true;
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', stop);
+      resolve({ code: signal?.aborted ? -2 : code, stdout, stderr });
+    });
+    child.stdin.end(input);
+  });
+}
+
+async function resolveCli(tool) {
+  const override = process.env[envOverride[tool]];
+  if (override && await executable(override)) return override;
+  const name = cliNames[tool];
+  const home = homedir();
+  const candidates = tool === 'claude'
+    ? [`${home}/.local/bin/claude`, '/opt/homebrew/bin/claude', '/usr/local/bin/claude', `${home}/.claude/local/claude`]
+    : ['/opt/homebrew/bin/codex', '/usr/local/bin/codex', `${home}/.local/bin/codex`, `${home}/.npm-global/bin/codex`];
+  for (const file of candidates) if (await executable(file)) return file;
+  // Ask the login shell, the way Terminal would find it.
+  const shell = process.env.SHELL && await executable(process.env.SHELL) ? process.env.SHELL : '/bin/zsh';
+  const found = await run(shell, ['-l', '-c', `command -v ${name}`], { timeout: 8000 });
+  const file = found.stdout.trim().split('\n').pop();
+  return file && file.startsWith('/') && await executable(file) ? file : '';
+}
+
+async function checkTool(tool) {
+  const cli = await resolveCli(tool);
+  resolved[tool] = cli;
+  if (!cli) return { installed: false, signedIn: false, path: '', detail: 'Not installed on this computer.' };
+  if (tool === 'claude') {
+    const result = await run(cli, ['auth', 'status']);
+    try {
+      const info = JSON.parse(result.stdout);
+      return {
+        installed: true, path: cli, signedIn: info.loggedIn === true,
+        detail: info.loggedIn ? `Signed in${info.email ? ` as ${info.email}` : ''}${info.authMethod ? ` (${info.authMethod})` : ''}.` : 'Not signed in.'
+      };
+    } catch {
+      return { installed: true, path: cli, signedIn: false, detail: (result.stderr || result.stdout).trim().slice(0, 200) || 'Could not read the sign-in status.' };
+    }
+  }
+  const result = await run(cli, ['login', 'status']);
+  const text = `${result.stdout}\n${result.stderr}`.trim();
+  const signedIn = result.code === 0 && /logged in/i.test(text) && !/not logged in/i.test(text);
+  return { installed: true, path: cli, signedIn, detail: signedIn ? `${text.split('\n')[0]}.` : 'Not signed in.' };
+}
+
+export async function getInlineChatStatus({ refresh = false } = {}) {
+  if (refresh || !status.claude) {
+    const [claude, codex] = await Promise.all([checkTool('claude'), checkTool('codex')]);
+    status.claude = claude;
+    status.codex = codex;
+  }
+  return { ...(await settings()), claude: status.claude, codex: status.codex, running: running > 0 };
+}
+
+function cleanTranscript(messages) {
+  if (!Array.isArray(messages)) return [];
+  return messages
+    .filter((item) => item && (item.role === 'user' || item.role === 'assistant') && typeof item.content === 'string')
+    .slice(-20)
+    .map((item) => ({ role: item.role, content: item.content.slice(0, 8000) }));
+}
+
+function systemText({ file, context, projectAccess, tool }) {
+  return [
+    'You are a helpful assistant chatting with a LaTeX author inside the Numenor LaTeX editor.',
+    'The author typed the question on a "%%%chat:" line of their document; your answer is inserted right below it as LaTeX comment lines.',
+    'Answer directly and concisely, in plain text (LaTeX code is fine when it helps). No Markdown headings, no tables in Markdown.',
+    'Do not start your lines with % or %%%: Numenor turns every line of your answer into a comment itself.',
+    'Do not edit any files: only answer.',
+    file ? `The author is editing the file "${file}".` : '',
+    tool && projectAccess ? 'Your working folder is the author’s project: you may read its files if that helps you answer.' : '',
+    context ? `Text around the question in that file (for context):\n<<<\n${context.slice(0, 12000)}\n>>>` : ''
+  ].filter(Boolean).join('\n');
+}
+
+function transcriptPrompt(system, messages) {
+  const turns = messages.map((item) => `${item.role === 'user' ? 'Author' : 'Assistant'}: ${item.content}`).join('\n\n');
+  return `${system}\n\nConversation so far (answer the author's last message):\n\n${turns}\n\nAssistant:`;
+}
+
+async function workFolder(projectRoot, projectAccess) {
+  if (projectAccess && projectRoot) return { cwd: projectRoot, cleanup: async () => {} };
+  const cwd = path.join(tmpdir(), `numenor-chat-${randomUUID()}`);
+  await fs.mkdir(cwd, { recursive: true });
+  return { cwd, cleanup: () => fs.rm(cwd, { recursive: true, force: true }) };
+}
+
+function cliError(tool, result) {
+  if (result.code === -2) return new Error('Chat cancelled.');
+  const text = `${result.stderr}\n${result.stdout}`.trim();
+  const last = text.split('\n').map((line) => line.trim()).filter(Boolean).slice(-3).join(' ').slice(0, 400);
+  const name = tool === 'claude' ? 'Claude Code' : 'Codex';
+  if (/log ?in|auth|sign in|unauthori[sz]ed|401/i.test(text)) {
+    return new Error(`${name} is not signed in. Sign in from Maziar → Settings → Accounts, or run “${tool === 'claude' ? 'claude auth login' : 'codex login'}” in Terminal.`);
+  }
+  return new Error(`${name} stopped: ${last || `exit code ${result.code}`}`);
+}
+
+async function askClaude(prompt, { cwd, projectAccess, model, signal }) {
+  const cli = resolved.claude || (await getInlineChatStatus({ refresh: true })).claude.path;
+  if (!cli) throw new Error('Claude Code is not installed. Install it (claude.ai/code) or connect it in Maziar → Settings → Accounts.');
+  const args = ['-p', '--output-format', 'json', '--tools', projectAccess ? 'Read,Glob,Grep' : ''];
+  if (model) args.push('--model', model);
+  const result = await run(cli, args, { input: prompt, cwd, signal, timeout: TIMEOUT_MS });
+  let parsed;
+  try { parsed = JSON.parse(result.stdout.trim().split('\n').pop()); } catch {}
+  if (parsed?.is_error) throw new Error(`Claude Code: ${String(parsed.result || 'error').slice(0, 400)}`);
+  if (result.code !== 0 || typeof parsed?.result !== 'string') throw cliError('claude', result);
+  return parsed.result;
+}
+
+async function askCodex(prompt, { cwd, model, signal }) {
+  const cli = resolved.codex || (await getInlineChatStatus({ refresh: true })).codex.path;
+  if (!cli) throw new Error('Codex is not installed. Install it (npm install -g @openai/codex) or connect it in Maziar → Settings → Accounts.');
+  const outFile = path.join(tmpdir(), `numenor-codex-${randomUUID()}.txt`);
+  const args = ['exec', '-s', 'read-only', '--skip-git-repo-check', '-o', outFile];
+  if (model) args.push('-m', model);
+  args.push('-');
+  try {
+    const result = await run(cli, args, { input: prompt, cwd, signal, timeout: TIMEOUT_MS });
+    let answer = '';
+    try { answer = await fs.readFile(outFile, 'utf8'); } catch {}
+    if (result.code !== 0 || !answer.trim()) throw cliError('codex', result);
+    return answer;
+  } finally {
+    await fs.rm(outFile, { force: true });
+  }
+}
+
+/** Answers the last user message. Returns { provider, label, answer }. */
+export async function inlineChat({ messages, file, context, projectRoot, provider: requested }, signal) {
+  const config = await settings();
+  const provider = chatProviders.includes(requested) ? requested : config.provider;
+  const transcript = cleanTranscript(messages);
+  if (!transcript.length || transcript[transcript.length - 1].role !== 'user') throw new Error('Type a question after %%%chat:');
+  running++;
+  try {
+    if (provider === 'ai') {
+      const system = systemText({ file, context, projectAccess: false, tool: false });
+      const result = await providerCompletion({ messages: [{ role: 'system', content: system }, ...transcript], temperature: 0.3 }, signal);
+      const answer = result.choices?.[0]?.message?.content;
+      if (typeof answer !== 'string' || !answer.trim()) throw new Error('The AI provider did not return text.');
+      return { provider, answer: answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim() };
+    }
+    const projectAccess = config.projectAccess && Boolean(projectRoot);
+    const prompt = transcriptPrompt(systemText({ file, context, projectAccess, tool: true }), transcript);
+    const folder = await workFolder(projectRoot, projectAccess);
+    try {
+      const answer = provider === 'claude'
+        ? await askClaude(prompt, { cwd: folder.cwd, projectAccess, model: config.claudeModel, signal })
+        : await askCodex(prompt, { cwd: folder.cwd, model: config.codexModel, signal });
+      return { provider, answer: answer.trim() };
+    } finally {
+      await folder.cleanup();
+    }
+  } finally {
+    running--;
+  }
+}

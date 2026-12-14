@@ -3,6 +3,8 @@ import { cancelInstall, discardInterruptedInstall, installModel, removeModel, st
 import {
   cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, testRemote, uninstall
 } from '../services/ai/providers.js';
+import { getInlineChatStatus, inlineChat, setInlineChatSettings } from '../services/ai/inlineChat.js';
+import { getProjectRoot } from '../services/projectService.js';
 import { isLocalRequest } from '../utils/authUtils.js';
 
 export function registerAIModelRoutes(fastify) {
@@ -39,6 +41,37 @@ export function registerAIModelRoutes(fastify) {
         default: throw new Error('Unknown AI action.');
       }
       return getAIStatus();
+    } catch (error) {
+      return reply.code(400).send({ error: error.message });
+    }
+  });
+  // "%%%chat:" lines in the editor (services/ai/inlineChat.js).
+  fastify.get('/api/ai/chat', () => getInlineChatStatus());
+  fastify.post('/api/ai/chat/settings', async (req, reply) => {
+    try {
+      const body = req.body || {};
+      if (body.check) return await getInlineChatStatus({ refresh: true });
+      await setInlineChatSettings(body);
+      return await getInlineChatStatus();
+    } catch (error) {
+      return reply.code(400).send({ error: error.message });
+    }
+  });
+  fastify.post('/api/ai/chat', { bodyLimit: 2 * 1024 * 1024 }, async (req, reply) => {
+    const { messages, file, context, projectId, provider } = req.body || {};
+    const controller = new AbortController();
+    // The page went away (or the user pressed Cancel): stop the CLI too.
+    reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
+    try {
+      let projectRoot = '';
+      if (typeof projectId === 'string' && projectId) {
+        try { projectRoot = await getProjectRoot(projectId); } catch { projectRoot = ''; }
+      }
+      return await inlineChat({
+        messages, provider, projectRoot,
+        file: typeof file === 'string' ? file.slice(0, 300) : '',
+        context: typeof context === 'string' ? context : ''
+      }, controller.signal);
     } catch (error) {
       return reply.code(400).send({ error: error.message });
     }

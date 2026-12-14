@@ -7,7 +7,13 @@ import { displayComments, jumpToComment, resolveComment, sourceCommentsExtension
 import { addSourceComment, type CommentAnchor, type SourceComment } from '../api/client';
 import WritingStatus from './WritingStatus';
 import { setFileWritingStatus, type FileItem } from '../api/client';
+import { getInlineChat, inlineChatAsk } from '../api/client';
+import {
+  answerLines, answerName, chatContext, chatTranscript, findPending, inlineChatExtension, newPendingId, pendingLine,
+  type InlineChatProvider
+} from '../latex/inlineChat';
 import AIModels, { AIIndicator, useAIStatus } from './AIModels';
+import InlineChatSettings from './InlineChatSettings';
 import CompilerSetup from './CompilerSetup';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, Dispatch, MouseEvent, SetStateAction, RefObject, DragEvent } from 'react';
@@ -1373,6 +1379,9 @@ export default function EditorPage() {
   const editedSinceCompileRef = useRef(false);
   const typewriterTimerRef = useRef<number | null>(null);
   const requestSuggestionRef = useRef<() => void>(() => {});
+  // "%%%chat:" lines — Enter sends the question (latex/inlineChat.ts).
+  const inlineChatRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
+  const inlineChatProviderRef = useRef<InlineChatProvider>('ai');
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
@@ -1744,7 +1753,8 @@ export default function EditorPage() {
         search(),
         autocompletion({ override: [latexCompletionSource, projectCompletions] }),
         updateListener,
-        keymapExtension
+        keymapExtension,
+        inlineChatExtension((view, lineNumber) => inlineChatRef.current(view, lineNumber))
       ]
     });
 
@@ -2171,6 +2181,48 @@ export default function EditorPage() {
     if (!inlineSuggestionRef.current) return;
     updateSuggestionPosition();
   }, [columnSizes, editorSplit, updateSuggestionPosition]);
+
+  // Which AI answers "%%%chat:" lines (Settings → Inline chat); re-read whenever Settings closes.
+  useEffect(() => {
+    if (isGuest || settingsOpen) return;
+    getInlineChat().then((chat) => { inlineChatProviderRef.current = chat.provider; }).catch(() => {});
+  }, [isGuest, settingsOpen]);
+
+  inlineChatRef.current = (view, lineNumber) => {
+    if (isGuest) {
+      setStatus(t('%%%chat: works on the computer that owns this project.'));
+      return false;
+    }
+    const line = view.state.doc.line(lineNumber);
+    const { messages, firstLine } = chatTranscript(view.state, lineNumber);
+    if (!messages.length) return false;
+    const context = chatContext(view.state, firstLine, lineNumber);
+    const indent = line.text.match(/^\s*/)?.[0] ?? '';
+    const name = answerName[inlineChatProviderRef.current];
+    const id = newPendingId();
+    view.dispatch({
+      changes: { from: line.to, insert: `\n${indent}${pendingLine(name, id)}` },
+      selection: { anchor: line.to },
+      userEvent: 'input.chat'
+    });
+    const finish = (text: string, who: string) => {
+      const current = cmViewRef.current;
+      const pending = current && findPending(current.state, id);
+      if (!current || !pending) {
+        setStatus(t('The %%%chat: answer arrived after its line was removed or another file was opened.'));
+        return;
+      }
+      current.dispatch({ changes: { from: pending.from, to: pending.to, insert: answerLines(who, text, pending.indent) }, userEvent: 'input.chat' });
+    };
+    inlineChatAsk({ messages, context, file: activePathRef.current || '', projectId: projectIdRef.current || '' })
+      .then((result) => finish(result.answer, answerName[result.provider] ?? name))
+      .catch((error) => {
+        let message = error instanceof Error ? error.message : String(error);
+        try { message = JSON.parse(message).error ?? message; } catch {}
+        finish(`⚠ ${message}`, 'numenor');
+      });
+    return true;
+  };
 
   useEffect(() => {
     requestSuggestionRef.current = requestInlineSuggestion;
@@ -7086,6 +7138,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
             </div>
             <div className="modal-body">
               {!isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
+              {!isGuest && <InlineChatSettings />}
               {settingsOpen === 'general' && <>
               <div className="field nm-style-field">
                 <label>{t('Colour style')}</label>

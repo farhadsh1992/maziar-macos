@@ -2042,6 +2042,12 @@ talking to the editor via `window.opener`/`postMessage`; Maziar gives it a prope
   selected LaTeX (or the cursor's line) in the PDF, ← shows the text selected in the PDF (or the last
   spot clicked there) in the LaTeX. The editor zooms with Cmd/Ctrl + scroll or pinch over the text,
   Cmd/Ctrl + = / − / 0, or the toolbar's +/− (remembered as `maziar.editor.fontSize`).
+- **Inline chat (`%%%chat:`)** — Enter on a `%%%chat: …` line asks the AI chosen in Numenor Settings → Inline chat
+  (AI & Models provider, Claude Code CLI or Codex CLI) and inserts the answer below as `%%%<name>:` comments
+  (`latex/inlineChat.ts`, backend `services/ai/inlineChat.js`, routes `/api/ai/chat*`, local-only). Maziar's
+  Settings → Accounts → **AI Command-Line Tools** (`AICLITools.swift`) shows whether `claude`/`codex` are installed
+  and signed in, opens Terminal for install/sign-in/sign-out, and passes their paths to Numenor as
+  `NUMENOR_CLAUDE_CLI` / `NUMENOR_CODEX_CLI`.
 - **Select a whole block** — the editor's right-click menu offers Select Table / Equation / Figure / Section
   (every enclosing section level) for the block under the pointer (`selectableBlocks` in `latex/editorStructure.ts`).
 - **SyncTeX** — compiles with `-synctex=1`; the last PDF + `.synctex.gz` are kept in

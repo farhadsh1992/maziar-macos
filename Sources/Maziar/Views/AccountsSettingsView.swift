@@ -59,6 +59,7 @@ struct AccountsSettingsTab: View {
                     .font(.caption)
             }
 
+            AICLIToolsSection()
             storageFolderSection
             appUpdateSection
             googleDriveSection

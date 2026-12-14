@@ -3414,3 +3414,34 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   justify-content: flex-end;
   padding: 0 10px 10px;
 }
+
+/* "%%%chat:" inline chat (latex/inlineChat.ts) and its Settings section (InlineChatSettings.tsx). */
+.editor-host .cm-line.cm-nm-chat-line {
+  background: color-mix(in srgb, var(--nm-gold-line) 14%, transparent);
+  border-left: 3px solid var(--nm-gold-line);
+}
+.editor-host .cm-line.cm-nm-chat-answer {
+  background: color-mix(in srgb, var(--nm-gold-line) 6%, transparent);
+  border-left: 3px solid color-mix(in srgb, var(--nm-gold-line) 45%, transparent);
+}
+.nm-inline-chat-help {
+  display: grid;
+  gap: 6px;
+  padding: 9px;
+  background: var(--nm-surface-2);
+  border: 1px solid var(--nm-line);
+  border-radius: 6px;
+}
+.nm-inline-chat-help pre {
+  margin: 0;
+  padding: 6px 8px;
+  white-space: pre-wrap;
+  font-size: 12px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--nm-gold-line) 10%, transparent);
+}
+.nm-inline-chat-help ul { margin: 0; padding-left: 18px; display: grid; gap: 3px; }
+.nm-inline-chat-tool { display: grid; gap: 8px; }
+.nm-inline-chat-tool code { font-size: 12px; overflow-wrap: anywhere; }
+.nm-inline-chat-ok { color: #2e8b57; }
+.nm-inline-chat-warn { color: #c0392b; }
