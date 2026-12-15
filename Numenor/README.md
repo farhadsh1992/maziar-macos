@@ -48,7 +48,8 @@ but it runs perfectly well on its own.
   after you stop typing, and every 2 minutes the editor saves and recompiles if anything changed since the
   last compile (not while the window is hidden, or while a change from another computer is waiting for you).
 - **PDF viewer** — keeps your page, position and zoom across recompiles; pinch or Cmd/Ctrl + scroll zooms
-  around the pointer; fit width / fit page; Space + drag to pan.
+  around the pointer; fit width / fit page; Space + drag to pan. **Download PDF** asks where to save the
+  file (a save dialog in Maziar and in Chrome/Edge; other browsers use their own download setting).
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
   PDF; **←** (or right-click the PDF → **Show in editor**, or Cmd/Ctrl-click) jumps from the PDF back to the right
   `.tex` file and line. Selecting text in the PDF never moves the editor by itself.

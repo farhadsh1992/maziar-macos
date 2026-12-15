@@ -4348,9 +4348,31 @@ export default function EditorPage() {
     setPdfAnnotations((prev) => [...prev, { id, page, x, y, text }]);
   }, [t]);
 
-  const downloadPdf = useCallback(() => {
+  // Ask where to save the PDF. Chromium browsers get a real save dialog via the File System Access API;
+  // inside Maziar (WKWebView) the <a download> click becomes a native download that opens a save panel;
+  // other browsers fall back to their own download behaviour (Safari/Firefox: "ask where to save" setting).
+  const downloadPdf = useCallback(async () => {
     if (!pdfUrl) return;
     const name = projectName ? projectName.replace(/\s+/g, '-') : projectId || 'numenor';
+    const picker = (window as unknown as {
+      showSaveFilePicker?: (options: unknown) => Promise<{ createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> }>;
+    }).showSaveFilePicker;
+    if (typeof picker === 'function') {
+      try {
+        const handle = await picker({
+          suggestedName: `${name}.pdf`,
+          types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }]
+        });
+        const blob = await (await fetch(pdfUrl)).blob();
+        const writable = await handle.createWritable();
+        await writable.write(blob);
+        await writable.close();
+        return;
+      } catch (err) {
+        if ((err as { name?: string })?.name === 'AbortError') return;
+        // Picker unavailable in this context (e.g. cross-origin iframe): fall back to a normal download.
+      }
+    }
     const link = document.createElement('a');
     link.href = pdfUrl;
     link.download = `${name}.pdf`;

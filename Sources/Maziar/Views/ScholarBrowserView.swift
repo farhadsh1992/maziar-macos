@@ -170,6 +170,12 @@ struct ScholarBrowserView: NSViewRepresentable {
                 decisionHandler(.cancel)
                 return
             }
+            // `<a download>` clicks (e.g. Numenor's "Download PDF", a blob: URL) must become a real
+            // download; allowing them as a navigation either does nothing or replaces the page with the PDF.
+            if navigationAction.shouldPerformDownload {
+                decisionHandler(.download)
+                return
+            }
             decisionHandler(.allow)
         }
 
