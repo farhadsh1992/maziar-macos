@@ -83,6 +83,10 @@ struct ScholarBrowserView: NSViewRepresentable {
         /// returns, before the popup ever had a chance to actually appear.
         var opensLocalJupyterInBrowser = false
         private var popupWindows: [ObjectIdentifier: NSWindow] = [:]
+        /// Which web view opened each popup (popup web view → its opener), so closing a window also
+        /// closes every window it opened — closing a Numenor editor window takes its PDF preview,
+        /// chat and outline windows with it.
+        private var popupOpeners: [ObjectIdentifier: ObjectIdentifier] = [:]
         private static let outlineOnTopKey = "maziar.numenor.outlineAlwaysOnTop"
 
         private func setOutlineLevel(_ panel: NSPanel, alwaysOnTop: Bool) {
@@ -351,6 +355,7 @@ struct ScholarBrowserView: NSViewRepresentable {
             window.makeKeyAndOrderFront(nil)
 
             popupWindows[ObjectIdentifier(popupWebView)] = window
+            popupOpeners[ObjectIdentifier(popupWebView)] = ObjectIdentifier(webView)
             return popupWebView
         }
 
@@ -374,7 +379,22 @@ struct ScholarBrowserView: NSViewRepresentable {
         /// never lingers stale in `popupWindows` no matter how the user or the page closes it.
         func windowWillClose(_ notification: Notification) {
             guard let window = notification.object as? NSWindow else { return }
+            let closing = popupWindows.filter { $0.value === window }.map(\.key)
             popupWindows = popupWindows.filter { $0.value !== window }
+            for key in closing {
+                popupOpeners[key] = nil
+                closePopups(openedBy: key)
+            }
+        }
+
+        /// Closes every popup the given web view opened (and, through `windowWillClose`, the ones
+        /// those opened in turn). Deferred a tick: this runs inside another window's close.
+        func closePopups(openedBy opener: ObjectIdentifier) {
+            let children = popupOpeners.filter { $0.value == opener }.map(\.key)
+            guard !children.isEmpty else { return }
+            DispatchQueue.main.async { [weak self] in
+                for child in children { self?.popupWindows[child]?.close() }
+            }
         }
     }
 }

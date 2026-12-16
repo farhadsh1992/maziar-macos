@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { IconPopIn } from './icons';
+import { useCloseWithOpener } from './closeWithOpener';
 import { aiAction } from '../api/client';
 
 export type ChatSnapshot = {
@@ -16,6 +17,7 @@ export type ChatSnapshot = {
 
 export default function ChatWindow() {
   const { t } = useTranslation();
+  useCloseWithOpener();
   const [snapshot, setSnapshot] = useState<ChatSnapshot>();
   const [draft, setDraft] = useState<string>();
   const send = (type: string, text?: string) => window.opener?.postMessage({ type, text }, window.location.origin);

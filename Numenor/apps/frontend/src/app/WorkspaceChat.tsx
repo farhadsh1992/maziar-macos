@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import { aiAction, aiTaskOff, runAgent } from '../api/client';
 import AIModels, { useAIStatus } from './AIModels';
+import { useCloseWithOpener } from './closeWithOpener';
 
 type Message = { role: 'user' | 'assistant'; content: string };
 
@@ -12,6 +13,7 @@ function latexDraft(reply: string) {
 }
 
 export default function WorkspaceChat() {
+  useCloseWithOpener();
   const { status, setStatus } = useAIStatus(true);
   const transcript = useRef<HTMLDivElement>(null);
   const { t, i18n } = useTranslation();

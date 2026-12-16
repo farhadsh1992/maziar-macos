@@ -1,6 +1,6 @@
 # Compiling and the PDF
 
-Keywords: compile, build, pdflatex, xelatex, lualatex, latexmk, tectonic, bibtex, biber, bibliography, PDF, preview, zoom, download, synctex, jump, problems, errors, warnings, missing file, dim, dark PDF, window
+Keywords: compile, build, save and compile, Cmd+S, Ctrl+S, close window, windows close, pdflatex, xelatex, lualatex, latexmk, tectonic, bibtex, biber, bibliography, PDF, preview, zoom, download, synctex, jump, problems, errors, warnings, missing file, dim, dark PDF, window
 
 ## Compile
 
@@ -8,6 +8,12 @@ Press **Compile**. Numenor runs pdfLaTeX, XeLaTeX, LuaLaTeX, latexmk or Tectonic
 next to Compile in the top bar), with the bibliography passes (BibTeX or Biber). BibTeX runs from the project folder like on Overleaf, so
 paths such as `\bibliography{./references}` work. A compile stops after 3 minutes, and starting a new compile stops
 the one still running (useful when a document loops forever, for example because of an unclosed environment).
+
+## Save and compile with Cmd+S
+
+**Cmd+S** (Ctrl+S on Windows/Linux) saves the open file and then compiles, so the PDF always shows what you
+just saved. (Saving comes first because the compile reads the files on disk.) The **Save** button only saves.
+You can change the key in Settings → Shortcuts ("Save and compile").
 
 ## Installing a TeX compiler
 
@@ -26,6 +32,11 @@ Maziar and in Chrome/Edge; other browsers use their download setting).
 
 The pop-out button in the PDF toolbar moves the preview into a separate window and gives the editor the full width.
 Compile, SyncTeX, Download and "Back to editor" work from both windows.
+
+The extra windows belong to the editor that opened them: closing the editor (or leaving it for the Projects page)
+closes its PDF, chat and outline windows too. Closing the Projects page closes its Workspace AI window. Inside Maziar,
+closing a project's window closes everything it opened, and closing Maziar's main window quits Maziar and closes every
+Numenor window with it.
 
 ## Dim (darken) the PDF pages
 

@@ -32,7 +32,7 @@ Defaults (change them in **Settings → Shortcuts**; Mod = Cmd on a Mac, Ctrl el
 | Ask the agent (start a `%%ai:` line) | Mod + I |
 | Ask the chatbot / ChatGPT | no key by default |
 | Ask AI on the selected text | Mod + Shift + I |
-| Save | Mod + S |
+| Save and compile | Mod + S |
 | Comment / uncomment lines | Mod + / |
 | Show the cursor in the PDF | Mod + Shift + J |
 | Search | Mod + F |

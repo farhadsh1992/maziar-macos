@@ -1,6 +1,7 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { ProjectOutlineItem } from '../latex/projectOutline';
+import { useCloseWithOpener } from './closeWithOpener';
 
 /** The whole project's Outline (latex/projectOutline.ts); `current` = the section the cursor is in. */
 export type OutlineSnapshot = {
@@ -40,6 +41,7 @@ export function OutlineList({ snapshot, jump }: { snapshot: OutlineSnapshot; jum
 
 export default function OutlineWindow() {
   const { t } = useTranslation();
+  useCloseWithOpener();
   const [snapshot, setSnapshot] = useState<OutlineSnapshot>();
   useEffect(() => {
     document.title = t('Outline');

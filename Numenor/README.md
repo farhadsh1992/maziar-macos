@@ -202,6 +202,9 @@ but it runs perfectly well on its own.
   removed, with **Restore** for any version.
 - **PDF in its own window** — the pop-out button in the PDF toolbar moves the preview into a separate
   window and gives the editor the full width; sync, compile and "Back to editor" work from both windows.
+  Helper windows (PDF, chat, outline, Workspace AI) close when the window that opened them closes; inside
+  Maziar, closing the main window quits Maziar and closes all Numenor windows.
+- **Cmd/Ctrl+S saves and compiles** — the open file is saved first, then the PDF is compiled.
 - **Spelling and grammar** — LaTeX-aware (commands, math, citations and paths are skipped). This uses
   macOS's own checker and is available when Numenor runs inside Maziar. **Spelling** in the bottom bar
   turns red when there are mistakes; click it for the list (word, suggestions, line — click to jump),

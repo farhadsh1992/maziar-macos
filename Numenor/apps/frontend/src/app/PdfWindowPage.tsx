@@ -9,6 +9,7 @@ import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
 import PdfViewer, { type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
 import { IconChevronLeft, IconChevronRight, IconDownload, IconMinus, IconPlus, IconPopIn, IconSync } from './icons';
 import { savePdf } from './savePdf';
+import { useCloseWithOpener } from './closeWithOpener';
 
 export type PdfWindowMessage =
   | { type: 'nm-pdf:hello' }
@@ -35,6 +36,9 @@ export default function PdfWindowPage() {
   const viewerRef = useRef<PdfViewerHandle | null>(null);
   const urlRef = useRef('');
   const pendingReveal = useRef<PdfWindowMessage | null>(null);
+  // The editor went away: close with it (the note below stays only if the browser refuses).
+  const markOrphan = useCallback(() => setOrphan(true), []);
+  useCloseWithOpener(markOrphan);
 
   const send = useCallback((msg: PdfWindowMessage) => {
     try {
@@ -75,14 +79,9 @@ export default function PdfWindowPage() {
     send({ type: 'nm-pdf:hello' });
     const onUnload = () => send({ type: 'nm-pdf:closed' });
     window.addEventListener('beforeunload', onUnload);
-    // If the editor window goes away, say so (and offer to close).
-    const watch = window.setInterval(() => {
-      if (!window.opener || window.opener.closed) setOrphan(true);
-    }, 2000);
     return () => {
       window.removeEventListener('message', onMessage);
       window.removeEventListener('beforeunload', onUnload);
-      window.clearInterval(watch);
     };
   }, [send]);
 

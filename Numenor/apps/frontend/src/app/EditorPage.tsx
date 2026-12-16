@@ -1476,7 +1476,7 @@ export default function EditorPage() {
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
-  const saveActiveFileRef = useRef<() => void>(() => {});
+  const saveActiveFileRef = useRef<() => Promise<void>>(async () => {});
   const saveActiveFileSilentRef = useRef<() => Promise<void>>(async () => {});
   const gridRef = useRef<HTMLDivElement | null>(null);
   const editorSplitRef = useRef<HTMLDivElement | null>(null);
@@ -2339,7 +2339,14 @@ export default function EditorPage() {
   askAIAllowedRef.current = !isGuest;
   openAskAIRef.current = openAskAI;
   shortcutActionsRef.current = {
-    save: () => { saveActiveFileRef.current(); return true; },
+    // Cmd/Ctrl+S saves, then compiles so the PDF shows what was just saved (compiling reads the files on disk).
+    save: () => {
+      (async () => {
+        await saveActiveFileRef.current();
+        if (!viewOnly) await compileRef.current();
+      })().catch(() => {});
+      return true;
+    },
     toggleComment: (view) => toggleComment(view),
     forwardSync: () => { forwardSyncRef.current(); return true; },
     commentMenu: (view) => startCommentLine(view, '%%', true),

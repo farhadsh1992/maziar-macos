@@ -87,6 +87,10 @@ scripts/bump-version.mjs
   (dark mode, greeting, opening projects in windows). Renaming those classes can break the embedding.
 - Maziar's web view (`ScholarBrowserView.swift`) implements `alert`/`confirm`/`prompt`; without that, every
   `window.confirm` silently returned false (e.g. "remove person" did nothing).
+- Windows: `ScholarBrowserView`'s coordinator remembers which web view opened each popup (`popupOpeners`) and closes a
+  window's popups when it closes (editor window → its PDF/chat/outline windows). `MainWindowLifecycle.swift` quits
+  Maziar when its last main window closes. In the page, `app/closeWithOpener.ts` closes a helper window whose
+  `window.opener` is gone (works in a plain browser too); EditorPage also posts `nm-pdf:editor-closed` on unmount.
 - Stored names still say `openPrism` (`maziar.openPrism.*`, Drive `op-<id>.zip`) on purpose — don't rename.
 
 ## Data and per-computer state
@@ -141,7 +145,7 @@ scripts/bump-version.mjs
 - Inline chat commands (`%%?:`, `%%ai:`, `%%gpt:`) are configurable (Settings → Comments,
   `latex/chatPrefixes.ts`, localStorage); always match chat lines through `chatPatterns()`, never a fixed regex —
   the old `%%%chat:`/`%%%ai:`/`%%%chatgpt:` must keep working. Settings → Shortcuts (`app/shortcuts.ts`) feeds a
-  `Prec.highest` keymap compartment in EditorPage; Save, Mod-/ and Mod-Shift-J live there, not in the static keymap.
+  `Prec.highest` keymap compartment in EditorPage; Save (Cmd+S = save, then compile), Mod-/ and Mod-Shift-J live there, not in the static keymap.
 - AI calls name a task (`providerCompletion(payload, signal, task)`, `callOpenAICompatible({ task })`,
   `activeChatModel(task)`; ids in `services/ai/providers.js` `aiTasks`) so Settings → AI & Models → "Model for
   each task" can route it — to a model provider or a CLI (`claude`, `codex`, `gemini-cli`, `muse-code`: `inlineChat.js`

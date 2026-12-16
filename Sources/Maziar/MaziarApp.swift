@@ -25,6 +25,7 @@ struct MaziarApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
+                .background(MainWindowLifecycle())
                 .modifier(LibraryAgenticRequestNotice(access: libraryAgentic))
                 .environmentObject(appState)
                 .environmentObject(store)
