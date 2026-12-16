@@ -76,6 +76,12 @@ but it runs perfectly well on its own.
 - **Chat & agent panel** — the model in use is shown above the message box and can be changed there (the same
   choice as AI & Models → AI chat & agent). **📎 Attach** (or drop / paste into the box) adds pictures, videos (sent as
   6 still frames), PDFs (their text), tables (CSV/TSV) and text or code files; pictures need a model that can see.
+- **Help** — **Settings → Help** (in the editor, and in the Projects page settings) has a page for every part of
+  Numenor, a search field and an **Ask about Numenor** box: hybrid search (SQLite full-text BM25 + vector similarity)
+  finds the best help sections and the AI answers from them, with numbered references that open the source section
+  (model: AI & Models → Model for each task → **Help questions**; without AI you still get the matching sections).
+  The help index (`help-index.sqlite` in the state folder) rebuilds itself whenever the help pages (`docs/help/`) or
+  this README change.
 - **Check Spelling** — select one word and right-click → **Check Spelling**. The Ask AI model in Settings → AI & Models checks the word with nearby context. Click a correction or alternative to replace only that word.
 - **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (first in the menu, in gold; or
   Cmd/Ctrl + Shift + I).

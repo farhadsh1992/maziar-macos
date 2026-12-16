@@ -72,6 +72,8 @@ export function remoteRequestAllowed(req, payload) {
   if (url === '/api/compile' && method === 'POST') return req.body?.projectId === payload.projectId;
   if (url === '/api/spell/learn') return payload.role !== 'view';
   if (url.startsWith('/api/spell/')) return true;
+  // Help pages and search: the same text as on GitHub (asking the AI stays owner-only).
+  if ((url === '/api/help/articles' || url === '/api/help/search') && method === 'GET') return true;
   if (url === '/api/me') return true;
   if (url === '/api/collab/resolve') return true;
   return false;

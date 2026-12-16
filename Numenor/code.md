@@ -159,8 +159,28 @@ scripts/bump-version.mjs
 - Cmd/Ctrl+F searches the pane clicked last: CodeMirror's panel (themed in theme.css) or the PDF
   (`PdfViewer.find`, highlights as page-relative percentages so they survive zoom).
 
+## Help (Settings → Help) — keep it current
+
+- In-app Help = `docs/help/*.md` (one page per topic: `# Title`, a `Keywords:` line, `##` sections — each `##`
+  section is one search result) + the README feature list / Requirements / Run / Configuration + `docs/MAX-Agentic*.md`.
+  `docs/help/00-README.md` explains the format and is not shown.
+- Backend `services/help/helpIndex.js`: splits the sources into sections, stores them in SQLite
+  (`STATE_DIR/help-index.sqlite`, `node:sqlite`, FTS5 table `chunks_fts` + vectors + idf) and searches hybrid:
+  BM25 (question words, and their synonyms at lower weight) + cosine similarity of local hashed TF-IDF vectors
+  (stemmed words, word pairs, letter trigrams) + section-heading matches, fused with Reciprocal Rank Fusion.
+  The index rebuilds itself when any source's digest changes (checked at most every 3 s) — no restart. Without
+  `node:sqlite` (Node < 22) the same index lives in memory with a JS BM25. Add help vocabulary to `SYNONYM_GROUPS`
+  when users would ask in words the pages don't use.
+- `services/help/helpAsk.js`: top 7 sections → the `help` task's model answers only from them, citing `[n]`; a
+  question whose words are mostly unknown to the help (another language) is first turned into English keywords by
+  the same model. Routes `routes/help.js`: `GET /api/help/articles`, `GET /api/help/search` (guests may read both),
+  `POST /api/help/ask` (owner only). Frontend `app/HelpCenter.tsx` (editor Settings → Help tab; Projects page
+  Settings → Help window).
+- **Every feature change updates Help too:** edit the matching `docs/help/` page (or add one) in the same commit as
+  the code and the README. Never document something that isn't built; check menu names against the code.
+
 ## Keep in step
 
-- Update `README.md` (feature list, env vars) whenever a feature changes.
+- Update `README.md` (feature list, env vars) **and the matching `docs/help/` page** whenever a feature changes.
 - `maziar/README.md` has a Numenor section; `docs/Install-Numenor-on-Mac.tex` explains install, sharing and
   access codes — rebuild the PDF with XeLaTeX if you change it.

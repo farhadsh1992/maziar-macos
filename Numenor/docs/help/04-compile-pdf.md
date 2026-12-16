@@ -1,0 +1,55 @@
+# Compiling and the PDF
+
+Keywords: compile, build, pdflatex, xelatex, lualatex, latexmk, tectonic, bibtex, biber, bibliography, PDF, preview, zoom, download, synctex, jump, problems, errors, warnings, missing file, dim, dark PDF, window
+
+## Compile
+
+Press **Compile**. Numenor runs pdfLaTeX, XeLaTeX, LuaLaTeX, latexmk or Tectonic (choose the engine in the menu
+next to Compile in the top bar), with the bibliography passes (BibTeX or Biber). BibTeX runs from the project folder like on Overleaf, so
+paths such as `\bibliography{./references}` work. A compile stops after 3 minutes, and starting a new compile stops
+the one still running (useful when a document loops forever, for example because of an unclosed environment).
+
+## Installing a TeX compiler
+
+Numenor needs TeX Live / MacTeX or Tectonic. On macOS open **Settings → LaTeX compilers** (Projects page settings)
+to see which engines are available. With Homebrew, **Install MacTeX** installs full TeX Live (macOS asks for an
+administrator password) and **Install Tectonic** installs Tectonic. Use **Refresh compiler status** after
+installing by hand. On Ubuntu/Debian: `sudo apt-get install texlive-full`.
+
+## The PDF viewer
+
+It keeps your page, position and zoom across recompiles. Pinch or Cmd/Ctrl + scroll zooms around the pointer;
+there are fit-width and fit-page buttons; Space + drag pans. **Download PDF** asks where to save the file (in
+Maziar and in Chrome/Edge; other browsers use their download setting).
+
+## PDF in its own window
+
+The pop-out button in the PDF toolbar moves the preview into a separate window and gives the editor the full width.
+Compile, SyncTeX, Download and "Back to editor" work from both windows.
+
+## Dim (darken) the PDF pages
+
+In the PDF's ⋯ menu and in **Settings → Editor & LaTeX**: **−** and **+** make the pages lighter or darker in 5% steps
+(0–60%), with the amount shown between them — handy for reading at night.
+
+## Jump between source and PDF (SyncTeX)
+
+- **→** (or Cmd/Ctrl + Shift + J, or right-click → **Show in PDF**) shows the cursor's text in the PDF.
+- **←**, right-click in the PDF → **Show in editor**, or Cmd/Ctrl-click in the PDF jumps to the right file and line.
+Selecting text in the PDF never moves the editor by itself.
+
+## PDF right-click menu
+
+**Translate** the selected PDF text (with the AI model for "Search & translation"; pick the language in the popup,
+it is remembered), **Copy**, **Show in editor**.
+
+## Problems panel
+
+The **Problems** panel in the bottom bar lists errors and warnings with file and line; click one to jump there.
+Lines with problems glow in the editor.
+
+## Missing files
+
+If a compile can't find a file the document uses (an `\input`, an image, a `.bib`), a red box above the PDF names
+it and says what happened according to the project's history — moved where, or deleted, by whom and when — with
+**Move it back** for moved files and folders.

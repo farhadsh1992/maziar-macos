@@ -1026,7 +1026,7 @@ export type AIModel = {
   id: string; name: string; bytes: number; license: string; role: string; quantization: string; installed: boolean;
 };
 /** Settings → AI & Models → Model for each task (backend services/ai/providers.js aiTasks). */
-export type AITask = 'chat' | 'askAI' | 'assistant' | 'llm' | 'figures' | 'transfer' | 'labels';
+export type AITask = 'chat' | 'askAI' | 'assistant' | 'llm' | 'figures' | 'transfer' | 'labels' | 'help';
 export type AITaskProvider = Exclude<AIProvider, 'off'> | 'claude' | 'codex' | 'gemini-cli' | 'muse-code';
 export type AIStatus = {
   active: AIProvider; local: string; apple: string; generating: boolean; lastError: string;
@@ -1047,6 +1047,23 @@ export function aiTaskOff(status: AIStatus | undefined, task: AITask) {
 /** Automatic labels: a short name (no prefix) for a \section{…} title or an equation. */
 export function suggestLabelName(kind: 'chapter' | 'section' | 'subsection' | 'subsubsection' | 'equation', text: string, context: string, signal?: AbortSignal) {
   return request<{ name: string }>('/api/ai/label', { method: 'POST', body: JSON.stringify({ kind, text, context }), signal });
+}
+
+// ── Help (Settings → Help): pages, hybrid search, questions answered by the AI from the pages. ──
+export type HelpArticle = { id: string; title: string; markdown: string; file: string };
+export type HelpMatch = { article: string; page: string; section: string; anchor: string; snippet?: string; text?: string };
+export type HelpSource = { n: number; article: string; page: string; section: string; anchor: string };
+export function helpArticles() {
+  return request<{ storage: 'sqlite' | 'memory'; articles: HelpArticle[] }>('/api/help/articles');
+}
+export function searchHelp(query: string, signal?: AbortSignal) {
+  return request<{ matches: HelpMatch[] }>(`/api/help/search?q=${encodeURIComponent(query)}`, { signal });
+}
+/** Throws with the server's JSON ({ error, matches }) as the message when the AI can't answer. */
+export function askHelp(question: string, history: { role: 'user' | 'assistant'; content: string }[], signal?: AbortSignal) {
+  return request<{ answer: string; sources: HelpSource[]; matches: HelpMatch[] }>('/api/help/ask', {
+    method: 'POST', body: JSON.stringify({ question, history }), signal
+  });
 }
 
 export function getAIStatus(signal?: AbortSignal) { return request<AIStatus>('/api/ai', { signal }); }

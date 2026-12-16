@@ -1,0 +1,46 @@
+# Troubleshooting and common questions
+
+Keywords: problem, error, not working, fails, broken, help, why, can't, cannot, blank, stuck, slow, FAQ, fix
+
+## The PDF doesn't appear or the compile fails
+
+Open the **Problems** panel (bottom bar) for errors with file and line, and the LOG for the full compile log. Check that
+a TeX compiler is installed (**Projects page → Settings → LaTeX compilers**) and that the right main file and engine
+are chosen (XeLaTeX or LuaLaTeX for documents using `fontspec`). A compile that runs forever (often an unclosed
+environment) stops after 3 minutes; fix the source and compile again.
+
+## "File not found" for an image, \input or .bib
+
+Look at the red box above the PDF: it names the missing file and, from the history, says whether it was moved (with
+**Move it back**) or deleted.
+
+## The AI buttons say "Choose an AI model" / nothing answers
+
+AI starts Off. Choose a provider in **Settings → AI & Models**, or a model for that task under **Model for each task**.
+A command-line tool (Claude Code, Codex, Gemini CLI, Muse Code) must be installed, signed in and turned on with **Set up**
+in **Settings → Inline chat**.
+
+## The AI can't see my picture
+
+Local models and Apple's model can't read pictures. Choose a remote model that can see, or a command-line tool
+(Claude Code, Codex, Gemini CLI), for "AI chat & agent".
+
+## An invited person can't open the link
+
+They need the 8-character access code too (shown next to their name in Share). Your computer must be on, Numenor must
+be running and sharing must be on. After ten wrong codes the link is locked for 15 minutes. Temporary tunnel links change
+when sharing restarts — set **Same link every time** to avoid that.
+
+## A bar says the file changed on another computer
+
+The project is in a synced folder and was edited elsewhere while you had unsaved changes. Choose **load the new
+version** or **keep yours**; nothing is overwritten without asking.
+
+## An unwanted \label was added
+
+Press Cmd/Ctrl + Z right away, or turn automatic labels off in **Settings → Editor & LaTeX → Automatic labels**.
+
+## My settings went back to the defaults
+
+Settings are saved on this computer and in the browser. If you opened Numenor from another browser or computer, its
+settings are separate.

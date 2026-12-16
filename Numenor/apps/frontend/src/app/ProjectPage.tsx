@@ -1,4 +1,6 @@
 import { useOpenMCPSettings } from './MCPSettings';
+import HelpCenter from './HelpCenter';
+import { useAIStatus } from './AIModels';
 import { AIIndicator } from './AIModels';
 import { interfaceLanguages, interfaceLanguageLabel } from '../i18n';
 import CompilerSetup from './CompilerSetup';
@@ -209,6 +211,9 @@ export default function ProjectPage() {
   // Settings modal state
   const openMCPSettings = useOpenMCPSettings();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  // Settings → Help (HelpCenter); the AI status feeds its model picker.
+  const [helpOpen, setHelpOpen] = useState(false);
+  const { status: helpAIStatus, setStatus: setHelpAIStatus } = useAIStatus(helpOpen);
   const [settingsForm, setSettingsForm] = useState<LLMSettings>(loadLLMSettings);
 
   const [templateGalleryOpen, setTemplateGalleryOpen] = useState(false);
@@ -1542,6 +1547,20 @@ export default function ProjectPage() {
         </div>
       )}
 
+      {helpOpen && (
+        <div className="modal-backdrop" onClick={() => setHelpOpen(false)}>
+          <div className="modal nm-help-modal" role="dialog" aria-label={t('Help')} onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => { if (event.key === 'Escape') setHelpOpen(false); }}>
+            <div className="modal-header">
+              <div>❓ {t('Numenor Help')}</div>
+              <button className="icon-btn" onClick={() => setHelpOpen(false)} aria-label={t('Close')}>✕</button>
+            </div>
+            <div className="modal-body">
+              <HelpCenter canAsk aiStatus={helpAIStatus} onAIStatus={setHelpAIStatus} />
+            </div>
+          </div>
+        </div>
+      )}
       {/* Settings Modal */}
       {settingsOpen && (
         <div className="modal-backdrop" onClick={() => setSettingsOpen(false)}>
@@ -1551,7 +1570,10 @@ export default function ProjectPage() {
               <button className="icon-btn" onClick={() => setSettingsOpen(false)}>✕</button>
             </div>
             <div className="modal-body">
-              <button className="btn" onClick={() => { setSettingsOpen(false); openMCPSettings(); }}>MCP access</button>
+              <div className="nm-settings-buttons">
+                <button className="btn nm-help-open" onClick={() => { setSettingsOpen(false); setHelpOpen(true); }}>❓ {t('Help')}</button>
+                <button className="btn" onClick={() => { setSettingsOpen(false); openMCPSettings(); }}>MCP access</button>
+              </div>
               <CompilerSetup />
               <div className="field">
                 <label>{t('LLM Endpoint')}</label>

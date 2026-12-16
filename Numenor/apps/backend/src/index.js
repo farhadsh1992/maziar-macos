@@ -1,5 +1,6 @@
 import { registerResearchRoutes } from './routes/research.js';
 import { registerAIModelRoutes } from './routes/aiModels.js';
+import { registerHelpRoutes } from './routes/help.js';
 // Must run before anything reads process.env.
 import './config/envCompat.js';
 import Fastify from 'fastify';
@@ -68,6 +69,7 @@ fastify.addHook('preHandler', async (req, reply) => {
 });
 
 registerAIModelRoutes(fastify);
+registerHelpRoutes(fastify);
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, async () => {
     const deadline = setTimeout(() => process.exit(1), 4000).unref();

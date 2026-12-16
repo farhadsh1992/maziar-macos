@@ -19,6 +19,7 @@ import ShortcutSettings from './ShortcutSettings';
 import AskAIWindow, { type AskAIRequest } from './AskAIWindow';
 import { loadShortcuts, saveShortcuts, type ShortcutId, type Shortcuts } from './shortcuts';
 import AIModels, { AIIndicator, TaskModelPicker, useAIStatus } from './AIModels';
+import HelpCenter from './HelpCenter';
 import { ATTACH_ACCEPT, AttachmentError, attachmentParts, attachmentSummary, readAttachment, type ChatAttachment } from './chatAttachments';
 import InlineChatSettings from './InlineChatSettings';
 import GitSyncInfo from './GitSyncInfo';
@@ -1112,7 +1113,7 @@ function startCommentLine(view: EditorView, text: string, complete: boolean) {
   return true;
 }
 
-type SettingsTab = 'general' | 'editor' | 'comments' | 'shortcuts' | 'ai' | 'chat' | 'sync';
+type SettingsTab = 'general' | 'editor' | 'comments' | 'shortcuts' | 'ai' | 'chat' | 'sync' | 'help';
 const settingsTabs: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = [
   { id: 'general', label: 'General' },
   { id: 'editor', label: 'Editor & LaTeX' },
@@ -1120,7 +1121,8 @@ const settingsTabs: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = 
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'ai', label: 'AI & Models', ownerOnly: true },
   { id: 'chat', label: 'Inline chat', ownerOnly: true },
-  { id: 'sync', label: 'Overleaf & GitHub', ownerOnly: true }
+  { id: 'sync', label: 'Overleaf & GitHub', ownerOnly: true },
+  { id: 'help', label: 'Help' }
 ];
 
 export default function EditorPage() {
@@ -7399,7 +7401,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
             projectId={isGuest ? '' : projectId || ''}
             onLoad={(loc) => { setProjectLocation(loc); setLocationNote(''); }}
           />}
-          <div className="modal nm-settings-modal" onClick={(event) => event.stopPropagation()}>
+          <div className={`modal nm-settings-modal${settingsTab === 'help' ? ' nm-settings-help' : ''}`} onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <div>{t('Numenor Settings')}</div>
               <button className="icon-btn" onClick={() => setSettingsOpen(false)}>✕</button>
@@ -7577,6 +7579,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               {settingsTab === 'ai' && !isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
               {settingsTab === 'chat' && !isGuest && <InlineChatSettings />}
               {settingsTab === 'sync' && !isGuest && <GitSyncInfo />}
+              {settingsTab === 'help' && <HelpCenter canAsk={!isGuest} aiStatus={isGuest ? undefined : aiStatus} onAIStatus={setAIStatus} />}
             </div>
             <div className="modal-actions">
               <button className="btn ghost" onClick={() => setSettingsOpen(false)}>{t('关闭')}</button>
