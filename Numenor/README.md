@@ -71,6 +71,8 @@ but it runs perfectly well on its own.
 - **Check Spelling** — select one word and right-click → **Check Spelling**. The Ask AI model in Settings → AI & Models checks the word with nearby context. Click a correction or alternative to replace only that word.
 - **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (first in the menu, in gold; or
   Cmd/Ctrl + Shift + I).
+  The top of the window shows the model in use; pick another there and it runs again with that model (the same
+  choice as Settings → AI & Models → Ask AI, also used by Check Spelling).
   A window shows the AI's rewrite, which you can edit, then **Copy**, **Replace text** (puts it in place of the
   selection) or **Rewrite** (again, optionally with an extra instruction such as "shorter"). The model and the
   instructions (default: a clear, professional academic style that keeps LaTeX commands, citations and math)

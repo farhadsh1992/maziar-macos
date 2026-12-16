@@ -3627,3 +3627,17 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .outline-file.active { color: var(--nm-gold-text); }
 .outline-item.other-file { opacity: 0.82; }
 .outline-item[aria-current="location"] { box-shadow: inset 3px 0 var(--nm-gold-line); font-weight: 700; }
+
+/* Ask AI window: the model in use, changeable (same choice as Settings → AI & Models → Ask AI). */
+.nm-ask-ai-model {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 16px;
+  border-bottom: 1px solid var(--nm-line);
+  font-size: 12px;
+}
+.nm-ask-ai-model > span { color: var(--nm-muted); }
+.nm-ask-ai-model select { flex: 1; min-width: 0; }
+.nm-ask-ai-model p[role="alert"] { margin: 0; }

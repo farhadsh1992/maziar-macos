@@ -147,7 +147,7 @@ scripts/bump-version.mjs
   each task" can route it — to a model provider or a CLI (`claude`, `codex`, `gemini-cli`, `muse-code`: `inlineChat.js`
   `cliCompletion` turns the chat request into one prompt, images into files; agent tool mode falls back to direct
   in `routes/agent.js`). Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
-  `app/AskAIWindow.tsx`).
+  `app/AskAIWindow.tsx`; its model bar is `TaskModelPicker` from `app/AIModels.tsx`, the same dropdown as Settings).
 - Owner preferences in localStorage are also saved to `STATE_DIR/ui-settings.json` (`src/uiSettings.ts`, backend
   `routes/uiSettings.js`, local only) because localStorage is per port and Maziar may start Numenor on another one.
   `main.tsx` loads them before importing the app (`boot.tsx`). A new preference key must be added to BOTH lists

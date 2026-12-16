@@ -7284,7 +7284,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
         </div>
       )}
       {askAI && (
-        <AskAIWindow request={askAI} canReplace={!viewOnly}
+        <AskAIWindow request={askAI} canReplace={!viewOnly} aiStatus={aiStatus} onAIStatus={setAIStatus}
           onReplace={(text) => replaceAskAI(askAI, text)}
           onClose={() => { setAskAI(null); cmViewRef.current?.focus(); }} />
       )}

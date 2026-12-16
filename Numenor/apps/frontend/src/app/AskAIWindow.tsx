@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { askAIRewrite, checkSpelling, type SpellingResult } from '../api/client';
+import { askAIRewrite, checkSpelling, type AIStatus, type SpellingResult } from '../api/client';
+import { TaskModelPicker } from './AIModels';
 
 // "Ask AI" on selected text (right-click menu or its shortcut): the AI rewrites the selection following the
 // instructions in Settings → AI & Models (default: professional style). The result can be edited, then copied,
@@ -12,8 +13,11 @@ function errorText(error: unknown) {
   try { return JSON.parse(message).error ?? message; } catch { return message; }
 }
 
-export default function AskAIWindow({ request, canReplace, onReplace, onClose }: {
+export default function AskAIWindow({ request, canReplace, onReplace, onClose, aiStatus, onAIStatus }: {
   request: AskAIRequest;
+  /** Shown at the top so the model can be seen and changed (it is the Ask AI task's model in Settings). */
+  aiStatus?: AIStatus;
+  onAIStatus?: (status: AIStatus) => void;
   canReplace: boolean;
   /** Puts `text` in place of the selection; returns an error message, or '' when done. */
   onReplace: (text: string) => string;
@@ -73,6 +77,13 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose }:
           <div>✦ {title}</div>
           <button className="icon-btn" onClick={onClose} aria-label={t('Close')}>✕</button>
         </div>
+        {aiStatus && onAIStatus && (
+          <div className="nm-ask-ai-model">
+            <span>{t('Model')}</span>
+            <TaskModelPicker task="askAI" status={aiStatus} onUpdate={onAIStatus} label={t('Model for Ask AI')}
+              onChanged={() => { if (request.spelling) setWords(null); void rewrite(request.spelling ? '' : instruction); }} />
+          </div>
+        )}
         <div className="modal-body">
           {request.spelling ? <>
             <strong dir="auto">{request.text}</strong>

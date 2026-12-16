@@ -288,10 +288,9 @@ const taskList: { id: AITask; label: string; note: string }[] = [
   { id: 'transfer', label: 'Template transfer', note: 'Moving a paper to another conference template.' }
 ];
 
-function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status: AIStatus) => void }) {
+// The choices for one task: model providers, then the command-line tools signed in on this computer.
+function useTaskOptions(status: AIStatus) {
   const { t } = useTranslation();
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState('');
   // Claude Code / Codex / Gemini CLI: installed and signed in on this computer (each with the user's own account).
   const [cli, setCli] = useState<InlineChatStatus>();
   useEffect(() => { getInlineChat().then(setCli).catch(() => {}); }, []);
@@ -316,47 +315,68 @@ function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status:
     { value: 'muse-code', label: cliLabel(t('Muse Code CLI (your Meta account)'), 'muse'), ready: cliReady('muse'), cli: true }
   ];
   const activeName = status.active === 'off' ? t('AI Off') : t(providerNames[status.active]);
+  return { options, activeName };
+}
+
+/** The model dropdown for one task (Settings → Model for each task, and the top of the Ask AI window). */
+export function TaskModelPicker({ task, status, onUpdate, label, onChanged }: {
+  task: AITask;
+  status: AIStatus;
+  onUpdate: (status: AIStatus) => void;
+  label: string;
+  /** Called after the server saved a new choice. */
+  onChanged?: () => void;
+}) {
+  const { t } = useTranslation();
+  const { options, activeName } = useTaskOptions(status);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const value = status.tasks?.[task] ?? '';
+  return (
+    <>
+      <select className="input" aria-label={label} value={value} disabled={busy} onChange={async (event) => {
+        setBusy(true);
+        setMessage('');
+        try { onUpdate(await aiAction('task', { task, provider: event.target.value })); onChanged?.(); }
+        catch (error) { setMessage(errorMessage(error)); }
+        finally { setBusy(false); }
+      }}>
+        <option value="">{t('Active provider')} ({activeName})</option>
+        <optgroup label={t('Models')}>
+          {options.filter((option) => !option.cli).map((option) => (
+            <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
+          ))}
+        </optgroup>
+        <optgroup label={t('Command-line tools on this computer')}>
+          {options.filter((option) => option.cli).map((option) => (
+            <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
+          ))}
+        </optgroup>
+      </select>
+      {message && <p role="alert">{message}</p>}
+    </>
+  );
+}
+
+function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status: AIStatus) => void }) {
+  const { t } = useTranslation();
   return (
     <fieldset className="nm-ai-settings nm-ai-tasks">
       <legend>{t('Model for each task')}</legend>
       <p className="muted">{t('Each part of Numenor can use its own model. “Active provider” follows the choice above. The command-line tools use the account signed in on this computer — each person who installs Numenor signs in to their own (Settings → Inline chat shows their state).')}</p>
       <table className="nm-ai-task-table">
         <tbody>
-          {taskList.map((task) => {
-            const value = status.tasks?.[task.id] ?? '';
-            return (
-              <tr key={task.id}>
-                <td>
-                  <strong>{t(task.label)}</strong>{task.id === 'chat' && <> <code>{chatPrefixes().chat}</code></>}
-                  <div className="muted">{t(task.note)}</div>
-                </td>
-                <td>
-                  <select className="input" aria-label={t(task.label)} value={value} disabled={busy} onChange={async (event) => {
-                    setBusy(true);
-                    setMessage('');
-                    try { onUpdate(await aiAction('task', { task: task.id, provider: event.target.value })); }
-                    catch (error) { setMessage(errorMessage(error)); }
-                    finally { setBusy(false); }
-                  }}>
-                    <option value="">{t('Active provider')} ({activeName})</option>
-                    <optgroup label={t('Models')}>
-                      {options.filter((option) => !option.cli).map((option) => (
-                        <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label={t('Command-line tools on this computer')}>
-                      {options.filter((option) => option.cli).map((option) => (
-                        <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
-                      ))}
-                    </optgroup>
-                  </select>
-                </td>
-              </tr>
-            );
-          })}
+          {taskList.map((task) => (
+            <tr key={task.id}>
+              <td>
+                <strong>{t(task.label)}</strong>{task.id === 'chat' && <> <code>{chatPrefixes().chat}</code></>}
+                <div className="muted">{t(task.note)}</div>
+              </td>
+              <td><TaskModelPicker task={task.id} status={status} onUpdate={onUpdate} label={t(task.label)} /></td>
+            </tr>
+          ))}
         </tbody>
       </table>
-      {message && <p role="alert">{message}</p>}
     </fieldset>
   );
 }
