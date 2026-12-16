@@ -6,7 +6,8 @@ import { TaskModelPicker } from './AIModels';
 // "Ask AI" on selected text (right-click menu or its shortcut): the AI rewrites the selection following the
 // instructions in Settings → AI & Models (default: professional style). The result can be edited, then copied,
 // put in place of the selection, or rewritten again. Server side: services/ai/inlineChat.js rewriteSelection.
-export type AskAIRequest = { spelling?: boolean; text: string; from: number; to: number; file: string; before: string; after: string };
+// `instruction`: what the author typed in the right-click menu's box ("add these points", "make it shorter"…).
+export type AskAIRequest = { spelling?: boolean; instruction?: string; text: string; from: number; to: number; file: string; before: string; after: string };
 
 function errorText(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
@@ -27,7 +28,7 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose, a
   const [words, setWords] = useState<SpellingResult | null>(null);
   const title = request.spelling ? t('Check Spelling') : t('Ask AI');
   const [result, setResult] = useState('');
-  const [instruction, setInstruction] = useState('');
+  const [instruction, setInstruction] = useState(request.instruction || '');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
   const controllerRef = useRef<AbortController | null>(null);
@@ -56,9 +57,9 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose, a
   }, [request]);
 
   useEffect(() => {
-    void rewrite('');
+    void rewrite(request.spelling ? '' : request.instruction || '');
     return () => controllerRef.current?.abort();
-  }, [rewrite]);
+  }, [rewrite, request]);
 
   function suggestion(word: string) {
     return <button key={word} type="button" className="btn ghost" disabled={!canReplace}
@@ -109,8 +110,8 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose, a
                 onChange={(event) => setResult(event.target.value)} />
             </div>
           </label>
-          <label className="field">{t('Extra instruction for Rewrite (optional)')}
-            <input className="input" value={instruction} placeholder={t('e.g. shorter, more formal, simpler words')}
+          <label className="field">{t('Your instruction for the AI (optional)')}
+            <input className="input" value={instruction} placeholder={t('e.g. add these points into it, shorter, more formal')}
               onChange={(event) => setInstruction(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Enter' && !busy) { event.preventDefault(); void rewrite(instruction); } }} />
           </label>

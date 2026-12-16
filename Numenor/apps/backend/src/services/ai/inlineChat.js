@@ -625,7 +625,7 @@ export async function rewriteSelection({ text, spelling = false, instruction, fi
   const system = spelling ? spellingPrompt : [
     'You rewrite text for a LaTeX author inside the Numenor LaTeX editor.',
     `Instructions: ${config.askAIPrompt}`,
-    extra ? `Additional instructions for this request: ${extra}` : '',
+    extra ? `The author's request for this text (follow it even when it asks to add, extend, restructure, translate or shorten the text — it overrides the general instructions above where they conflict): ${extra}` : '',
     'Reply with the rewritten text only: no explanation, no introduction, no quotes around it, no Markdown code fences.',
     'Keep it valid LaTeX for the place it comes from, and keep the same line-break style.',
     file ? `The text comes from the file "${file}".` : ''

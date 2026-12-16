@@ -1472,7 +1472,8 @@ export default function EditorPage() {
   const inlineChatRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
   const inlineChatDecideRef = useRef<(view: EditorView, id: string, apply: boolean) => void>(() => {});
   const askAIAllowedRef = useRef(false);
-  const openAskAIRef = useRef<(view: EditorView, spelling?: boolean) => void>(() => {});
+  const openAskAIRef = useRef<(view: EditorView, spelling?: boolean, instruction?: string) => void>(() => {});
+  const [askAIInstruction, setAskAIInstruction] = useState('');
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
@@ -2325,13 +2326,13 @@ export default function EditorPage() {
     if (isGuest) { setStatus(t('Inline chat works on the computer that owns this project.')); return true; }
     return startCommentLine(view, `${chatPrefixes()[trigger]} `, false);
   };
-  const openAskAI = (view: EditorView, spelling = false) => {
+  const openAskAI = (view: EditorView, spelling = false, instruction = '') => {
     if (isGuest) { setStatus(t('Ask AI works on the computer that owns this project.')); return; }
     const { from, to } = view.state.selection.main;
     const text = view.state.sliceDoc(from, to);
     if (!text.trim()) { setStatus(t('Select some text first, then Ask AI.')); return; }
     setAskAI({
-      spelling, text, from, to, file: activePathRef.current || '',
+      spelling, instruction: instruction.trim() || undefined, text, from, to, file: activePathRef.current || '',
       before: view.state.sliceDoc(Math.max(0, from - 1500), from),
       after: view.state.sliceDoc(to, Math.min(view.state.doc.length, to + 1500))
     });
@@ -7328,8 +7329,34 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               onClick={() => {
                 setPreviewMenu(null);
                 const view = cmViewRef.current;
-                if (view) openAskAIRef.current(view);
+                if (view) openAskAIRef.current(view, false, askAIInstruction);
+                setAskAIInstruction('');
+              }}
+              // Right-clicking Ask AI jumps to the box below, to say what the AI should do first.
+              onContextMenu={(event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                document.querySelector<HTMLInputElement>('.nm-ctx-ask-ai-prompt input')?.focus();
               }}><span className="nm-ctx-ask-ai-star" aria-hidden="true">✦</span> {t('Ask AI')}</button>}
+            {/* Optional sentence sent with the selection ("add these points into it", "make it shorter"…). */}
+            {previewMenu.askAI && <form className="nm-ctx-ask-ai-prompt"
+              onClick={(event) => event.stopPropagation()}
+              onContextMenu={(event) => event.stopPropagation()}
+              onSubmit={(event) => {
+                event.preventDefault();
+                setPreviewMenu(null);
+                const view = cmViewRef.current;
+                if (view) openAskAIRef.current(view, false, askAIInstruction);
+                setAskAIInstruction('');
+              }}>
+              <input className="input" value={askAIInstruction} aria-label={t('Tell the AI what to do')}
+                placeholder={t('Tell the AI what to do… e.g. add these points into it')}
+                onChange={(event) => setAskAIInstruction(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Escape') { event.stopPropagation(); setPreviewMenu(null); cmViewRef.current?.focus(); }
+                }} />
+              <button type="submit" className="nm-ctx-ask-ai-send" title={t('Send to AI')} aria-label={t('Send to AI')}>➤</button>
+            </form>}
             {previewMenu.spelling && <button type="button" className="ctx-menu-item" onClick={() => {
               setPreviewMenu(null);
               const view = cmViewRef.current;

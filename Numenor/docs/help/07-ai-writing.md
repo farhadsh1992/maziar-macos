@@ -1,6 +1,6 @@
 # AI writing tools
 
-Keywords: Ask AI, rewrite, improve, polish, paraphrase, replace, spelling, check spelling, synonym, alternative word, chat, agent, attach, image, video, PDF, table, CSV, file, upload, automatic labels, label name
+Keywords: Ask AI, instruction, tell the AI, prompt, add to text, extend, rewrite, improve, polish, paraphrase, replace, spelling, check spelling, synonym, alternative word, chat, agent, attach, image, video, PDF, table, CSV, file, upload, automatic labels, label name
 
 ## Ask AI on selected text
 
@@ -10,6 +10,14 @@ AI's rewrite, which you can edit. **Rewrite** (left) asks again, optionally with
 gold light runs around the text box. The model is shown at the top of the window and can be changed there. The
 default instructions ask for a clear, professional academic style that keeps LaTeX commands, citations and math;
 change them in **Settings → AI & Models → Ask AI**.
+
+## Telling the AI what to do with the selection
+
+Under **Ask AI** in the right-click menu there is a box: type what you want before sending, for example "add these
+points into it: …", "make it shorter", "turn it into a list" or "translate to German", then press Enter (or ➤).
+Right-clicking **Ask AI** itself also jumps to that box. The Ask AI window opens with your sentence, the AI follows
+it (it takes priority over the default instructions), and you can edit the sentence there and press **Rewrite** to
+try again. Clicking **Ask AI** with an empty box gives the normal rewrite.
 
 ## Check Spelling (one word, with the AI)
 

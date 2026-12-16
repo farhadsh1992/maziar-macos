@@ -84,7 +84,8 @@ but it runs perfectly well on its own.
   this README change.
 - **Check Spelling** — select one word and right-click → **Check Spelling**. The Ask AI model in Settings → AI & Models checks the word with nearby context. Click a correction or alternative to replace only that word.
 - **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (first in the menu, in gold; or
-  Cmd/Ctrl + Shift + I).
+  Cmd/Ctrl + Shift + I). The box under Ask AI in the menu takes a sentence for the AI ("add these points
+  into it", "make it shorter"…); press Enter and the window opens with the AI following it.
   The top of the window shows the model in use; pick another there and it runs again with that model (the same
   choice as Settings → AI & Models → Ask AI, also used by Check Spelling).
   A window shows the AI's rewrite, which you can edit, then **Copy**, **Replace text** (puts it in place of the

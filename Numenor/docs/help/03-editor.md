@@ -32,7 +32,8 @@ Equation / Figure / Section** selects all of it (every enclosing section level i
 
 ## The right-click menu
 
-Right-click in the editor for: **Ask AI** (gold, first — when text is selected), **Check Spelling** (one selected
+Right-click in the editor for: **Ask AI** (gold, first — when text is selected; the box under it takes a sentence
+such as "add these points into it" that the AI follows), **Check Spelling** (one selected
 word), **Add Comment**, **Show in PDF**, **Select Table / Equation / Figure / Section**, previews of equations and
 tables (**View in PDF**), and spelling suggestions for underlined words.
 
