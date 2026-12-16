@@ -1,6 +1,6 @@
 {
   "name": "numenor",
-  "version": "1.2.32",
+  "version": "1.2.33",
   "releaseLabel": "Beta",
   "private": true,
   "workspaces": [
