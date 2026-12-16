@@ -92,7 +92,7 @@ export function registerAIModelRoutes(fastify) {
     const controller = new AbortController();
     reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
     try {
-      return await rewriteSelection({ text, instruction, file: typeof file === 'string' ? file.slice(0, 300) : '', before, after }, controller.signal);
+      return await rewriteSelection({ text, spelling: req.body?.spelling === true, instruction, file: typeof file === 'string' ? file.slice(0, 300) : '', before, after }, controller.signal);
     } catch (error) {
       return reply.code(400).send({ error: error.message });
     }

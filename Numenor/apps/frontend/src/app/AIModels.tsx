@@ -280,7 +280,7 @@ export default function AIModels({ status, onUpdate }: { status?: AIStatus; onUp
 
 // ── Model for each task: a task can use another provider than the active one (backend providers.js). ──
 const taskList: { id: AITask; label: string; note: string }[] = [
-  { id: 'askAI', label: 'Ask AI (selected text)', note: 'Right-click selected text → Ask AI, or its shortcut.' },
+  { id: 'askAI', label: 'Ask AI (selected text)', note: 'Used by Ask AI and Check Spelling in the right-click menu.' },
   { id: 'chat', label: 'Inline chatbot', note: 'The chatbot command line in a .tex file.' },
   { id: 'assistant', label: 'AI chat & agent', note: 'The AI chat window, the project agent and AI suggestions while typing. With a command-line tool the agent answers directly (no tool calls).' },
   { id: 'llm', label: 'Search & translation', note: 'arXiv search, summaries and translating text in the PDF.' },

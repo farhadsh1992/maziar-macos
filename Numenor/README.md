@@ -68,6 +68,7 @@ but it runs perfectly well on its own.
   makes a normal new line. **Settings → Comments** changes the commands (each starts with `%%` and ends with a
   colon); the older `%%%chat:`, `%%%ai:`, `%%%chatgpt:` keep working. Settings → **Inline chat** shows whether
   Claude Code and Codex are installed and signed in. Only on the computer that owns the project.
+- **Check Spelling** — select one word and right-click → **Check Spelling**. The Ask AI model in Settings → AI & Models checks the word with nearby context. Click a correction or alternative to replace only that word.
 - **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (first in the menu, in gold; or
   Cmd/Ctrl + Shift + I).
   A window shows the AI's rewrite, which you can edit, then **Copy**, **Replace text** (puts it in place of the

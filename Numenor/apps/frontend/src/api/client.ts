@@ -1064,6 +1064,13 @@ export function getInlineChat() { return request<InlineChatStatus>('/api/ai/chat
 export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'geminiModel' | 'museModel' | 'askAIPrompt'>> & { check?: boolean; setup?: CliTool; disable?: CliTool }) {
   return request<InlineChatStatus>('/api/ai/chat/settings', { method: 'POST', body: JSON.stringify(fields) });
 }
+export type SpellingResult = { correction: string | null; alternatives: string[] };
+export function checkSpelling(text: string, before: string, after: string, signal: AbortSignal) {
+  return request<SpellingResult>('/api/ai/rewrite', {
+    method: 'POST', body: JSON.stringify({ spelling: true, text, before: before.slice(-350), after: after.slice(0, 350) }), signal
+  });
+}
+
 /** "Ask AI" on selected text: the rewritten text (Settings → AI & Models sets the model and the instructions). */
 export function askAIRewrite(body: { text: string; instruction?: string; file?: string; before?: string; after?: string }, signal?: AbortSignal) {
   return request<{ text: string; provider: string }>('/api/ai/rewrite', { method: 'POST', body: JSON.stringify(body), signal });

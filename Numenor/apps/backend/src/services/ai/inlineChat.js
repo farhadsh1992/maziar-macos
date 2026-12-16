@@ -1,3 +1,5 @@
+import { isWord, parseSpelling, spellingPrompt } from './spelling.js';
+
 // Inline chat in the editor: a one-line question typed into a .tex file ("%%?:", "%%ai:", "%%gpt:" by default —
 // the prefixes are set in Settings → Comments), answered below it as comment lines. Also "Ask AI" on selected
 // text (rewriteSelection below). Who answers:
@@ -511,12 +513,13 @@ const fence = /^```[a-z]*\n?([\s\S]*?)\n?```$/i;
  * (default: professional style), plus an optional one-off `instruction` from the Ask AI window.
  * The provider is the one set for the "askAI" task. Returns { text, provider }.
  */
-export async function rewriteSelection({ text, instruction, file, before, after }, signal) {
+export async function rewriteSelection({ text, spelling = false, instruction, file, before, after }, signal) {
   const config = await settings();
   const selected = typeof text === 'string' ? text.slice(0, 40000) : '';
   if (!selected.trim()) throw new Error('Select some text first.');
   const extra = typeof instruction === 'string' ? instruction.trim().slice(0, 2000) : '';
-  const system = [
+  if (spelling && !isWord(text)) throw new Error('Select one word.');
+  const system = spelling ? spellingPrompt : [
     'You rewrite text for a LaTeX author inside the Numenor LaTeX editor.',
     `Instructions: ${config.askAIPrompt}`,
     extra ? `Additional instructions for this request: ${extra}` : '',
@@ -528,7 +531,10 @@ export async function rewriteSelection({ text, instruction, file, before, after 
     typeof before === 'string' && before.trim() ? `Text just before the selection (context, do not rewrite):\n${before.slice(-1500)}` : '',
     typeof after === 'string' && after.trim() ? `Text just after the selection (context, do not rewrite):\n${after.slice(0, 1500)}` : ''
   ].filter(Boolean).join('\n\n');
-  const user = `${surround ? `${surround}\n\n` : ''}Text to rewrite:\n<<<\n${selected}\n>>>`;
+  const user = spelling ? JSON.stringify({
+    word: selected, before: typeof before === 'string' ? before.slice(-350) : '',
+    after: typeof after === 'string' ? after.slice(0, 350) : ''
+  }) : `${surround ? `${surround}\n\n` : ''}Text to rewrite:\n<<<\n${selected}\n>>>`;
   const provider = await taskProvider('askAI');
   running++;
   try {
@@ -542,7 +548,7 @@ export async function rewriteSelection({ text, instruction, file, before, after 
       }
     } else {
       const result = await providerCompletion({
-        messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.4
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: spelling ? 0.1 : 0.4
       }, signal, 'askAI');
       answer = result.choices?.[0]?.message?.content;
     }
@@ -551,6 +557,7 @@ export async function rewriteSelection({ text, instruction, file, before, after 
     const fenced = clean.match(fence);
     if (fenced) clean = fenced[1].trim();
     clean = clean.replace(/^<<<\n?/, '').replace(/\n?>>>$/, '');
+    if (spelling) return { provider, ...parseSpelling(clean, selected) };
     return { provider, text: clean };
   } finally {
     running--;

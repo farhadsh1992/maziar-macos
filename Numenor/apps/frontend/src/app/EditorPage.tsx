@@ -1383,7 +1383,7 @@ export default function EditorPage() {
   const [citeTargetFile, setCiteTargetFile] = useState('');
   const [outlineItems, setOutlineItems] = useState<LatexHeading[]>([]);
   const [currentHeading, setCurrentHeading] = useState<LatexHeading | null>(null);
-  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor; pdfLine?: number; select?: { label: string; from: number; to: number }[]; askAI?: boolean } | null>(null);
+  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor; pdfLine?: number; select?: { label: string; from: number; to: number }[]; askAI?: boolean; spelling?: boolean } | null>(null);
   const [tableInsertPath, setTableInsertPath] = useState('');
   const isTxt = /\.txt$/i.test(activePath);
   const languageKey = JSON.stringify([projectId, activePath]);
@@ -1441,7 +1441,7 @@ export default function EditorPage() {
   const inlineChatRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
   const inlineChatDecideRef = useRef<(view: EditorView, id: string, apply: boolean) => void>(() => {});
   const askAIAllowedRef = useRef(false);
-  const openAskAIRef = useRef<(view: EditorView) => void>(() => {});
+  const openAskAIRef = useRef<(view: EditorView, spelling?: boolean) => void>(() => {});
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
@@ -1779,7 +1779,8 @@ export default function EditorPage() {
             const askAI = !selection.empty && askAIAllowedRef.current && Boolean(quote.trim());
             if (!block && !comment && !pdfLine && !select.length && !askAI) return false;
             event.preventDefault();
-            const items = [block, comment, pdfLine, askAI].filter(Boolean).length + select.length;
+            const spelling = askAI && quote.length <= 120 && /^\p{L}[\p{L}\p{M}]*(?:['’\u200c\u200d‐‑-]\p{L}[\p{L}\p{M}]*)*$/u.test(quote);
+            const items = [block, comment, pdfLine, askAI, spelling].filter(Boolean).length + select.length;
             setPreviewMenu({
               x: Math.min(event.clientX, Math.max(0, window.innerWidth - 220)),
               y: Math.min(event.clientY, Math.max(0, window.innerHeight - (18 + 36 * items))),
@@ -1788,7 +1789,7 @@ export default function EditorPage() {
               comment,
               pdfLine,
               select,
-              askAI
+              askAI, spelling
             });
             return true;
           }
@@ -2283,13 +2284,13 @@ export default function EditorPage() {
     if (isGuest) { setStatus(t('Inline chat works on the computer that owns this project.')); return true; }
     return startCommentLine(view, `${chatPrefixes()[trigger]} `, false);
   };
-  const openAskAI = (view: EditorView) => {
+  const openAskAI = (view: EditorView, spelling = false) => {
     if (isGuest) { setStatus(t('Ask AI works on the computer that owns this project.')); return; }
     const { from, to } = view.state.selection.main;
     const text = view.state.sliceDoc(from, to);
     if (!text.trim()) { setStatus(t('Select some text first, then Ask AI.')); return; }
     setAskAI({
-      text, from, to, file: activePathRef.current || '',
+      spelling, text, from, to, file: activePathRef.current || '',
       before: view.state.sliceDoc(Math.max(0, from - 1500), from),
       after: view.state.sliceDoc(to, Math.min(view.state.doc.length, to + 1500))
     });
@@ -2313,6 +2314,7 @@ export default function EditorPage() {
     if (view.state.readOnly) return t('This file can’t be changed here.');
     let { from, to } = request;
     if (to > view.state.doc.length || view.state.sliceDoc(from, to) !== request.text) {
+      if (request.spelling) return t('The selection changed. Select the word again.');
       const doc = view.state.doc.toString();
       const at = doc.indexOf(request.text);
       if (at < 0 || doc.indexOf(request.text, at + 1) >= 0) return t('The selected text has changed since. Copy the text instead.');
@@ -7238,6 +7240,11 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                 const view = cmViewRef.current;
                 if (view) openAskAIRef.current(view);
               }}><span className="nm-ctx-ask-ai-star" aria-hidden="true">✦</span> {t('Ask AI')}</button>}
+            {previewMenu.spelling && <button type="button" className="ctx-menu-item" onClick={() => {
+              setPreviewMenu(null);
+              const view = cmViewRef.current;
+              if (view) openAskAIRef.current(view, true);
+            }}>{t('Check Spelling')}</button>}
             {previewMenu.askAI && (previewMenu.comment || previewMenu.kind || previewMenu.pdfLine || previewMenu.select?.length)
               ? <div className="ctx-menu-sep" /> : null}
             {previewMenu.comment && <button autoFocus={!previewMenu.askAI} type="button" className="ctx-menu-item" onClick={() => {

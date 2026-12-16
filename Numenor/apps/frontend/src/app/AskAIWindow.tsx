@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { askAIRewrite } from '../api/client';
+import { askAIRewrite, checkSpelling, type SpellingResult } from '../api/client';
 
 // "Ask AI" on selected text (right-click menu or its shortcut): the AI rewrites the selection following the
 // instructions in Settings → AI & Models (default: professional style). The result can be edited, then copied,
 // put in place of the selection, or rewritten again. Server side: services/ai/inlineChat.js rewriteSelection.
-export type AskAIRequest = { text: string; from: number; to: number; file: string; before: string; after: string };
+export type AskAIRequest = { spelling?: boolean; text: string; from: number; to: number; file: string; before: string; after: string };
 
 function errorText(error: unknown) {
   const message = error instanceof Error ? error.message : String(error);
@@ -20,6 +20,8 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose }:
   onClose: () => void;
 }) {
   const { t } = useTranslation();
+  const [words, setWords] = useState<SpellingResult | null>(null);
+  const title = request.spelling ? t('Check Spelling') : t('Ask AI');
   const [result, setResult] = useState('');
   const [instruction, setInstruction] = useState('');
   const [busy, setBusy] = useState(false);
@@ -33,6 +35,11 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose }:
     setBusy(true);
     setMessage('');
     try {
+      if (request.spelling) {
+        const suggestions = await checkSpelling(request.text, request.before, request.after, controller.signal);
+        if (!controller.signal.aborted) setWords(suggestions);
+        return;
+      }
       const answer = await askAIRewrite({
         text: request.text, instruction: extra, file: request.file, before: request.before, after: request.after
       }, controller.signal);
@@ -49,15 +56,36 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose }:
     return () => controllerRef.current?.abort();
   }, [rewrite]);
 
+  function suggestion(word: string) {
+    return <button key={word} type="button" className="btn ghost" disabled={!canReplace}
+      onClick={() => {
+        const problem = onReplace(word);
+        if (problem) setMessage(problem);
+        else onClose();
+      }}>{word}</button>;
+  }
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal nm-ask-ai" role="dialog" aria-label={t('Ask AI')} onClick={(event) => event.stopPropagation()}
+      <div className="modal nm-ask-ai" role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
         <div className="modal-header">
-          <div>✦ {t('Ask AI')}</div>
+          <div>✦ {title}</div>
           <button className="icon-btn" onClick={onClose} aria-label={t('Close')}>✕</button>
         </div>
         <div className="modal-body">
+          {request.spelling ? <>
+            <strong dir="auto">{request.text}</strong>
+            {busy && <p role="status">{t('Checking spelling…')}</p>}
+            {words && <>
+              <p>{words.correction ? t('Suggested correction') : t('No spelling error found.')}</p>
+              {words.correction && suggestion(words.correction)}
+              <p>{words.alternatives.length ? t('Alternative words') : t('No alternatives suggested.')}</p>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{words.alternatives.map(suggestion)}</div>
+              {canReplace && (words.correction || words.alternatives.length > 0) &&
+                <small>{t('Click a suggestion to replace the selected word.')}</small>}
+            </>}
+          </> : <>
           <details className="nm-ask-ai-original">
             <summary>{t('Selected text')} ({request.text.length} {t('characters')})</summary>
             <pre>{request.text}</pre>
@@ -72,10 +100,15 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose }:
               onChange={(event) => setInstruction(event.target.value)}
               onKeyDown={(event) => { if (event.key === 'Enter' && !busy) { event.preventDefault(); void rewrite(instruction); } }} />
           </label>
+          </>}
           {message && <p role="alert">{message}</p>}
         </div>
         <div className="modal-actions">
           {busy && <button type="button" className="btn ghost" onClick={() => { controllerRef.current?.abort(); setBusy(false); }}>{t('Stop')}</button>}
+          {request.spelling ? <>
+            {!busy && <button type="button" className="btn ghost" onClick={() => { setWords(null); void rewrite(''); }}>{t('Check again')}</button>}
+            <button type="button" className="btn" autoFocus onClick={onClose}>{t('Close')}</button>
+          </> : <>
           <button type="button" className="btn ghost" disabled={busy || !result} onClick={() => {
             navigator.clipboard.writeText(result)
               .then(() => setMessage(t('Copied.')))
@@ -89,6 +122,7 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose }:
               if (problem) setMessage(problem);
               else onClose();
             }}>{t('Replace text')}</button>
+          </>}
         </div>
       </div>
     </div>
