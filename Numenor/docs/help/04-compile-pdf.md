@@ -47,6 +47,8 @@ In the PDF's ⋯ menu and in **Settings → Editor & LaTeX**: **−** and **+** 
 
 - **→** (or Cmd/Ctrl + Shift + J, or right-click → **Show in PDF**) shows the cursor's text in the PDF.
 - **←**, right-click in the PDF → **Show in editor**, or Cmd/Ctrl-click in the PDF jumps to the right file and line.
+- A flashing gold **➜** marks the spot for a few seconds: in front of the found line in the PDF (Show in PDF), and at
+  the start of the line in the editor (Show in editor).
 Selecting text in the PDF never moves the editor by itself.
 
 ## PDF right-click menu

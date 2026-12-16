@@ -4,7 +4,7 @@
 // `./chapters/results.tex:4: Undefined control sequence.`. Warnings don't carry a file name, so the parser
 // follows TeX's "(file … )" nesting to know which file was being read when a warning was printed.
 import { RangeSetBuilder, StateEffect, StateField, type Extension } from '@codemirror/state';
-import { Decoration, EditorView, type DecorationSet } from '@codemirror/view';
+import { Decoration, EditorView, WidgetType, type DecorationSet } from '@codemirror/view';
 
 export type LatexDiagnostic = {
   severity: 'error' | 'warning' | 'badbox';
@@ -149,7 +149,20 @@ export function parseLatexLog(log: string, projectFiles: Set<string> = new Set()
 // ---------- editor markers ----------
 
 const setMarks = StateEffect.define<{ line: number; severity: LatexDiagnostic['severity']; message: string }[]>();
-const flashLine = StateEffect.define<number | null>();
+const flashLine = StateEffect.define<{ line: number; arrow: boolean } | null>();
+
+/** The flashing gold ➜ put in front of the line that "Show in editor" (SyncTeX from the PDF) jumped to. */
+class SyncArrow extends WidgetType {
+  eq() { return true; }
+  toDOM() {
+    const arrow = document.createElement('span');
+    arrow.className = 'cm-maziar-sync-arrow';
+    arrow.setAttribute('aria-hidden', 'true');
+    arrow.textContent = '➜';
+    return arrow;
+  }
+  ignoreEvent() { return true; }
+}
 
 const markField = StateField.define<DecorationSet>({
   create: () => Decoration.none,
@@ -191,11 +204,13 @@ const flashField = StateField.define<DecorationSet>({
     let next = value.map(tr.changes);
     for (const effect of tr.effects) {
       if (effect.is(flashLine)) {
-        if (effect.value == null || effect.value < 1 || effect.value > tr.state.doc.lines) {
+        if (effect.value == null || effect.value.line < 1 || effect.value.line > tr.state.doc.lines) {
           next = Decoration.none;
         } else {
-          const line = tr.state.doc.line(effect.value);
-          next = Decoration.set([Decoration.line({ class: 'cm-maziar-flash' }).range(line.from)]);
+          const line = tr.state.doc.line(effect.value.line);
+          const marks = [Decoration.line({ class: 'cm-maziar-flash' }).range(line.from)];
+          if (effect.value.arrow) marks.push(Decoration.widget({ widget: new SyncArrow(), side: -1 }).range(line.from));
+          next = Decoration.set(marks, true);
         }
       }
     }
@@ -216,17 +231,18 @@ export function showDiagnostics(view: EditorView, diagnostics: LatexDiagnostic[]
   view.dispatch({ effects: setMarks.of(marks) });
 }
 
-/** Moves the cursor to `line` (1-based), scrolls it to the middle and highlights it briefly. */
-export function revealLine(view: EditorView, line: number, column = 0) {
+/** Moves the cursor to `line` (1-based), scrolls it to the middle and highlights it briefly.
+ *  `arrow`: also flash a gold ➜ in front of the line (used by "Show in editor" from the PDF). */
+export function revealLine(view: EditorView, line: number, column = 0, arrow = false) {
   const doc = view.state.doc;
   const target = doc.line(Math.min(Math.max(1, line), doc.lines));
   const pos = Math.min(target.to, target.from + Math.max(0, column));
   view.dispatch({
     selection: { anchor: pos },
-    effects: [flashLine.of(target.number), EditorView.scrollIntoView(pos, { y: 'center' })]
+    effects: [flashLine.of({ line: target.number, arrow }), EditorView.scrollIntoView(pos, { y: 'center' })]
   });
   view.focus();
   window.setTimeout(() => {
     if (view.state.field(flashField, false) !== undefined) view.dispatch({ effects: flashLine.of(null) });
-  }, 1800);
+  }, arrow ? 3000 : 1800);
 }

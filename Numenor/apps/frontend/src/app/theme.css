@@ -3845,3 +3845,40 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   cursor: pointer;
 }
 .nm-ctx-ask-ai-send:hover { box-shadow: 0 0 10px color-mix(in srgb, #e3b23c 60%, transparent); }
+
+/* SyncTeX jumps: a flashing gold ➜ in front of the found spot — in the PDF ("Show in PDF", PdfViewer.revealBox)
+   and in the editor ("Show in editor", latex/diagnostics.ts revealLine with arrow). */
+.pdf-sync-arrow {
+  position: absolute;
+  z-index: 4;
+  pointer-events: none;
+  transform: translate(-115%, -50%);
+  font-size: 22px;
+  line-height: 1;
+  font-weight: 800;
+  color: #e3a91c;
+  text-shadow: 0 0 6px rgba(240, 190, 60, 0.95), 0 0 14px rgba(227, 169, 28, 0.7);
+  animation: nm-sync-arrow 0.65s ease-in-out 4;
+  transition: opacity 0.8s ease;
+}
+.pdf-sync-arrow.fade { opacity: 0; }
+.cm-maziar-sync-arrow {
+  display: inline-block;
+  margin-right: 4px;
+  font-weight: 800;
+  color: #e3a91c;
+  text-shadow: 0 0 6px rgba(240, 190, 60, 0.9);
+  animation: nm-sync-arrow-inline 0.65s ease-in-out 4;
+  pointer-events: none;
+}
+@keyframes nm-sync-arrow {
+  0%, 100% { opacity: 1; transform: translate(-115%, -50%); }
+  50% { opacity: 0.35; transform: translate(-140%, -50%); }
+}
+@keyframes nm-sync-arrow-inline {
+  0%, 100% { opacity: 1; transform: translateX(0); }
+  50% { opacity: 0.35; transform: translateX(-4px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pdf-sync-arrow, .cm-maziar-sync-arrow { animation: none; }
+}

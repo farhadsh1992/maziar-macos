@@ -3937,7 +3937,7 @@ export default function EditorPage() {
     return isDir ? selectedPath : getParentPath(selectedPath);
   }, [selectedPath, tree]);
 
-  const goToSource = useCallback(async (file: string | undefined, line?: number, column = 0) => {
+  const goToSource = useCallback(async (file: string | undefined, line?: number, column = 0, arrow = false) => {
     const target = file && projectFileSet.has(file) ? file : file ? '' : activePathRef.current;
     if (!target) {
       setStatus(t('{{file}} is not a file in this project.', { file }));
@@ -3953,7 +3953,7 @@ export default function EditorPage() {
       }
     }
     const view = cmViewRef.current;
-    if (view && line) revealLine(view, line, column);
+    if (view && line) revealLine(view, line, column, arrow);
   }, [projectFileSet, t]);
 
   const forwardSync = useCallback(async (sourceLine?: number) => {
@@ -3991,7 +3991,7 @@ export default function EditorPage() {
     if (!projectId) return;
     try {
       const res = await synctexReverse(projectId, page, x, y);
-      await goToSource(res.file, res.line);
+      await goToSource(res.file, res.line, 0, true);
     } catch (err) {
       setStatus(t('Couldn’t find the source for that spot: {{error}}', { error: (err as Error).message }));
     }

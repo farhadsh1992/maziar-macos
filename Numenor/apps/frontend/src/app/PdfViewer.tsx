@@ -954,6 +954,16 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
       slot.wrapper.appendChild(highlight);
       window.setTimeout(() => highlight.classList.add('fade'), 1400);
       window.setTimeout(() => highlight.remove(), 2400);
+      // A flashing gold ➜ just left of the found line, so the spot is easy to see ("Show in PDF").
+      const arrow = document.createElement('div');
+      arrow.className = 'pdf-sync-arrow';
+      arrow.setAttribute('aria-hidden', 'true');
+      arrow.textContent = '➜';
+      arrow.style.left = `${(Math.max(0, box.h) / slot.width) * 100}%`;
+      arrow.style.top = `${((top + (height + 4) / 2) / slot.height) * 100}%`;
+      slot.wrapper.appendChild(arrow);
+      window.setTimeout(() => arrow.classList.add('fade'), 2600);
+      window.setTimeout(() => arrow.remove(), 3400);
       const scale = slot.wrapper.getBoundingClientRect().height / slot.height;
       const offset = slotOffset(slot);
       container.scrollTo({
