@@ -1,4 +1,4 @@
-// The owner's editor preferences (font, bold, colour, PDF dimming, shortcuts, chat commands, style, language…),
+// The owner's editor preferences (font, bold, colour, PDF dimming, shortcuts, chat commands, language…),
 // kept in STATE_DIR/ui-settings.json on this computer. The page keeps them in localStorage too, but localStorage
 // belongs to one address (host + port): when Numenor starts on another port (8788 because 8787 was busy) the
 // page would start from defaults. The frontend (src/uiSettings.ts) loads this file at startup and saves changes.
@@ -11,7 +11,7 @@ import { isLocalRequest } from '../utils/authUtils.js';
 
 const file = path.join(STATE_DIR, 'ui-settings.json');
 // Only these keys are stored (the frontend sends the same list); anything else is dropped.
-const allowed = /^(numenor-settings-v1|numenor-pdf-dimming|numenor-shortcuts-v1|numenor-chat-prefixes-v1|numenor-style|numenor-lang|numenor-outline-height|numenor\.pdfTranslate\.target|maziar\.editor\.fontSize|maziar\.spell\.enabled|maziar\.spell\.language)$/;
+const allowed = /^(numenor-settings-v1|numenor-pdf-dimming|numenor-shortcuts-v1|numenor-chat-prefixes-v1|numenor-lang|numenor-outline-height|numenor\.pdfTranslate\.target|maziar\.editor\.fontSize|maziar\.spell\.enabled|maziar\.spell\.language)$/;
 const secret = /api.?key|token|password|secret/i;
 
 async function read() {

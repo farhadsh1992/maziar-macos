@@ -3559,7 +3559,7 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-ask-ai .nm-ask-ai-result { width: 100%; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.45; }
 .nm-ask-ai-original summary { cursor: pointer; font-size: 12.5px; }
 .nm-ask-ai-original pre { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 12px; margin: 6px 0 10px; }
-.nm-ctx-ask-ai { font-weight: 650; }
+
 
 /* The selected text, drawn over line backgrounds (tables, figures, equations, headings) — latex/selectionMark.ts.
    Clearly darker than the plain selection so a selection inside a coloured block is easy to see. */
@@ -3569,3 +3569,61 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
 }
+
+/* Settings → Inline chat: a command-line tool's row (InlineChatSettings.tsx ToolRow). */
+.nm-cli-head { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.nm-cli-head .nm-spacer { flex: 1; }
+.nm-cli-badge { font-size: 11px; font-weight: 700; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--nm-line); }
+.nm-cli-badge.on { color: var(--nm-latex-note-g); border-color: color-mix(in srgb, var(--nm-latex-note-g) 55%, transparent); }
+.nm-cli-badge.warn { color: var(--nm-latex-note-o); border-color: color-mix(in srgb, var(--nm-latex-note-o) 55%, transparent); }
+.nm-cli-badge.off { color: var(--nm-muted); }
+.nm-cli-status { margin: 6px 0; }
+.nm-cli-result { border-radius: 7px; padding: 6px 10px; margin: 6px 0; border: 1px solid var(--nm-line); }
+.nm-cli-result p { margin: 4px 0; }
+.nm-cli-result.ok { border-color: color-mix(in srgb, var(--nm-latex-note-g) 50%, transparent); }
+.nm-cli-result.warn { border-color: color-mix(in srgb, var(--nm-latex-note-o) 60%, transparent); }
+.nm-cli-step { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.nm-cli-step code { flex: 1; overflow-x: auto; white-space: nowrap; padding: 3px 6px; background: var(--nm-surface-2); border-radius: 5px; }
+
+/* Right-click → Ask AI: first in the menu, gold, with a slow shine running across it (EditorPage previewMenu). */
+.ctx-menu-item.nm-ctx-ask-ai {
+  position: relative;
+  overflow: hidden;
+  font-weight: 750;
+  color: var(--nm-on-gold, #3b2a00);
+  background: linear-gradient(135deg, #f7d774 0%, #e3b23c 45%, #c8932a 100%);
+  border: 1px solid #c8932a;
+  border-radius: 6px;
+  box-shadow: 0 0 10px color-mix(in srgb, #e3b23c 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.55);
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+.ctx-menu-item.nm-ctx-ask-ai:hover,
+.ctx-menu-item.nm-ctx-ask-ai:focus-visible {
+  background: linear-gradient(135deg, #fae18a 0%, #ebbd48 45%, #d29d31 100%);
+  box-shadow: 0 0 16px color-mix(in srgb, #e3b23c 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+}
+.ctx-menu-item.nm-ctx-ask-ai::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  transform: skewX(-18deg);
+  animation: nm-ask-ai-shine 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.nm-ctx-ask-ai-star { display: inline-block; animation: nm-ask-ai-twinkle 2.6s ease-in-out infinite; }
+@keyframes nm-ask-ai-shine { 0% { left: -60%; } 55%, 100% { left: 130%; } }
+@keyframes nm-ask-ai-twinkle { 0%, 100% { transform: scale(1); opacity: 0.85; } 50% { transform: scale(1.25) rotate(20deg); opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .ctx-menu-item.nm-ctx-ask-ai::after, .nm-ctx-ask-ai-star { animation: none; }
+}
+
+/* Project Outline (OutlineWindow.tsx OutlineList): a file name where the list moves into another file. */
+.outline-file {
+  font-size: 10.5px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase;
+  color: var(--nm-muted); padding: 8px 8px 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.outline-file.active { color: var(--nm-gold-text); }
+.outline-item.other-file { opacity: 0.82; }
+.outline-item[aria-current="location"] { box-shadow: inset 3px 0 var(--nm-gold-line); font-weight: 700; }

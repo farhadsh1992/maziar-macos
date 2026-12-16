@@ -6,7 +6,9 @@
 //   - afterwards every localStorage.setItem of one of the keys below is sent to the server (debounced).
 // Only harmless preferences are listed — never tokens or keys. Invited people (remote pages) get 403: no sync.
 const SYNCED = new Set([
-  'numenor-settings-v1', 'numenor-pdf-dimming', 'numenor-shortcuts-v1', 'numenor-chat-prefixes-v1', 'numenor-style',
+  // Not 'numenor-style': Maziar sets it itself before the page loads (NumenorTheme.pageScript), and the copy here
+  // would put an older choice back.
+  'numenor-settings-v1', 'numenor-pdf-dimming', 'numenor-shortcuts-v1', 'numenor-chat-prefixes-v1',
   'numenor-lang', 'numenor-outline-height', 'numenor.pdfTranslate.target', 'maziar.editor.fontSize',
   'maziar.spell.enabled', 'maziar.spell.language'
 ]);

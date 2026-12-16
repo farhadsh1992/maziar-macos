@@ -1,26 +1,40 @@
-import { useEffect, useState } from 'react';
+import { Fragment, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import type { LatexHeading } from '../latex/structure';
+import type { ProjectOutlineItem } from '../latex/projectOutline';
 
+/** The whole project's Outline (latex/projectOutline.ts); `current` = the section the cursor is in. */
 export type OutlineSnapshot = {
-  file: string; items: LatexHeading[]; current?: number; latex: boolean; theme?: string;
+  file: string; items: ProjectOutlineItem[]; current?: { file: string; pos: number }; theme?: string; project?: string;
 };
 
-export function OutlineList({ snapshot, jump }: { snapshot: OutlineSnapshot; jump: (item: LatexHeading) => void }) {
+export function OutlineList({ snapshot, jump }: { snapshot: OutlineSnapshot; jump: (item: ProjectOutlineItem) => void }) {
   const { t } = useTranslation();
-  if (!snapshot.latex || snapshot.items.length === 0) {
-    return <div className="muted outline-empty">
-      {t(snapshot.latex ? '未发现 Section 标题。' : 'Open a LaTeX file to show its Outline.')}
-    </div>;
+  const currentRef = useRef<HTMLButtonElement | null>(null);
+  const currentKey = snapshot.current ? `${snapshot.current.file}:${snapshot.current.pos}` : '';
+  // Keep the highlighted section in view as the cursor moves through the document.
+  useEffect(() => { currentRef.current?.scrollIntoView({ block: 'nearest' }); }, [currentKey]);
+  if (snapshot.items.length === 0) {
+    return <div className="muted outline-empty">{t('未发现 Section 标题。')}</div>;
   }
+  const files = new Set(snapshot.items.map((item) => item.file));
   return <div className="outline-list">
-    {snapshot.items.map((item) => (
-      <button key={item.pos} type="button" aria-current={snapshot.current === item.pos ? 'location' : undefined}
-        className={`outline-item level-${item.level}`} onClick={() => jump(item)}>
-        <span className="outline-title">{item.title}</span>
-        <span className="outline-line">L{item.line}</span>
-      </button>
-    ))}
+    {snapshot.items.map((item, index) => {
+      const current = snapshot.current?.file === item.file && snapshot.current.pos === item.pos;
+      // A small file name where the list moves into another file (only when the project has several).
+      const fileStart = files.size > 1 && (index === 0 || snapshot.items[index - 1].file !== item.file);
+      return (
+        <Fragment key={`${item.file}:${item.pos}`}>
+          {fileStart && <div className={`outline-file ${item.file === snapshot.file ? 'active' : ''}`} title={item.file}>{item.file.split('/').pop()}</div>}
+          <button type="button" ref={current ? currentRef : undefined} aria-current={current ? 'location' : undefined}
+            className={`outline-item level-${item.level} ${item.file === snapshot.file ? '' : 'other-file'}`}
+            title={item.file === snapshot.file ? undefined : t('Opens {{file}}', { file: item.file })}
+            onClick={() => jump(item)}>
+            <span className="outline-title">{item.title}</span>
+            <span className="outline-line">L{item.line}</span>
+          </button>
+        </Fragment>
+      );
+    })}
   </div>;
 }
 
@@ -42,8 +56,8 @@ export default function OutlineWindow() {
   }, [t]);
   return <main className="nm-outline-window">
     <h1>{t('Outline')}</h1>
-    {snapshot && <><p className="muted">{snapshot.file}</p><OutlineList snapshot={snapshot} jump={(item) => {
-      window.opener?.postMessage({ type: 'nm-outline:jump', file: snapshot.file, position: item.pos }, window.location.origin);
+    {snapshot && <><p className="muted">{snapshot.project || ''}</p><OutlineList snapshot={snapshot} jump={(item) => {
+      window.opener?.postMessage({ type: 'nm-outline:jump', file: item.file, position: item.pos }, window.location.origin);
     }} /></>}
   </main>;
 }

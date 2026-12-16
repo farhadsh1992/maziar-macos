@@ -3,6 +3,7 @@ import { interfaceLanguages } from '../i18n';
 import type { ChatSnapshot } from './ChatWindow';
 import SourceComments, { CommentBorder, CommentIcon } from './SourceComments';
 import { OutlineList, type OutlineSnapshot } from './OutlineWindow';
+import { buildProjectOutline, type ProjectOutlineItem } from '../latex/projectOutline';
 import { displayComments, jumpToComment, resolveComment, sourceCommentsExtension } from '../latex/sourceComments';
 import { addSourceComment, type CommentAnchor, type SourceComment } from '../api/client';
 import WritingStatus from './WritingStatus';
@@ -1157,19 +1158,23 @@ export default function EditorPage() {
   const projectIdRef = useRef(projectId);
   projectIdRef.current = projectId;
   const completionTextCache = useRef(new Map<string, { at: number; text: string }>());
+  /** A project file's text for suggestions and the project Outline: the open file from the editor, files open
+   *  earlier from memory, others from the server (cached for 30 s). */
+  const readProjectText = useCallback(async (path: string) => {
+    if (path === activePathRef.current && cmViewRef.current) return cmViewRef.current.state.doc.toString();
+    const open = filesRef.current[path];
+    if (typeof open === 'string') return open;
+    const hit = completionTextCache.current.get(path);
+    if (hit && Date.now() - hit.at < 30000) return hit.text;
+    const { content } = await getFile(projectIdRef.current, path);
+    completionTextCache.current.set(path, { at: Date.now(), text: content });
+    return content;
+  }, []);
   const projectCompletions = useMemo(() => projectCompletionSource({
     items: () => treeRef.current,
     activePath: () => activePathRef.current,
-    read: async (path) => {
-      const open = filesRef.current[path];
-      if (typeof open === 'string') return open;
-      const hit = completionTextCache.current.get(path);
-      if (hit && Date.now() - hit.at < 30000) return hit.text;
-      const { content } = await getFile(projectIdRef.current, path);
-      completionTextCache.current.set(path, { at: Date.now(), text: content });
-      return content;
-    }
-  }), []);
+    read: readProjectText
+  }), [readProjectText]);
   const [editorValue, setEditorValue] = useState<string>('');
   // Text loaded from outside the editor (file open, AI edits) waits here until the effect below puts it into
   // CodeMirror. The editor's own keystrokes never round-trip back: when typing outpaced React, the stale
@@ -1947,9 +1952,46 @@ export default function EditorPage() {
     }
   }, [activePath, editorValue, selectedComment]);
 
-  const outlineSnapshot: OutlineSnapshot = { file: activePath, items: outlineItems, current: currentHeading?.pos, latex: latexMode };
+  // The Outline lists the whole project (latex/projectOutline.ts); rebuilt shortly after edits, file switches and
+  // changes to the file list. The open file's headings come from the editor, so they are always current.
+  const [projectOutline, setProjectOutline] = useState<ProjectOutlineItem[]>([]);
+  useEffect(() => {
+    if (!projectId) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      const files = tree.filter((item) => item.type === 'file').map((item) => item.path);
+      const root = mainFile && files.includes(mainFile) ? mainFile : '';
+      buildProjectOutline({ root, files, read: (path) => readProjectText(path).catch(() => undefined) })
+        .then((items) => { if (!cancelled) setProjectOutline(items); })
+        .catch(() => {});
+    }, 400);
+    return () => { cancelled = true; window.clearTimeout(timer); };
+  }, [projectId, tree, mainFile, activePath, outlineItems, readProjectText]);
+  const outlineSnapshot: OutlineSnapshot = {
+    file: activePath,
+    items: projectOutline,
+    current: currentHeading ? { file: activePath, pos: currentHeading.pos } : undefined,
+    project: projectName
+  };
   const outlineSnapshotRef = useRef(outlineSnapshot);
   outlineSnapshotRef.current = outlineSnapshot;
+  /** Outline click: go to that heading — in the open file, or open its file first. */
+  const jumpToOutlineItem = async (item: ProjectOutlineItem) => {
+    if (item.file !== activePathRef.current) {
+      try { await openFile(item.file); } catch { return; }
+      // Wait for the file's text to be in the editor, then go to the heading.
+      for (let tries = 0; tries < 40; tries++) {
+        const view = cmViewRef.current;
+        if (view && activePathRef.current === item.file && view.state.doc.lines >= item.line
+          && view.state.doc.line(item.line).text.includes(item.command)) break;
+        await new Promise((resolve) => window.setTimeout(resolve, 75));
+      }
+    }
+    const view = cmViewRef.current;
+    if (!view || item.line > view.state.doc.lines) return;
+    revealLine(view, item.line, item.column);
+    if (pdfUrlRef.current) forwardSyncLineRef.current(item.line);
+  };
   const jumpToHeading = (item: LatexHeading) => {
     const view = cmViewRef.current;
     if (!view || item.line > view.state.doc.lines) return;
@@ -1977,14 +2019,16 @@ export default function EditorPage() {
       }, window.location.origin);
     }
   }, []);
-  useEffect(() => { publishOutline(); }, [activePath, outlineItems, currentHeading, latexMode, publishOutline]);
+  useEffect(() => { publishOutline(); }, [activePath, projectOutline, currentHeading, projectName, publishOutline]);
+  const jumpToOutlineItemRef = useRef(jumpToOutlineItem);
+  jumpToOutlineItemRef.current = jumpToOutlineItem;
   useEffect(() => {
     const receive = (event: MessageEvent) => {
       if (event.origin !== window.location.origin || event.source !== outlineWindow.current) return;
       if (event.data?.type === 'nm-outline:ready') publishOutline();
-      if (event.data?.type === 'nm-outline:jump' && event.data.file === outlineSnapshotRef.current.file) {
-        const item = outlineSnapshotRef.current.items.find(({ pos }) => pos === event.data.position);
-        if (item) jumpToHeading(item);
+      if (event.data?.type === 'nm-outline:jump') {
+        const item = outlineSnapshotRef.current.items.find(({ file, pos }) => file === event.data.file && pos === event.data.position);
+        if (item) void jumpToOutlineItemRef.current(item);
       }
     };
     const observer = new MutationObserver(publishOutline);
@@ -5332,7 +5376,7 @@ export default function EditorPage() {
                           outlineWindow.current = window.open(`/outline-window/${encodeURIComponent(projectId || '')}`, '_blank', 'popup,width=380,height=460');
                         }}><IconPopOut size={14} /></button>
                     </div>
-                    {!outlineCollapsed && <OutlineList snapshot={outlineSnapshot} jump={jumpToHeading} />}
+                    {!outlineCollapsed && <OutlineList snapshot={outlineSnapshot} jump={(item) => { void jumpToOutlineItem(item); }} />}
                   </div>
                 )}
               </>
@@ -6368,12 +6412,6 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
         )}
 
         <section className="panel editor-panel">
-          <div className="nm-file-tabs">
-            <div className="nm-file-tab active" title={activePath}>
-              <span className="nm-file-tab-name">{activePath ? activePath.split('/').pop() : t('No file')}</span>
-              {currentHeading && <span className="nm-file-tab-heading">· {currentHeading.title}</span>}
-            </div>
-          </div>
           <div className="editor-toolbar nm-insert-bar">
             <div className="nm-menu">
               <button className="nm-icon-btn" onClick={() => setNmMenu(nmMenu === 'section' ? '' : 'section')} aria-haspopup="menu">
@@ -7193,7 +7231,16 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
             if (event.key === 'Escape') { setPreviewMenu(null); cmViewRef.current?.focus(); }
           }}>
           <div className="ctx-menu" style={{ left: previewMenu.x, top: previewMenu.y }}>
-            {previewMenu.comment && <button autoFocus type="button" className="ctx-menu-item" onClick={() => {
+            {/* Ask AI first, in gold (theme.css .nm-ctx-ask-ai). */}
+            {previewMenu.askAI && <button type="button" className="ctx-menu-item nm-ctx-ask-ai" autoFocus
+              onClick={() => {
+                setPreviewMenu(null);
+                const view = cmViewRef.current;
+                if (view) openAskAIRef.current(view);
+              }}><span className="nm-ctx-ask-ai-star" aria-hidden="true">✦</span> {t('Ask AI')}</button>}
+            {previewMenu.askAI && (previewMenu.comment || previewMenu.kind || previewMenu.pdfLine || previewMenu.select?.length)
+              ? <div className="ctx-menu-sep" /> : null}
+            {previewMenu.comment && <button autoFocus={!previewMenu.askAI} type="button" className="ctx-menu-item" onClick={() => {
               const draft = previewMenu.comment;
               if (!draft) return;
               setCommentDraft(draft);
@@ -7205,18 +7252,18 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               setCommentsOpen(true);
               setPreviewMenu(null);
             }}>{t('Add Comment')}</button>}
-            {previewMenu.kind && <button autoFocus={!previewMenu.comment} type="button" className="ctx-menu-item" onClick={() => {
+            {previewMenu.kind && <button autoFocus={!previewMenu.askAI && !previewMenu.comment} type="button" className="ctx-menu-item" onClick={() => {
               const view = cmViewRef.current;
               if (view) { openLatexPreview(view, previewMenu.position); view.focus(); }
               setPreviewMenu(null);
             }}>{t(previewMenu.kind === 'equation' ? 'Preview Equation' : 'Preview Table')}</button>}
-            {previewMenu.pdfLine && <button autoFocus={!previewMenu.comment && !previewMenu.kind} type="button" className="ctx-menu-item" onClick={() => {
+            {previewMenu.pdfLine && <button autoFocus={!previewMenu.askAI && !previewMenu.comment && !previewMenu.kind} type="button" className="ctx-menu-item" onClick={() => {
               const line = previewMenu.pdfLine;
               setPreviewMenu(null);
               if (line) forwardSyncLineRef.current(line);
             }}>{t('Show in PDF')}</button>}
             {previewMenu.select?.map((item, index) => (
-              <button key={item.label} autoFocus={index === 0 && !previewMenu.comment && !previewMenu.kind && !previewMenu.pdfLine}
+              <button key={item.label} autoFocus={index === 0 && !previewMenu.askAI && !previewMenu.comment && !previewMenu.kind && !previewMenu.pdfLine}
                 type="button" className="ctx-menu-item" onClick={() => {
                   const view = cmViewRef.current;
                   setPreviewMenu(null);
@@ -7225,13 +7272,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                   view.focus();
                 }}>{t(item.label)}</button>
             ))}
-            {previewMenu.askAI && <button type="button" className="ctx-menu-item nm-ctx-ask-ai"
-              autoFocus={!previewMenu.comment && !previewMenu.kind && !previewMenu.pdfLine && !previewMenu.select?.length}
-              onClick={() => {
-                setPreviewMenu(null);
-                const view = cmViewRef.current;
-                if (view) openAskAIRef.current(view);
-              }}>✦ {t('Ask AI')}</button>}
+
           </div>
         </div>
       )}

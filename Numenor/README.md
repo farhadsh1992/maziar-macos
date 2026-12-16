@@ -68,7 +68,8 @@ but it runs perfectly well on its own.
   makes a normal new line. **Settings → Comments** changes the commands (each starts with `%%` and ends with a
   colon); the older `%%%chat:`, `%%%ai:`, `%%%chatgpt:` keep working. Settings → **Inline chat** shows whether
   Claude Code and Codex are installed and signed in. Only on the computer that owns the project.
-- **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (or Cmd/Ctrl + Shift + I).
+- **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (first in the menu, in gold; or
+  Cmd/Ctrl + Shift + I).
   A window shows the AI's rewrite, which you can edit, then **Copy**, **Replace text** (puts it in place of the
   selection) or **Rewrite** (again, optionally with an extra instruction such as "shorter"). The model and the
   instructions (default: a clear, professional academic style that keeps LaTeX commands, citations and math)
@@ -77,7 +78,7 @@ but it runs perfectly well on its own.
   comment and lists the comment rules), ask the agent (Cmd/Ctrl + I — starts a `%%ai:` line), ask the chatbot /
   ChatGPT (no key by default), Ask AI (Cmd/Ctrl + Shift + I), Save, comment lines, and Show in PDF. Saved per
   browser.
-- **Settings are kept** — font, size, bold, text colour, PDF dimming, shortcuts, chat commands, colour style and
+- **Settings are kept** — font, size, bold, text colour, PDF dimming, shortcuts, chat commands and
   language are saved on this computer (`ui-settings.json` in the state folder) as well as in the browser, so they
   survive Numenor starting on another port. Only these preferences are stored there (never keys, passwords or
   invite links); invited people can't read them, and they are never put in a project.
@@ -100,8 +101,10 @@ but it runs perfectly well on its own.
   shown in bold green, zoom with Cmd/Ctrl + scroll or Cmd/Ctrl + = / −.
 - **Writing status** — use the trailing button on a TXT file in Project Files to mark it To do, In progress, or Done. The optional note and date live in project metadata and follow in-project renames and moves.
 - **Source comments** — select text and choose **Add Comment** from the editor menu. The bottom-bar **Comments** button shows this file or the whole project, and note rows and gutter bubbles jump back to the passage. Comments live in project metadata.
-- **LaTeX structure** — the file sidebar's **Outline** follows the cursor through sections, subsections,
-  and subsubsections. Clicking a section shows it in both the editor and the compiled PDF (clicking a PDF
+- **LaTeX structure** — the file sidebar's **Outline** lists the whole project in reading order: the main file
+  with every `\input` / `\include` / `\subfile` spliced in where it is included (other `.tex` files after it), and
+  highlights the section the cursor is in. Clicking a section in another file opens that file there. Clicking a
+  section shows it in both the editor and the compiled PDF (clicking a PDF
   bookmark also moves the editor); the **↑ / ↓** buttons in the Outline header go to the previous / next
   section. Drag the divider above Outline to resize it, or open it in a floating window in Maziar. TXT files use LaTeX syntax colors and tools by default. The **LaTeX mode** button beside a TXT tab toggles extra heading, note, equation, table, and figure highlighting.
   Display equations and tables have gutter folds and right-click previews. **View in PDF** uses the
@@ -124,10 +127,13 @@ but it runs perfectly well on its own.
   Credentials are stored in macOS Keychain. Re-enter credentials from older Numenor releases here.
   **Model for each task** lets each part of Numenor use its own model (Ask AI, the inline chatbot, the AI chat
   and agent, search and translation, figures, template transfer); by default each follows the active provider.
-  Every task can also use a command-line tool signed in with your own account: **Claude Code**, **Codex** (ChatGPT)
-  or the **Gemini CLI** (Google). Pictures (figures) are handed to the tool as files; the agent answers directly
+  Every task can also use a command-line tool signed in with your own account: **Claude Code**, **Codex** (ChatGPT),
+  the **Gemini CLI** (Google) or **Muse Code** (Meta's `muse`, run read-only with `muse exec`). Pictures (figures) are handed to the tool as files; the agent answers directly
   instead of making tool calls. Numenor never stores these sign-ins — each person who installs it signs in to
-  their own tools.
+  their own tools. **Settings → Inline chat → Set up** next to each tool checks that it is installed and signed
+  in on this computer and turns it on; if something is missing it says what, with the Terminal commands to copy.
+  **Turn off** stops Numenor from using it. (Claude Code and Codex start on; the Gemini CLI and Muse Code start off.
+  Muse Code has no sign-in check, so a missing sign-in shows up the first time it answers.)
 - **Managed models** — on Apple Silicon with macOS 14+, **Download & Install** prepares the pinned
   [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) and verifies a Qwen3
   GGUF model before installation. Files live in Application Support. The catalog lists download size.
@@ -226,7 +232,7 @@ Set these as environment variables before `npm start` (all optional):
 | `NUMENOR_STATE_DIR` | Where per-computer sharing state lives (`invites.json`, `shared-with-me.json`); default: the data folder |
 | `NUMENOR_OWNER_NAME` | Your name in project history (default: `Owner`) |
 | `NUMENOR_UPDATE_REPO` | GitHub repository updates come from (default `farhadsh1992/numenor`) |
-| `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI`, `NUMENOR_GEMINI_CLI` | Paths to the `claude` / `codex` / `gemini` command-line tools for inline chat, Ask AI and any task set to them (default: found automatically) |
+| `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI`, `NUMENOR_GEMINI_CLI`, `NUMENOR_MUSE_CLI` | Paths to the `claude` / `codex` / `gemini` / `muse` command-line tools for inline chat, Ask AI and any task set to them (default: found automatically) |
 | `NUMENOR_SUPERVISED` | `1` = after an update, exit with code 75 and let the app running Numenor (Maziar) restart it |
 
 The AI endpoint, key and model can also be entered in the Settings panel in the browser. Older
