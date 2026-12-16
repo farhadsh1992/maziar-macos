@@ -3585,29 +3585,28 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-cli-step { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
 .nm-cli-step code { flex: 1; overflow-x: auto; white-space: nowrap; padding: 3px 6px; background: var(--nm-surface-2); border-radius: 5px; }
 
-/* Right-click → Ask AI: first in the menu, gold, with a slow shine running across it (EditorPage previewMenu). */
+/* Right-click → Ask AI: first in the menu, gold text and gold border, with a slow shine running across it
+   (EditorPage previewMenu). The background is the same as the other menu items. */
 .ctx-menu-item.nm-ctx-ask-ai {
   position: relative;
   overflow: hidden;
   font-weight: 750;
-  color: var(--nm-on-gold, #3b2a00);
-  background: linear-gradient(135deg, #f7d774 0%, #e3b23c 45%, #c8932a 100%);
+  color: var(--nm-gold-text) !important;
   border: 1px solid #c8932a;
   border-radius: 6px;
-  box-shadow: 0 0 10px color-mix(in srgb, #e3b23c 55%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.55);
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
+  box-shadow: 0 0 10px color-mix(in srgb, #e3b23c 55%, transparent);
 }
 .ctx-menu-item.nm-ctx-ask-ai:hover,
 .ctx-menu-item.nm-ctx-ask-ai:focus-visible {
-  background: linear-gradient(135deg, #fae18a 0%, #ebbd48 45%, #d29d31 100%);
-  box-shadow: 0 0 16px color-mix(in srgb, #e3b23c 75%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.6);
+  color: var(--nm-gold-text) !important;
+  box-shadow: 0 0 16px color-mix(in srgb, #e3b23c 75%, transparent);
 }
 .ctx-menu-item.nm-ctx-ask-ai::after {
   content: '';
   position: absolute;
   inset: 0 auto 0 -60%;
   width: 45%;
-  background: linear-gradient(100deg, transparent, rgba(255, 255, 255, 0.75), transparent);
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, #f0c867 35%, transparent), transparent);
   transform: skewX(-18deg);
   animation: nm-ask-ai-shine 2.6s ease-in-out infinite;
   pointer-events: none;
