@@ -63,8 +63,8 @@ export function registerAgentRoutes(fastify) {
       return { ok: true, reply: result.content || '', suggestion: '' };
     }
 
-    // A command-line tool (Claude Code, Codex, Gemini CLI) can't make the agent's tool calls: answer directly instead.
-    const cliAssistant = ['claude', 'codex', 'gemini-cli'].includes(await taskProvider('assistant'));
+    // A command-line tool (Claude Code, Codex, Gemini CLI, Muse Code) can't make the agent's tool calls: answer directly instead.
+    const cliAssistant = ['claude', 'codex', 'gemini-cli', 'muse-code'].includes(await taskProvider('assistant'));
     if (mode === 'tools' && !cliAssistant && !['polish', 'debug_compile', 'explain_equation'].includes(task)) {
       return runToolAgent({ projectId, activePath, task, prompt, selection, compileLog, lang });
     }

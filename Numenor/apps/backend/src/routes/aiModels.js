@@ -3,7 +3,7 @@ import { cancelInstall, discardInterruptedInstall, installModel, removeModel, st
 import {
   cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, setTaskProvider, testRemote, uninstall
 } from '../services/ai/providers.js';
-import { getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings } from '../services/ai/inlineChat.js';
+import { getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings, setupTool } from '../services/ai/inlineChat.js';
 import { getProjectRoot } from '../services/projectService.js';
 import { isLocalRequest } from '../utils/authUtils.js';
 
@@ -52,6 +52,15 @@ export function registerAIModelRoutes(fastify) {
     try {
       const body = req.body || {};
       if (body.check) return await getInlineChatStatus({ refresh: true });
+      // "Set up" / "Turn off" for one command-line tool (claude, codex, gemini).
+      if (typeof body.setup === 'string') {
+        const setup = await setupTool(body.setup);
+        return { ...(await getInlineChatStatus()), setup: { tool: body.setup, ...setup } };
+      }
+      if (typeof body.disable === 'string') {
+        await setInlineChatSettings({ enabled: { [body.disable]: false } });
+        return await getInlineChatStatus();
+      }
       await setInlineChatSettings(body);
       return await getInlineChatStatus();
     } catch (error) {

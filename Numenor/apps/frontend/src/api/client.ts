@@ -1025,7 +1025,7 @@ export type AIModel = {
 };
 /** Settings → AI & Models → Model for each task (backend services/ai/providers.js aiTasks). */
 export type AITask = 'chat' | 'askAI' | 'assistant' | 'llm' | 'figures' | 'transfer';
-export type AITaskProvider = Exclude<AIProvider, 'off'> | 'claude' | 'codex' | 'gemini-cli';
+export type AITaskProvider = Exclude<AIProvider, 'off'> | 'claude' | 'codex' | 'gemini-cli' | 'muse-code';
 export type AIStatus = {
   active: AIProvider; local: string; apple: string; generating: boolean; lastError: string;
   tasks?: Partial<Record<AITask, AITaskProvider>>;
@@ -1048,14 +1048,20 @@ export function aiAction<T = AIStatus>(action: string, fields: object = {}) {
 }
 
 // Inline chat lines ("%%ai: …") in the editor — see latex/inlineChat.ts and backend services/ai/inlineChat.js.
-export type InlineChatTool = { installed: boolean; signedIn: boolean; path: string; detail: string };
+/** signInUnknown: the tool has no way to report its sign-in (Muse Code) — it is checked on first use. */
+export type InlineChatTool = { installed: boolean; signedIn: boolean; signInUnknown?: boolean; path: string; detail: string };
+export type CliTool = 'claude' | 'codex' | 'gemini' | 'muse';
 export type InlineChatStatus = {
-  provider: 'ai' | 'claude' | 'codex'; projectAccess: boolean; claudeModel: string; codexModel: string; geminiModel: string;
+  provider: 'ai' | 'claude' | 'codex'; projectAccess: boolean; claudeModel: string; codexModel: string; geminiModel: string; museModel: string;
   askAIPrompt: string; defaultAskAIPrompt: string;
-  claude: InlineChatTool; codex: InlineChatTool; gemini: InlineChatTool; running: boolean;
+  claude: InlineChatTool; codex: InlineChatTool; gemini: InlineChatTool; muse: InlineChatTool; running: boolean;
+  /** Command-line tools turned on with Settings → Inline chat → Set up. */
+  enabled: Record<CliTool, boolean>;
+  /** The answer to a Set up click. */
+  setup?: { tool: CliTool; ok: boolean; message: string; steps?: string[] };
 };
 export function getInlineChat() { return request<InlineChatStatus>('/api/ai/chat'); }
-export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'geminiModel' | 'askAIPrompt'>> & { check?: boolean }) {
+export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'geminiModel' | 'museModel' | 'askAIPrompt'>> & { check?: boolean; setup?: CliTool; disable?: CliTool }) {
   return request<InlineChatStatus>('/api/ai/chat/settings', { method: 'POST', body: JSON.stringify(fields) });
 }
 /** "Ask AI" on selected text: the rewritten text (Settings → AI & Models sets the model and the instructions). */

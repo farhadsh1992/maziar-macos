@@ -6,6 +6,7 @@
 //   claude — the Claude Code CLI (`claude`), signed in with the user's own Claude account
 //   codex  — the Codex CLI (`codex`), signed in with the user's own ChatGPT account
 //   gemini-cli — the Gemini CLI (`gemini`), signed in with the user's own Google account (or GEMINI_API_KEY)
+//   muse-code  — Meta's Muse Code CLI (`muse`), signed in with the user's own Meta account (or META_API_KEY)
 // Each person's computer uses its own CLI sign-in; nothing about these accounts is stored by Numenor.
 // cliCompletion (below) also lets the other AI tasks (AI chat & agent, search, figures, template transfer) use
 // a CLI when Settings → AI & Models → Model for each task says so.
@@ -21,13 +22,28 @@ import { providerCompletion, taskProvider } from './providers.js';
 
 const settingsFile = path.join(aiDirectory, 'inline-chat.json');
 const chatProviders = ['ai', 'claude', 'codex'];
-const cliNames = { claude: 'claude', codex: 'codex', 'gemini-cli': 'gemini' };
-const envOverride = { claude: 'NUMENOR_CLAUDE_CLI', codex: 'NUMENOR_CODEX_CLI', 'gemini-cli': 'NUMENOR_GEMINI_CLI' };
-export const cliProviders = ['claude', 'codex', 'gemini-cli'];
-const cliLabel = { claude: 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI' };
+const cliNames = { claude: 'claude', codex: 'codex', 'gemini-cli': 'gemini', 'muse-code': 'muse' };
+const envOverride = { claude: 'NUMENOR_CLAUDE_CLI', codex: 'NUMENOR_CODEX_CLI', 'gemini-cli': 'NUMENOR_GEMINI_CLI', 'muse-code': 'NUMENOR_MUSE_CLI' };
+export const cliProviders = ['claude', 'codex', 'gemini-cli', 'muse-code'];
+const cliLabel = { claude: 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI', 'muse-code': 'Muse Code' };
+/** Provider id ('gemini-cli', 'muse-code') ↔ status / settings key ('gemini', 'muse'). */
+const toolForKey = { claude: 'claude', codex: 'codex', gemini: 'gemini-cli', muse: 'muse-code' };
 export const DEFAULT_ASK_AI_PROMPT = 'Rewrite the selected text in a clear, professional academic style. Keep its meaning, '
   + 'and keep every LaTeX command, citation, reference, label and math exactly as it is.';
-const defaults = { provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '', geminiModel: '', askAIPrompt: DEFAULT_ASK_AI_PROMPT };
+// Which command-line tools are turned on (Settings → Inline chat → Set up). Claude Code and Codex start on (they
+// worked before this switch existed); the Gemini CLI starts off until set up. Keys are the status keys below.
+const defaultEnabled = { claude: true, codex: true, gemini: false, muse: false };
+const defaults = {
+  provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '', geminiModel: '', museModel: '', askAIPrompt: DEFAULT_ASK_AI_PROMPT,
+  enabled: { ...defaultEnabled }
+};
+const statusKey = (tool) => Object.keys(toolForKey).find((key) => toolForKey[key] === tool) ?? tool;
+const setupHelp = {
+  claude: { account: 'Claude (Pro/Max)', install: 'curl -fsSL https://claude.ai/install.sh | bash', login: 'claude auth login' },
+  codex: { account: 'ChatGPT (Plus/Pro/Team)', install: 'npm install -g @openai/codex', login: 'codex login' },
+  gemini: { account: 'Google', install: 'npm install -g @google/gemini-cli', login: 'gemini' },
+  muse: { account: 'Meta', install: 'curl -fsSL https://dev.meta.ai/install.sh | bash', login: 'muse' }
+};
 const TIMEOUT_MS = 5 * 60 * 1000;
 
 let loaded;
@@ -44,7 +60,10 @@ async function readSettings() {
       claudeModel: typeof stored.claudeModel === 'string' ? stored.claudeModel : '',
       codexModel: typeof stored.codexModel === 'string' ? stored.codexModel : '',
       geminiModel: typeof stored.geminiModel === 'string' ? stored.geminiModel : '',
-      askAIPrompt: typeof stored.askAIPrompt === 'string' && stored.askAIPrompt.trim() ? stored.askAIPrompt : DEFAULT_ASK_AI_PROMPT
+      museModel: typeof stored.museModel === 'string' ? stored.museModel : '',
+      askAIPrompt: typeof stored.askAIPrompt === 'string' && stored.askAIPrompt.trim() ? stored.askAIPrompt : DEFAULT_ASK_AI_PROMPT,
+      enabled: Object.fromEntries(Object.entries(defaultEnabled).map(([key, value]) =>
+        [key, typeof stored.enabled?.[key] === 'boolean' ? stored.enabled[key] : value]))
     };
   } catch { return { ...defaults }; }
 }
@@ -58,7 +77,7 @@ export async function setInlineChatSettings(input = {}) {
     next.provider = input.provider;
   }
   if (input.projectAccess !== undefined) next.projectAccess = input.projectAccess === true;
-  for (const key of ['claudeModel', 'codexModel', 'geminiModel']) {
+  for (const key of ['claudeModel', 'codexModel', 'geminiModel', 'museModel']) {
     if (input[key] === undefined) continue;
     const model = String(input[key]).trim();
     if (model.length > 120 || /[^\w.:\-/[\]]/.test(model)) throw new Error('Enter a model name like “sonnet” or “gpt-5”, or leave it blank.');
@@ -69,10 +88,53 @@ export async function setInlineChatSettings(input = {}) {
     if (prompt.length > 4000) throw new Error('Keep the Ask AI instructions under 4,000 characters.');
     next.askAIPrompt = prompt || DEFAULT_ASK_AI_PROMPT;
   }
+  if (input.enabled && typeof input.enabled === 'object') {
+    next.enabled = { ...current.enabled };
+    for (const key of Object.keys(defaultEnabled)) {
+      if (typeof input.enabled[key] === 'boolean') next.enabled[key] = input.enabled[key];
+    }
+  }
   await fs.mkdir(aiDirectory, { recursive: true, mode: 0o700 });
   await atomicJSON(settingsFile, next);
   loaded = Promise.resolve(next);
   return next;
+}
+
+/**
+ * Settings → Inline chat → "Set up": checks that the tool is installed and signed in on this computer and, if so,
+ * turns it on. Otherwise says what is missing and how to fix it. Returns { ok, message, steps? }.
+ * Nothing about the account is stored — only "on" — and the sign-in stays the tool's own.
+ */
+export async function setupTool(key) {
+  if (!Object.hasOwn(defaultEnabled, key)) throw new Error('Unknown command-line tool.');
+  const tool = toolForKey[key];
+  const help = setupHelp[key];
+  const check = await checkTool(tool);
+  status[key] = check;
+  const name = cliLabel[tool];
+  if (!check.installed) {
+    return {
+      ok: false,
+      message: `${name} is not installed on this computer. Install it in Terminal, sign in with your own ${help.account} account, then click Set up again.`,
+      steps: [help.install, help.login]
+    };
+  }
+  if (!check.signedIn && !check.signInUnknown) {
+    return {
+      ok: false,
+      message: `${name} is installed but not signed in. Run this in Terminal and sign in with your own ${help.account} account, then click Set up again.`,
+      steps: [help.login]
+    };
+  }
+  await setInlineChatSettings({ enabled: { [key]: true } });
+  if (check.signInUnknown) {
+    return {
+      ok: true,
+      message: `${name} is active. Numenor can't see whether it is signed in: if it isn't, run this once in Terminal and sign in with your own ${help.account} account.`,
+      steps: [help.login]
+    };
+  }
+  return { ok: true, message: `${name} is active. ${check.detail}` };
 }
 
 async function executable(file) {
@@ -114,7 +176,8 @@ async function resolveCli(tool) {
   const home = homedir();
   const candidates = tool === 'claude'
     ? [`${home}/.local/bin/claude`, '/opt/homebrew/bin/claude', '/usr/local/bin/claude', `${home}/.claude/local/claude`]
-    : [`/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`, `${home}/.local/bin/${name}`, `${home}/.npm-global/bin/${name}`];
+    : [`/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`, `${home}/.local/bin/${name}`, `${home}/.npm-global/bin/${name}`,
+      ...(tool === 'muse-code' ? [`${home}/.muse/bin/muse`, `${home}/.meta/bin/muse`] : [])];
   for (const file of candidates) if (await executable(file)) return file;
   // Ask the login shell, the way Terminal would find it.
   const shell = process.env.SHELL && await executable(process.env.SHELL) ? process.env.SHELL : '/bin/zsh';
@@ -139,15 +202,26 @@ async function checkTool(tool) {
       return { installed: true, path: cli, signedIn: false, detail: (result.stderr || result.stdout).trim().slice(0, 200) || 'Could not read the sign-in status.' };
     }
   }
+  if (tool === 'muse-code') {
+    // Muse Code documents no "auth status" command: an API key (META_API_KEY) counts as signed in; otherwise the
+    // sign-in can't be checked from here (signInUnknown) and a missing sign-in shows up as an error on first use.
+    const keyed = Boolean(process.env.META_API_KEY);
+    return {
+      installed: true, path: cli, signedIn: keyed, signInUnknown: !keyed,
+      detail: keyed ? 'Uses the META_API_KEY of this computer.' : 'Installed. Sign-in is checked the first time it answers.'
+    };
+  }
   if (tool === 'gemini-cli') {
     // The Gemini CLI has no "auth status" command: a Google sign-in leaves oauth_creds.json, an API key is an env var.
-    const keyed = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+    let keyed = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+    // …or a key saved for the CLI in ~/.gemini/.env (only checked for, never read out or stored).
+    try { keyed ||= /^\s*(?:GEMINI|GOOGLE)_API_KEY\s*=\s*\S/m.test(await fs.readFile(path.join(homedir(), '.gemini', '.env'), 'utf8')); } catch {}
     let oauth = false;
     try { oauth = (await fs.stat(path.join(homedir(), '.gemini', 'oauth_creds.json'))).isFile(); } catch {}
     const signedIn = keyed || oauth;
     return {
       installed: true, path: cli, signedIn,
-      detail: oauth ? 'Signed in with a Google account.' : keyed ? 'Uses the GEMINI_API_KEY of this computer.' : 'Not signed in.'
+      detail: oauth ? 'Signed in with a Google account.' : keyed ? 'Uses a Gemini API key saved on this computer.' : 'Not signed in.'
     };
   }
   const result = await run(cli, ['login', 'status']);
@@ -158,14 +232,15 @@ async function checkTool(tool) {
 
 export async function getInlineChatStatus({ refresh = false } = {}) {
   if (refresh || !status.claude) {
-    const [claude, codex, gemini] = await Promise.all([checkTool('claude'), checkTool('codex'), checkTool('gemini-cli')]);
+    const [claude, codex, gemini, muse] = await Promise.all([checkTool('claude'), checkTool('codex'), checkTool('gemini-cli'), checkTool('muse-code')]);
     status.claude = claude;
     status.codex = codex;
     status.gemini = gemini;
+    status.muse = muse;
   }
   return {
     ...(await settings()), defaultAskAIPrompt: DEFAULT_ASK_AI_PROMPT,
-    claude: status.claude, codex: status.codex, gemini: status.gemini, running: running > 0
+    claude: status.claude, codex: status.codex, gemini: status.gemini, muse: status.muse, running: running > 0
   };
 }
 
@@ -238,8 +313,9 @@ function cliError(tool, result) {
   const last = text.split('\n').map((line) => line.trim()).filter(Boolean).slice(-3).join(' ').slice(0, 400);
   const name = cliLabel[tool] || tool;
   if (/log ?in|auth|sign in|unauthori[sz]ed|401/i.test(text)) {
-    const login = { claude: 'claude auth login', codex: 'codex login', 'gemini-cli': 'gemini' }[tool];
-    return new Error(`${name} is not signed in. Sign in with your own account: run “${login}” in Terminal${tool === 'gemini-cli' ? '' : ' (or Maziar → Settings → Accounts)'}.`);
+    const login = { claude: 'claude auth login', codex: 'codex login', 'gemini-cli': 'gemini', 'muse-code': 'muse' }[tool];
+    const viaMaziar = tool === 'claude' || tool === 'codex';
+    return new Error(`${name} is not signed in. Sign in with your own account: run “${login}” in Terminal${viaMaziar ? ' (or Maziar → Settings → Accounts)' : ''}.`);
   }
   return new Error(`${name} stopped: ${last || `exit code ${result.code}`}`);
 }
@@ -292,14 +368,60 @@ async function askGemini(prompt, { cwd, model, signal }) {
   return answer;
 }
 
+/** The last assistant text in Muse Code's --json (JSONL) events. The event format isn't documented, so this looks
+ *  for the usual shapes ({type: …message/result/final…, text|content|result|output|message}). */
+function museAnswer(stdout) {
+  let answer = '';
+  const pick = (value) => typeof value === 'string' ? value
+    : Array.isArray(value) ? value.map((part) => (typeof part === 'string' ? part : part?.text ?? '')).join('')
+      : value && typeof value === 'object' ? pick(value.text ?? value.content) : '';
+  for (const line of stdout.split('\n')) {
+    let event;
+    try { event = JSON.parse(line); } catch { continue; }
+    if (!event || typeof event !== 'object') continue;
+    const type = String(event.type ?? event.event ?? '');
+    if (/user|tool|delta|start|reasoning|thinking/i.test(type) && !/final|result|complete/i.test(type)) continue;
+    if (event.role && event.role !== 'assistant') continue;
+    const text = pick(event.result ?? event.final ?? event.output ?? event.text ?? event.content ?? event.message ?? event.item);
+    if (text.trim()) answer = text;
+  }
+  return answer;
+}
+
+async function askMuse(prompt, { cwd, model, signal }) {
+  const cli = resolved['muse-code'] || (await getInlineChatStatus({ refresh: true })).muse.path;
+  if (!cli) throw new Error('Muse Code is not installed. Install it (curl -fsSL https://dev.meta.ai/install.sh | bash), then run “muse” once in Terminal to sign in.');
+  // Headless run in Numenor's throwaway work folder: prompt from a file, no network for its tools, everything
+  // that isn't allowed by default stops (and so isn't done), no session kept.
+  // (The prompt file goes to the system's temp folder: the work folder can be the project itself.)
+  const promptFile = path.join(tmpdir(), `numenor-muse-${randomUUID()}.txt`);
+  await fs.writeFile(promptFile, prompt, { mode: 0o600 });
+  const args = ['exec', '--prompt-file', promptFile, '--json', '--approval-mode', 'untrusted', '--sandbox-network', 'restricted',
+    '--no-session-log', '--max-model-steps', '24'];
+  if (model) args.push('--model', model);
+  let result;
+  try { result = await run(cli, args, { cwd, signal, timeout: TIMEOUT_MS }); }
+  finally { await fs.rm(promptFile, { force: true }); }
+  const answer = museAnswer(result.stdout) || (result.code === 0 && !result.stdout.trim().startsWith('{') ? result.stdout : '');
+  if (result.code !== 0 || !answer.trim()) throw cliError('muse-code', result);
+  return answer;
+}
+
 /** One question to a CLI in a work folder. `images`: file paths inside that folder. */
 async function askCli(tool, prompt, { cwd, projectAccess = false, signal, images = [] }) {
   const config = await settings();
+  if (!config.enabled?.[statusKey(tool)]) {
+    throw new Error(`${cliLabel[tool]} is turned off. Open Settings → Inline chat and click Set up next to it.`);
+  }
   if (tool === 'claude') {
     const note = images.length ? `\n\nImages for this request (read them with the Read tool): ${images.map((file) => path.basename(file)).join(', ')}` : '';
     return askClaude(prompt + note, { cwd, projectAccess, model: config.claudeModel, signal, images });
   }
   if (tool === 'codex') return askCodex(prompt, { cwd, model: config.codexModel, signal, images });
+  if (tool === 'muse-code') {
+    const note = images.length ? `\n\nImages for this request (files in the working folder): ${images.map((file) => path.basename(file)).join(', ')}` : '';
+    return askMuse(prompt + note, { cwd, model: config.museModel, signal });
+  }
   const note = images.length ? `\n\nImages for this request: ${images.map((file) => `@${path.basename(file)}`).join(' ')}` : '';
   return askGemini(prompt + note, { cwd, model: config.geminiModel, signal });
 }

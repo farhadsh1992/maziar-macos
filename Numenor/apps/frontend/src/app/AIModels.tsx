@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   aiAction, getAIStatus, getInlineChat, inlineChatSettings,
-  type AIModel, type AIProvider, type AIStatus, type AITask, type AITaskProvider, type InlineChatStatus, type RemoteAIProvider
+  type AIModel, type AIProvider, type AIStatus, type AITask, type CliTool, type AITaskProvider, type InlineChatStatus, type RemoteAIProvider
 } from '../api/client';
 import { chatPrefixes } from '../latex/chatPrefixes';
 
@@ -295,8 +295,12 @@ function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status:
   // Claude Code / Codex / Gemini CLI: installed and signed in on this computer (each with the user's own account).
   const [cli, setCli] = useState<InlineChatStatus>();
   useEffect(() => { getInlineChat().then(setCli).catch(() => {}); }, []);
-  const cliLabel = (name: string, tool?: InlineChatStatus['claude']) => !cli ? name
-    : !tool?.installed ? `${name} (${t('not installed')})` : tool.signedIn ? name : `${name} (${t('not signed in')})`;
+  // A CLI can be chosen once it is turned on with Set up (Settings → Inline chat).
+  const cliLabel = (name: string, key: CliTool) => !cli ? name
+    : !cli.enabled?.[key] ? `${name} (${t('off — Set up in Inline chat')})`
+      : !cli[key]?.installed ? `${name} (${t('not installed')})`
+        : cli[key].signedIn || cli[key].signInUnknown ? name : `${name} (${t('not signed in')})`;
+  const cliReady = (key: CliTool) => !cli || Boolean(cli.enabled?.[key] && cli[key]?.installed);
   const localModel = status.catalog.find((item) => item.id === status.local && item.installed);
   const options: { value: AITaskProvider; label: string; ready: boolean; cli?: boolean }[] = [
     { value: 'local', label: localModel ? `${t('Local model')} · ${localModel.name}` : t('Local model (choose one above first)'), ready: Boolean(localModel) },
@@ -306,9 +310,10 @@ function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status:
       label: status.remote[provider]?.model ? `${t(providerNames[provider])} · ${status.remote[provider]?.model}` : `${t(providerNames[provider])} (${t('not set up')})`,
       ready: Boolean(status.remote[provider]?.model)
     })),
-    { value: 'claude', label: cliLabel(t('Claude Code CLI (your Claude account)'), cli?.claude), ready: !cli || Boolean(cli.claude?.installed), cli: true },
-    { value: 'codex', label: cliLabel(t('Codex CLI (your ChatGPT account)'), cli?.codex), ready: !cli || Boolean(cli.codex?.installed), cli: true },
-    { value: 'gemini-cli', label: cliLabel(t('Gemini CLI (your Google account)'), cli?.gemini), ready: !cli || Boolean(cli.gemini?.installed), cli: true }
+    { value: 'claude', label: cliLabel(t('Claude Code CLI (your Claude account)'), 'claude'), ready: cliReady('claude'), cli: true },
+    { value: 'codex', label: cliLabel(t('Codex CLI (your ChatGPT account)'), 'codex'), ready: cliReady('codex'), cli: true },
+    { value: 'gemini-cli', label: cliLabel(t('Gemini CLI (your Google account)'), 'gemini'), ready: cliReady('gemini'), cli: true },
+    { value: 'muse-code', label: cliLabel(t('Muse Code CLI (your Meta account)'), 'muse'), ready: cliReady('muse'), cli: true }
   ];
   const activeName = status.active === 'off' ? t('AI Off') : t(providerNames[status.active]);
   return (

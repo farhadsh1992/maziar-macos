@@ -4,15 +4,19 @@ import { getInlineChat, inlineChatSettings, type InlineChatStatus } from '../api
 import { CHAT_TRIGGERS, answerMarker, chatPrefixes } from '../latex/chatPrefixes';
 import { CHAT_TRIGGER_INFO } from './CommentSettings';
 
-// Settings → Inline chat: what the chat commands (Settings → Comments) do, and the state of the two command-line tools.
+// Settings → Inline chat: what the chat commands (Settings → Comments) do, and the command-line tools (Claude Code,
+// Codex, Gemini CLI, Muse Code): Set up checks one is installed and signed in on this computer and turns it on.
 const tools = {
   claude: { name: 'Claude Code', install: 'curl -fsSL https://claude.ai/install.sh | bash', login: 'claude auth login',
     placeholder: 'default — e.g. sonnet, opus' },
   codex: { name: 'Codex', install: 'npm install -g @openai/codex', login: 'codex login',
     placeholder: 'default — e.g. gpt-5' },
   gemini: { name: 'Gemini CLI', install: 'npm install -g @google/gemini-cli', login: 'gemini',
-    placeholder: 'default — e.g. gemini-2.5-pro' }
+    placeholder: 'default — e.g. gemini-2.5-pro' },
+  muse: { name: 'Muse Code (Meta)', install: 'curl -fsSL https://dev.meta.ai/install.sh | bash', login: 'muse',
+    placeholder: 'default — e.g. muse-spark-1.2' }
 } as const;
+const modelKey = { claude: 'claudeModel', codex: 'codexModel', gemini: 'geminiModel', muse: 'museModel' } as const;
 type Tool = keyof typeof tools;
 
 function errorText(error: unknown) {
@@ -20,39 +24,71 @@ function errorText(error: unknown) {
   try { return JSON.parse(message).error ?? message; } catch { return message; }
 }
 
+function CopyCommand({ command }: { command: string }) {
+  const { t } = useTranslation();
+  const [copied, setCopied] = useState(false);
+  return (
+    <span className="nm-cli-step">
+      <code>{command}</code>
+      <button type="button" className="btn small ghost" onClick={() => {
+        navigator.clipboard.writeText(command).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
+      }}>{copied ? t('Copied') : t('Copy')}</button>
+    </span>
+  );
+}
+
+/** One command-line tool: its state on this computer, Set up (check → turn on) / Turn off, and its model. */
 function ToolRow({ tool, chat, busy, save }: {
   tool: Tool; chat: InlineChatStatus; busy: boolean; save: (fields: Parameters<typeof inlineChatSettings>[0]) => Promise<unknown>;
 }) {
   const { t } = useTranslation();
   const status = chat[tool];
-  const savedModel = tool === 'claude' ? chat.claudeModel : tool === 'codex' ? chat.codexModel : chat.geminiModel;
+  const active = Boolean(chat.enabled?.[tool]);
+  const result = chat.setup?.tool === tool ? chat.setup : undefined;
+  const savedModel = chat[modelKey[tool]] ?? '';
   const prefix = tool === 'claude' ? chatPrefixes().ai : tool === 'codex' ? chatPrefixes().chatgpt : '';
   const [model, setModel] = useState(savedModel);
   useEffect(() => setModel(savedModel), [savedModel]);
+  const ready = status.installed && (status.signedIn || Boolean(status.signInUnknown));
   return (
-    <div className="nm-inline-chat-tool">
-      <p>
-        <strong>{t(tools[tool].name)}{prefix ? ` (${prefix})` : ''}:</strong>{' '}
-        {!status.installed ? <span className="nm-inline-chat-warn">{t('not found on this computer.')}</span>
-          : status.signedIn ? <span className="nm-inline-chat-ok">{t(status.detail)}</span>
+    <div className={`nm-inline-chat-tool ${active ? 'nm-cli-active' : ''}`}>
+      <div className="nm-cli-head">
+        <strong>{t(tools[tool].name)}{prefix ? ` (${prefix})` : ''}</strong>
+        <span className={`nm-cli-badge ${active && ready ? 'on' : active ? 'warn' : 'off'}`}>
+          {active && ready ? t('Active') : active ? t('Active — needs attention') : t('Off')}
+        </span>
+        <span className="nm-spacer" />
+        {active ? <>
+          <button type="button" className="btn small ghost" disabled={busy} onClick={() => save({ setup: tool })}>{t('Check again')}</button>
+          <button type="button" className="btn small ghost" disabled={busy} onClick={() => save({ disable: tool })}>{t('Turn off')}</button>
+        </> : (
+          <button type="button" className="btn small" disabled={busy} onClick={() => save({ setup: tool })}>
+            {busy ? t('Checking…') : t('Set up')}
+          </button>
+        )}
+      </div>
+      <p className="nm-cli-status">
+        {!status.installed ? <span className="nm-inline-chat-warn">{t('Not installed on this computer.')}</span>
+          : status.signedIn || status.signInUnknown ? <span className="nm-inline-chat-ok">{t(status.detail)}</span>
             : <span className="nm-inline-chat-warn">{t(status.detail)}</span>}
         {status.path && <><br /><code>{status.path}</code></>}
       </p>
-      {(!status.installed || !status.signedIn) && <p className="muted">
-        {tool === 'gemini' ? t('Set it up in Terminal (sign in with your Google account when it asks):')
-          : t('Connect it in Maziar → Settings → Accounts, or in Terminal:')}{' '}
-        {!status.installed && <><code>{tools[tool].install}</code>{t(', then ')}</>}
-        <code>{tools[tool].login}</code>
-      </p>}
-      <label className="field">{t('Model (optional)')}
+      {result ? (
+        <div className={result.ok ? 'nm-cli-result ok' : 'nm-cli-result warn'} role={result.ok ? 'status' : 'alert'}>
+          <p>{t(result.message)}</p>
+          {result.steps?.map((step) => <CopyCommand key={step} command={step} />)}
+          {!result.ok && (tool === 'claude' || tool === 'codex') && <p className="muted">{t('Or use Maziar → Settings → Accounts → AI Command-Line Tools.')}</p>}
+        </div>
+      ) : !active && <p className="muted">{t('Click Set up: Numenor checks that it is installed and signed in with your own account on this computer, then turns it on.')}</p>}
+      {active && <label className="field">{t('Model (optional)')}
         <input className="input" value={model} placeholder={t(tools[tool].placeholder)} disabled={busy}
           onChange={(event) => setModel(event.target.value)}
           onBlur={() => {
             if (model.trim() !== savedModel) {
-              void save(tool === 'claude' ? { claudeModel: model } : tool === 'codex' ? { codexModel: model } : { geminiModel: model });
+              void save({ [modelKey[tool]]: model });
             }
           }} />
-      </label>
+      </label>}
     </div>
   );
 }
@@ -105,6 +141,7 @@ export default function InlineChatSettings() {
         <ToolRow tool="claude" chat={chat} busy={busy} save={save} />
         <ToolRow tool="codex" chat={chat} busy={busy} save={save} />
         {chat.gemini && <ToolRow tool="gemini" chat={chat} busy={busy} save={save} />}
+        {chat.muse && <ToolRow tool="muse" chat={chat} busy={busy} save={save} />}
         <p className="muted">{t('Each tool uses the account signed in on this computer. Numenor never stores or shares these sign-ins; anyone else who installs Numenor signs in to their own. Choose which parts of Numenor use them in AI & Models → Model for each task.')}</p>
         <label className="nm-latex-switch">
           <input type="checkbox" checked={chat.projectAccess} disabled={busy}
@@ -113,7 +150,7 @@ export default function InlineChatSettings() {
         </label>
         <div className="nm-ai-actions">
           <button type="button" className="btn ghost" disabled={busy} onClick={() => save({ check: true })}>
-            {busy ? t('Checking…') : t('Check again')}
+            {busy ? t('Checking…') : t('Check all again')}
           </button>
         </div>
         {message && <p role="alert">{message}</p>}
