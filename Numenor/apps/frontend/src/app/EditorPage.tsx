@@ -8,7 +8,7 @@ import { displayComments, jumpToComment, resolveComment, sourceCommentsExtension
 import { addSourceComment, type CommentAnchor, type SourceComment } from '../api/client';
 import WritingStatus from './WritingStatus';
 import { setFileWritingStatus, type FileItem } from '../api/client';
-import { aiTaskOff, inlineChatAsk } from '../api/client';
+import { aiTaskOff, inlineChatAsk, suggestLabelName } from '../api/client';
 import {
   ERROR_MARKER, answerLines, chatContext, chatQuestion, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
   pendingLine, proposalMarker, proposeEdits, resolveProposal, triggerProvider, type ChatEdit
@@ -18,7 +18,8 @@ import CommentSettings from './CommentSettings';
 import ShortcutSettings from './ShortcutSettings';
 import AskAIWindow, { type AskAIRequest } from './AskAIWindow';
 import { loadShortcuts, saveShortcuts, type ShortcutId, type Shortcuts } from './shortcuts';
-import AIModels, { AIIndicator, useAIStatus } from './AIModels';
+import AIModels, { AIIndicator, TaskModelPicker, useAIStatus } from './AIModels';
+import { ATTACH_ACCEPT, AttachmentError, attachmentParts, attachmentSummary, readAttachment, type ChatAttachment } from './chatAttachments';
 import InlineChatSettings from './InlineChatSettings';
 import GitSyncInfo from './GitSyncInfo';
 import CompilerSetup from './CompilerSetup';
@@ -31,6 +32,7 @@ import remarkGfm from 'remark-gfm';
 import { basicSetup } from 'codemirror';
 import { latex, strongComments } from '../latex/lang';
 import { selectionMark } from '../latex/selectionMark';
+import { autoLabels } from '../latex/autoLabels';
 import {
   defaultLatexOptions, latexConfiguration, latexOptions, latexStructure, openLatexPreview,
   previewTarget, selectableBlocks, structuredFold, structuredLatexEditor, unfoldLatexBlocks, type LatexOptions
@@ -147,6 +149,8 @@ type AppSettings = {
   compileEngine: CompileEngine;
   latex: LatexOptions;
   latexTextFiles: Record<string, boolean>;
+  /** Add \label{…} after a new heading or equation, named by the AI (latex/autoLabels.ts). */
+  autoLabels: boolean;
 };
 
 const DEFAULT_TASKS = (t: (key: string) => string) => [
@@ -174,7 +178,8 @@ const DEFAULT_SETTINGS: AppSettings = {
   editorBold: false,
   compileEngine: 'pdflatex',
   latex: defaultLatexOptions,
-  latexTextFiles: {}
+  latexTextFiles: {},
+  autoLabels: true
 };
 
 const COLLAB_NAME_KEY = 'numenor-collab-name';
@@ -205,6 +210,7 @@ function loadSettings(): AppSettings {
       editorBold: parsed.editorBold === true,
       latex: { ...defaultLatexOptions, ...parsed.latex },
       latexTextFiles: parsed.latexTextFiles ?? {},
+      autoLabels: parsed.autoLabels !== false,
       compileEngine
     };
   } catch {
@@ -1212,6 +1218,29 @@ export default function EditorPage() {
       setAgentFigureName(file.name);
     }
   };
+  // Files attached in the chat / agent panel (pictures, videos, PDFs, tables, text — app/chatAttachments.ts).
+  const [chatFiles, setChatFiles] = useState<ChatAttachment[]>([]);
+  const [chatFilesBusy, setChatFilesBusy] = useState(0);
+  const [chatFilesError, setChatFilesError] = useState('');
+  const chatFileInput = useRef<HTMLInputElement>(null);
+  const addChatFiles = async (list: FileList | File[] | null | undefined, toolsMode = false) => {
+    const files = Array.from(list ?? []);
+    if (!files.length) return;
+    setChatFilesError('');
+    for (const file of files) {
+      // Agent tool mode puts a picture into the project as a figure (the existing figure flow).
+      if (toolsMode && isFigureFile(file.name) && file.type.startsWith('image/')) { acceptAgentFigure(file); continue; }
+      setChatFilesBusy((count) => count + 1);
+      try {
+        const item = await readAttachment(file);
+        setChatFiles((previous) => [...previous, item].slice(-10));
+      } catch (error) {
+        setChatFilesError(error instanceof AttachmentError ? error.message : `${file.name}: ${(error as Error).message}`);
+      } finally {
+        setChatFilesBusy((count) => count - 1);
+      }
+    }
+  };
   useEffect(() => {
     const input = agentFileInput.current;
     const cancel = () => acceptAgentFigure();
@@ -1480,6 +1509,9 @@ export default function EditorPage() {
   const collaborationOn = collaboration.projectId === projectId && collaboration.enabled;
   const collabEnabled = collaborationOn && (collabActiveRef.current || !isDirty);
   const viewOnly = isGuest && (!collaborationOn || me?.role !== 'edit');
+  // Automatic labels (Settings → Editor): only for the owner, who can use the AI.
+  const autoLabelsOnRef = useRef(false);
+  autoLabelsOnRef.current = settings.autoLabels && !isGuest && !viewOnly;
   canComment.current = !viewOnly;
   // PDF preview in its own window (see PdfWindowPage).
   const [pdfPopped, setPdfPopped] = useState(false);
@@ -1803,6 +1835,13 @@ export default function EditorPage() {
         diagnosticsExtension(),
         strongComments(),
         selectionMark,
+        autoLabels({
+          enabled: () => autoLabelsOnRef.current,
+          suggest: async (kind, text, context) => (await suggestLabelName(kind, text, context)).name,
+          projectLabels: () => Object.entries(filesRef.current).flatMap(([path, text]) =>
+            path === activePathRef.current || typeof text !== 'string' ? []
+              : Array.from(text.matchAll(/\\label\s*\{([^}\s]+)\}/g), (match) => match[1]))
+        }),
         spellCompartment.of([]),
         search(),
         autocompletion({ override: [latexCompletionSource, projectCompletions] }),
@@ -4676,7 +4715,9 @@ export default function EditorPage() {
   const sendPrompt = async (detachedPrompt?: string) => {
     const isChat = detachedPrompt !== undefined || assistantMode === 'chat';
     const message = isChat ? detachedPrompt ?? chatPrompt : prompt;
-    if (isChat && (!message.trim() || chatSendPending.current || aiTaskOff(aiStatus, 'assistant') || aiStatus?.generating)) return;
+    // Files attached in this panel go with this message (not with one typed in the separate chat window).
+    const sentFiles = detachedPrompt === undefined ? chatFiles : [];
+    if (isChat && ((!message.trim() && !sentFiles.length) || chatSendPending.current || aiTaskOff(aiStatus, 'assistant') || aiStatus?.generating)) return;
     if (!isChat && (agentRun.current || isGuest || aiTaskOff(aiStatus, 'assistant') || aiStatus?.generating)) return;
     if (!activePath && !isChat && mode === 'direct') return;
     if (isChat === false && task === 'translate') {
@@ -4689,7 +4730,9 @@ export default function EditorPage() {
       chatSendPending.current = true;
       setChatSending(true);
     }
-    const userMsg: Message = { role: 'user', content: message || t('(empty)') };
+    const filesNote = attachmentSummary(sentFiles);
+    const userMsg: Message = { role: 'user', content: [message, filesNote].filter(Boolean).join('\n\n') || t('(empty)') };
+    if (sentFiles.length) { setChatFiles([]); setChatFilesError(''); }
     const setHistory = isChat ? setChatMessages : setAgentMessages;
     const history = isChat ? chatMessages : agentMessages;
     const nextHistory = [...history, userMsg];
@@ -4700,8 +4743,10 @@ export default function EditorPage() {
         task === 'translate' ? `Translate project text to ${translateTarget}. Preserve LaTeX structure.` : '',
         message,
         agentFigure.current ? `Attached figure: ${agentFigure.current.name}` : '',
-        selectionText ? `Editor selection:\n${selectionText}` : ''
-      ].filter(Boolean).join('\n\n').slice(0, 24_000);
+        selectionText ? `Editor selection:\n${selectionText}` : '',
+        ...attachmentParts(sentFiles).filter((part) => part.kind === 'text')
+          .map((part) => `Attached file "${part.name}" (read-only):\n${part.data.slice(0, 12_000)}`)
+      ].filter(Boolean).join('\n\n').slice(0, 48_000);
       await runProjectTools(request || task, history);
       return;
     }
@@ -4755,6 +4800,7 @@ export default function EditorPage() {
         activePath,
         compileLog: effectiveSelection ? undefined : compileLog,
         interaction: isChat ? 'chat' : 'agent',
+        attachments: attachmentParts(sentFiles),
         history: nextHistory.flatMap(({ role, content }) => role === 'system' ? [] : [{ role, content }]).slice(-8)
       });
       const replyText = res.reply || t('已生成建议。');
@@ -5049,6 +5095,8 @@ export default function EditorPage() {
       {syncOpen && projectId && (
         <SyncDialog projectId={projectId} projectName={projectName || t('Project')} onClose={() => setSyncOpen(false)} />
       )}
+      <input ref={chatFileInput} type="file" accept={ATTACH_ACCEPT} multiple hidden
+        onChange={(event) => { void addChatFiles(event.target.files, assistantMode === 'agent' && mode === 'tools'); event.target.value = ''; }} />
       <input ref={agentFileInput} type="file" accept={FIGURE_EXTS.join(',')} hidden
         onChange={(event) => { acceptAgentFigure(event.target.files?.[0]); event.target.value = ''; }} />
       {agenticOpen && !isGuest && projectId && <AgenticProjects key={projectId} projectId={projectId} onClose={() => setAgenticOpen(false)} />}
@@ -5633,15 +5681,48 @@ export default function EditorPage() {
                         title={t('Remove attachment')} onClick={() => { agentFigure.current = undefined; setAgentFigureName(''); }}>{agentFigureName} ×</button>}
                     </div>
                   )}
+                  {!isGuest && aiStatus && (
+                    <div className="nm-chat-model">
+                      <span>{t('Model')}</span>
+                      <TaskModelPicker task="assistant" status={aiStatus} onUpdate={setAIStatus} label={t('Model for AI chat & agent')} />
+                    </div>
+                  )}
+                  {!isGuest && (
+                    <div className="nm-chat-attach">
+                      <button type="button" className="btn ghost small" onClick={() => chatFileInput.current?.click()}
+                        title={t('Pictures, videos, PDFs, tables (CSV) and text files — or drop or paste them into the box below')}>
+                        📎 {t('Attach')}
+                      </button>
+                      {chatFilesBusy > 0 && <span className="muted">{t('Reading…')}</span>}
+                      {chatFiles.map((item) => (
+                        <span key={item.id} className="nm-chat-file" title={item.kind === 'video'
+                          ? t('{{count}} frames from this video go to the AI', { count: item.parts.length }) : item.name}>
+                          {item.thumb ? <img src={item.thumb} alt="" /> : <span aria-hidden="true">{item.kind === 'pdf' ? '📄' : item.kind === 'table' ? '▦' : '📝'}</span>}
+                          <span className="nm-chat-file-name">{item.name}</span>
+                          <button type="button" aria-label={t('Remove {{name}}', { name: item.name })}
+                            onClick={() => setChatFiles((previous) => previous.filter((other) => other.id !== item.id))}>×</button>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {chatFilesError && <div className="upload-error" role="alert">{chatFilesError}</div>}
+                  {chatFiles.some((item) => item.kind === 'image' || item.kind === 'video') && assistantMode === 'agent' && mode === 'tools' && (
+                    <div className="muted">{t('Agent tools mode reads only text files; pictures go in as figures. Use Chat to ask about pictures or videos.')}</div>
+                  )}
                   <textarea
                     className="chat-input"
                     aria-label={t(assistantMode === 'chat' ? 'Chat message' : 'Agent request')}
-                    onDragOver={(event) => { if (assistantMode === 'agent') event.preventDefault(); }}
+                    onDragOver={(event) => { if (!isGuest && event.dataTransfer.types.includes('Files')) event.preventDefault(); }}
                     onDrop={(event) => {
-                      if (assistantMode === 'agent' && event.dataTransfer.files[0]) {
-                        event.preventDefault();
-                        acceptAgentFigure(event.dataTransfer.files[0]);
-                      }
+                      if (isGuest || !event.dataTransfer.files.length) return;
+                      event.preventDefault();
+                      if (assistantMode === 'agent' && waitingForFigure) acceptAgentFigure(event.dataTransfer.files[0]);
+                      else void addChatFiles(event.dataTransfer.files, assistantMode === 'agent' && mode === 'tools');
+                    }}
+                    onPaste={(event) => {
+                      if (isGuest || !event.clipboardData.files.length) return;
+                      event.preventDefault();
+                      void addChatFiles(event.clipboardData.files, assistantMode === 'agent' && mode === 'tools');
                     }}
                     ref={chatInputRef}
                     value={assistantMode === 'chat' ? chatPrompt : prompt}
@@ -5653,7 +5734,7 @@ export default function EditorPage() {
                       {t('Choose an AI model')}
                     </button>
                   ) : (
-                    <button onClick={() => { void sendPrompt(); }} className="btn full" disabled={Boolean(aiStatus?.generating) || (assistantMode === 'chat' ? chatSending || !chatPrompt.trim() : agentBusy || isGuest || (task === 'custom' && !prompt.trim()))}>
+                    <button onClick={() => { void sendPrompt(); }} className="btn full" disabled={Boolean(aiStatus?.generating) || chatFilesBusy > 0 || (assistantMode === 'chat' ? chatSending || (!chatPrompt.trim() && !chatFiles.length) : agentBusy || isGuest || (task === 'custom' && !prompt.trim()))}>
                       {assistantMode === 'chat' ? t('发送') : agentBusy ? t('Working…') : t(mode === 'tools' ? 'Run Agent' : '生成建议')}
                     </button>
                   )}
@@ -7458,6 +7539,18 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                     }} />
                   {t('Bold text')}
                 </label>
+              </fieldset>
+              <fieldset className="nm-latex-settings">
+                <legend>{t('Automatic labels')}</legend>
+                <label className="nm-latex-switch">
+                  <input type="checkbox" role="switch" checked={settings.autoLabels}
+                    onChange={(event) => {
+                      const autoLabels = event.currentTarget.checked;
+                      setSettings((previous) => ({ ...previous, autoLabels }));
+                    }} />
+                  {t('Add a \\label when I finish a section, subsection or equation')}
+                </label>
+                <p className="muted">{t('When the cursor leaves a new \\section{…} line (also \\chapter, \\subsection, \\subsubsection) or an equation, Numenor adds \\label{sec:…} or \\label{eq:…}. The AI picks the name — choose its model in AI & Models → Model for each task → Automatic labels. Without AI, headings are named from their title. Undo (Cmd/Ctrl+Z) removes a label you don’t want.')}</p>
               </fieldset>
               <fieldset className="nm-latex-settings">
                 <legend>{t('PDF Preview')}</legend>

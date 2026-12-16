@@ -12,7 +12,7 @@ const providers = ['off', 'local', 'apple', ...remoteProviders];
 // Settings → AI & Models → "Model for each task": a task can use another provider than the active one.
 // '' (or missing) = the active provider. claude / codex / gemini-cli / muse-code are the command-line tools signed in with the
 // user's own accounts (inlineChat.js cliCompletion); they answer every task except the agent's native tool calls.
-export const aiTasks = ['chat', 'askAI', 'assistant', 'llm', 'figures', 'transfer'];
+export const aiTasks = ['chat', 'askAI', 'assistant', 'llm', 'figures', 'transfer', 'labels'];
 const cliTools = ['claude', 'codex', 'gemini-cli', 'muse-code'];
 const taskProviders = ['local', 'apple', ...remoteProviders, ...cliTools];
 const gemini = 'https://generativelanguage.googleapis.com/v1beta/openai';

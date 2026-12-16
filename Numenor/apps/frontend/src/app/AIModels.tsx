@@ -285,7 +285,8 @@ const taskList: { id: AITask; label: string; note: string }[] = [
   { id: 'assistant', label: 'AI chat & agent', note: 'The AI chat window, the project agent and AI suggestions while typing. With a command-line tool the agent answers directly (no tool calls).' },
   { id: 'llm', label: 'Search & translation', note: 'arXiv search, summaries and translating text in the PDF.' },
   { id: 'figures', label: 'Figures & images', note: 'Image to LaTeX and plots from tables.' },
-  { id: 'transfer', label: 'Template transfer', note: 'Moving a paper to another conference template.' }
+  { id: 'transfer', label: 'Template transfer', note: 'Moving a paper to another conference template.' },
+  { id: 'labels', label: 'Automatic labels', note: 'Names the \\label added after a new \\section{…} or equation (Settings → Editor). Short answers: a small, fast model is enough.' }
 ];
 
 // The choices for one task: model providers, then the command-line tools signed in on this computer.

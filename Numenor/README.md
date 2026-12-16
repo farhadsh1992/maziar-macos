@@ -68,6 +68,14 @@ but it runs perfectly well on its own.
   makes a normal new line. **Settings → Comments** changes the commands (each starts with `%%` and ends with a
   colon); the older `%%%chat:`, `%%%ai:`, `%%%chatgpt:` keep working. Settings → **Inline chat** shows whether
   Claude Code and Codex are installed and signed in. Only on the computer that owns the project.
+- **Automatic labels** — finish a `\section{…}` line (also `\chapter`, `\subsection`, `\subsubsection`) or an
+  `equation` / `multline` and Numenor adds `\label{sec:…}` / `\label{eq:…}` with a name the AI picks (model: AI & Models →
+  Model for each task → **Automatic labels**; without AI, headings are named from their title and equations `eq:1`, …).
+  Names are kept unique in the project; starred headings and `\nonumber` equations are skipped. Undo removes one;
+  Settings → Editor → Automatic labels turns it off.
+- **Chat & agent panel** — the model in use is shown above the message box and can be changed there (the same
+  choice as AI & Models → AI chat & agent). **📎 Attach** (or drop / paste into the box) adds pictures, videos (sent as
+  6 still frames), PDFs (their text), tables (CSV/TSV) and text or code files; pictures need a model that can see.
 - **Check Spelling** — select one word and right-click → **Check Spelling**. The Ask AI model in Settings → AI & Models checks the word with nearby context. Click a correction or alternative to replace only that word.
 - **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (first in the menu, in gold; or
   Cmd/Ctrl + Shift + I).
@@ -129,7 +137,7 @@ but it runs perfectly well on its own.
   such as a llama.cpp server, or Gemini. Provider selection and remote connection tests are explicit.
   Credentials are stored in macOS Keychain. Re-enter credentials from older Numenor releases here.
   **Model for each task** lets each part of Numenor use its own model (Ask AI, the inline chatbot, the AI chat
-  and agent, search and translation, figures, template transfer); by default each follows the active provider.
+  and agent, search and translation, figures, template transfer, automatic labels); by default each follows the active provider.
   Every task can also use a command-line tool signed in with your own account: **Claude Code**, **Codex** (ChatGPT),
   the **Gemini CLI** (Google) or **Muse Code** (Meta's `muse`, run read-only with `muse exec`). Pictures (figures) are handed to the tool as files; the agent answers directly
   instead of making tool calls. Numenor never stores these sign-ins — each person who installs it signs in to

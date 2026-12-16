@@ -474,6 +474,8 @@ export function runAgent(payload: {
   compileLog?: string;
   interaction?: 'chat' | 'agent';
   history?: { role: 'user' | 'assistant'; content: string }[];
+  /** Files from the chat / agent panel, already readable by a model (app/chatAttachments.ts). */
+  attachments?: { name: string; kind: 'image' | 'text'; data: string }[];
 }) {
   return request<{ ok: boolean; reply: string; suggestion: string; patches?: { path: string; diff: string; content: string }[] }>(`/api/agent/run`, {
     method: 'POST',
@@ -1024,7 +1026,7 @@ export type AIModel = {
   id: string; name: string; bytes: number; license: string; role: string; quantization: string; installed: boolean;
 };
 /** Settings → AI & Models → Model for each task (backend services/ai/providers.js aiTasks). */
-export type AITask = 'chat' | 'askAI' | 'assistant' | 'llm' | 'figures' | 'transfer';
+export type AITask = 'chat' | 'askAI' | 'assistant' | 'llm' | 'figures' | 'transfer' | 'labels';
 export type AITaskProvider = Exclude<AIProvider, 'off'> | 'claude' | 'codex' | 'gemini-cli' | 'muse-code';
 export type AIStatus = {
   active: AIProvider; local: string; apple: string; generating: boolean; lastError: string;
@@ -1040,6 +1042,11 @@ export type AIStatus = {
 /** True when `task` has no model: AI is Off and the task has no model of its own (Model for each task). */
 export function aiTaskOff(status: AIStatus | undefined, task: AITask) {
   return status?.active === 'off' && !status.tasks?.[task];
+}
+
+/** Automatic labels: a short name (no prefix) for a \section{…} title or an equation. */
+export function suggestLabelName(kind: 'chapter' | 'section' | 'subsection' | 'subsubsection' | 'equation', text: string, context: string, signal?: AbortSignal) {
+  return request<{ name: string }>('/api/ai/label', { method: 'POST', body: JSON.stringify({ kind, text, context }), signal });
 }
 
 export function getAIStatus(signal?: AbortSignal) { return request<AIStatus>('/api/ai', { signal }); }

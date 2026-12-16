@@ -4,6 +4,7 @@ import {
   cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, setTaskProvider, testRemote, uninstall
 } from '../services/ai/providers.js';
 import { getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings, setupTool } from '../services/ai/inlineChat.js';
+import { suggestLabel } from '../services/ai/labels.js';
 import { getProjectRoot } from '../services/projectService.js';
 import { isLocalRequest } from '../utils/authUtils.js';
 
@@ -93,6 +94,17 @@ export function registerAIModelRoutes(fastify) {
     reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
     try {
       return await rewriteSelection({ text, spelling: req.body?.spelling === true, instruction, file: typeof file === 'string' ? file.slice(0, 300) : '', before, after }, controller.signal);
+    } catch (error) {
+      return reply.code(400).send({ error: error.message });
+    }
+  });
+  // Automatic labels: a short name for a \section{…} or an equation (services/ai/labels.js).
+  fastify.post('/api/ai/label', { bodyLimit: 64 * 1024 }, async (req, reply) => {
+    const controller = new AbortController();
+    reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
+    try {
+      const { kind, text, context } = req.body || {};
+      return await suggestLabel({ kind, text, context }, controller.signal);
     } catch (error) {
       return reply.code(400).send({ error: error.message });
     }

@@ -74,7 +74,7 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose, a
       <div className="modal nm-ask-ai" role="dialog" aria-label={title} onClick={(event) => event.stopPropagation()}
         onKeyDown={(event) => { if (event.key === 'Escape') onClose(); }}>
         <div className="modal-header">
-          <div>✦ {title}</div>
+          <div className="nm-ask-ai-title">✦ {title}</div>
           <button className="icon-btn" onClick={onClose} aria-label={t('Close')}>✕</button>
         </div>
         {aiStatus && onAIStatus && (
@@ -102,9 +102,12 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose, a
             <pre>{request.text}</pre>
           </details>
           <label className="field">{busy ? t('Rewriting…') : t('Rewritten text (you can edit it)')}
-            <textarea className="input nm-ask-ai-result" rows={10} value={result} disabled={busy} autoFocus
-              placeholder={busy ? t('Waiting for the AI…') : ''}
-              onChange={(event) => setResult(event.target.value)} />
+            {/* While the AI rewrites, a small gold light runs around the box. */}
+            <div className={`nm-ask-ai-result-frame${busy ? ' is-busy' : ''}`}>
+              <textarea className="input nm-ask-ai-result" rows={10} value={result} disabled={busy} autoFocus
+                placeholder={busy ? t('Waiting for the AI…') : ''}
+                onChange={(event) => setResult(event.target.value)} />
+            </div>
           </label>
           <label className="field">{t('Extra instruction for Rewrite (optional)')}
             <input className="input" value={instruction} placeholder={t('e.g. shorter, more formal, simpler words')}
@@ -114,10 +117,15 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose, a
           </>}
           {message && <p role="alert">{message}</p>}
         </div>
-        <div className="modal-actions">
-          {busy && <button type="button" className="btn ghost" onClick={() => { controllerRef.current?.abort(); setBusy(false); }}>{t('Stop')}</button>}
+        <div className="modal-actions nm-ask-ai-actions">
+          {/* Left: Rewrite / Check again (and Stop while it runs). Right: Copy and Replace text, or Close. */}
+          <div className="nm-ask-ai-actions-start">
+            {request.spelling
+              ? !busy && <button type="button" className="btn ghost" onClick={() => { setWords(null); void rewrite(''); }}>{t('Check again')}</button>
+              : <button type="button" className="btn ghost" disabled={busy} onClick={() => void rewrite(instruction)}>{t('Rewrite')}</button>}
+            {busy && <button type="button" className="btn ghost" onClick={() => { controllerRef.current?.abort(); setBusy(false); }}>{t('Stop')}</button>}
+          </div>
           {request.spelling ? <>
-            {!busy && <button type="button" className="btn ghost" onClick={() => { setWords(null); void rewrite(''); }}>{t('Check again')}</button>}
             <button type="button" className="btn" autoFocus onClick={onClose}>{t('Close')}</button>
           </> : <>
           <button type="button" className="btn ghost" disabled={busy || !result} onClick={() => {
@@ -125,8 +133,7 @@ export default function AskAIWindow({ request, canReplace, onReplace, onClose, a
               .then(() => setMessage(t('Copied.')))
               .catch(() => setMessage(t('Couldn’t copy — select the text and copy it instead.')));
           }}>{t('Copy')}</button>
-          <button type="button" className="btn ghost" disabled={busy} onClick={() => void rewrite(instruction)}>{t('Rewrite')}</button>
-          <button type="button" className="btn" disabled={busy || !result || !canReplace}
+          <button type="button" className="btn nm-ask-ai-replace" disabled={busy || !result || !canReplace}
             title={canReplace ? '' : t('This file can’t be changed here.')}
             onClick={() => {
               const problem = onReplace(result);

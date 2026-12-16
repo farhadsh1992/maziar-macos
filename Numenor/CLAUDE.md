@@ -148,6 +148,10 @@ scripts/bump-version.mjs
   `cliCompletion` turns the chat request into one prompt, images into files; agent tool mode falls back to direct
   in `routes/agent.js`). Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
   `app/AskAIWindow.tsx`; its model bar is `TaskModelPicker` from `app/AIModels.tsx`, the same dropdown as Settings).
+  The chat & agent panel has the same picker (task `assistant`) and attachments: `app/chatAttachments.ts` turns files
+  into image data URLs (video → frames) or text (PDF via pdfjs) in the browser; `routes/agent.js` `readAttachments`
+  sends them as `image_url` parts / text. Automatic labels = `latex/autoLabels.ts` (CodeMirror plugin, only the
+  author's own typing) → `POST /api/ai/label` (`services/ai/labels.js`, task `labels`).
 - Owner preferences in localStorage are also saved to `STATE_DIR/ui-settings.json` (`src/uiSettings.ts`, backend
   `routes/uiSettings.js`, local only) because localStorage is per port and Maziar may start Numenor on another one.
   `main.tsx` loads them before importing the app (`boot.tsx`). A new preference key must be added to BOTH lists

@@ -3640,3 +3640,82 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-ask-ai-model > span { color: var(--nm-muted); }
 .nm-ask-ai-model select { flex: 1; min-width: 0; }
 .nm-ask-ai-model p[role="alert"] { margin: 0; }
+
+/* Ask AI window: gold title, Rewrite on the left, Copy + Replace text on the right. */
+.nm-ask-ai-title { color: var(--nm-gold-text); font-weight: 700; }
+.nm-ask-ai-actions { align-items: center; }
+.nm-ask-ai-actions-start { display: flex; gap: 8px; margin-right: auto; }
+/* Replace text: gold border with a slow shine running across it (like the right-click Ask AI item). */
+.btn.nm-ask-ai-replace {
+  position: relative;
+  overflow: hidden;
+  border: 1px solid #c8932a !important;
+  box-shadow: 0 0 10px color-mix(in srgb, #e3b23c 50%, transparent);
+}
+.btn.nm-ask-ai-replace:not(:disabled):hover { box-shadow: 0 0 16px color-mix(in srgb, #e3b23c 75%, transparent); }
+.btn.nm-ask-ai-replace::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 -60%;
+  width: 45%;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, #f0c867 55%, transparent), transparent);
+  transform: skewX(-18deg);
+  animation: nm-ask-ai-shine 2.6s ease-in-out infinite;
+  pointer-events: none;
+}
+.btn.nm-ask-ai-replace:disabled { box-shadow: none; }
+.btn.nm-ask-ai-replace:disabled::after { animation: none; display: none; }
+
+/* While the AI rewrites: a small gold light travels around the result box's border. */
+@property --nm-ask-ai-angle { syntax: '<angle>'; inherits: false; initial-value: 0deg; }
+.nm-ask-ai-result-frame { position: relative; border-radius: 8px; }
+.nm-ask-ai-result-frame.is-busy::before {
+  content: '';
+  position: absolute;
+  inset: -2px;
+  border-radius: 10px;
+  padding: 2px;
+  background: conic-gradient(from var(--nm-ask-ai-angle), transparent 0deg, transparent 280deg,
+    color-mix(in srgb, #f0c867 60%, transparent) 320deg, #ffe39a 345deg, #e3b23c 355deg, transparent 360deg);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  filter: drop-shadow(0 0 4px #f0c867);
+  animation: nm-ask-ai-orbit 2.2s linear infinite;
+  pointer-events: none;
+}
+.nm-ask-ai-result-frame .nm-ask-ai-result { display: block; }
+@keyframes nm-ask-ai-orbit { to { --nm-ask-ai-angle: 360deg; } }
+@media (prefers-reduced-motion: reduce) {
+  .btn.nm-ask-ai-replace::after { animation: none; display: none; }
+  .nm-ask-ai-result-frame.is-busy::before { animation: none; background: color-mix(in srgb, #f0c867 70%, transparent); }
+}
+
+/* Editor chat & agent panel: the model in use (changeable) and attached files. */
+.nm-chat-model { display: flex; align-items: center; gap: 8px; font-size: 12px; flex-wrap: wrap; }
+.nm-chat-model > span { color: var(--nm-muted); }
+.nm-chat-model select { flex: 1; min-width: 0; font-size: 12px; }
+.nm-chat-model p[role="alert"] { margin: 0; font-size: 12px; }
+.nm-chat-attach { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; }
+.nm-chat-file {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 2px 4px 2px 3px;
+  border: 1px solid var(--nm-line);
+  border-radius: 6px;
+  background: var(--nm-surface);
+}
+.nm-chat-file img { width: 22px; height: 22px; object-fit: cover; border-radius: 4px; }
+.nm-chat-file-name { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-chat-file button {
+  border: 0;
+  background: none;
+  color: var(--nm-muted);
+  cursor: pointer;
+  padding: 0 3px;
+  font-size: 14px;
+  line-height: 1;
+}
+.nm-chat-file button:hover { color: var(--nm-text); }
