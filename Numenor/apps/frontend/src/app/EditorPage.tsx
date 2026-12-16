@@ -29,6 +29,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { basicSetup } from 'codemirror';
 import { latex, strongComments } from '../latex/lang';
+import { selectionMark } from '../latex/selectionMark';
 import {
   defaultLatexOptions, latexConfiguration, latexOptions, latexStructure, openLatexPreview,
   previewTarget, selectableBlocks, structuredFold, structuredLatexEditor, unfoldLatexBlocks, type LatexOptions
@@ -1794,6 +1795,7 @@ export default function EditorPage() {
         ghostField,
         diagnosticsExtension(),
         strongComments(),
+        selectionMark,
         spellCompartment.of([]),
         search(),
         autocompletion({ override: [latexCompletionSource, projectCompletions] }),

@@ -76,6 +76,14 @@ but it runs perfectly well on its own.
   comment and lists the comment rules), ask the agent (Cmd/Ctrl + I — starts a `%%ai:` line), ask the chatbot /
   ChatGPT (no key by default), Ask AI (Cmd/Ctrl + Shift + I), Save, comment lines, and Show in PDF. Saved per
   browser.
+- **Settings are kept** — font, size, bold, text colour, PDF dimming, shortcuts, chat commands, colour style and
+  language are saved on this computer (`ui-settings.json` in the state folder) as well as in the browser, so they
+  survive Numenor starting on another port. Only these preferences are stored there (never keys, passwords or
+  invite links); invited people can't read them, and they are never put in a project.
+- **Dim PDF pages** — in the PDF's ⋯ menu and Settings → Editor & LaTeX: **−** / **+** lighten or darken the pages
+  by 5% (0–60%), with the amount shown between them.
+- **Clear selection** — selected text is highlighted on top of the coloured bands of tables, figures, equations and
+  section headings, so a selection there is easy to see.
 - **Select a whole block** — right-click inside a table, equation, figure or (sub)section in the editor →
   **Select Table / Equation / Figure / Section** selects all of it (every enclosing section level is offered).
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with

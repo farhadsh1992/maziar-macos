@@ -38,15 +38,22 @@ export function usePdfDimming() {
   return { value, onChange };
 }
 
+const STEP = 5;
+
+/** "Dim PDF pages  −  20%  +" — each click darkens or lightens the pages by 5% (0–60%). */
 export function PdfDimmingControl({ value, onChange, disabled }: ReturnType<typeof usePdfDimming> & { disabled?: boolean }) {
   const { t } = useTranslation();
+  const change = (delta: number) => onChange(Math.min(MAX_DIMMING, Math.max(0, Math.round((value + delta) / STEP) * STEP)));
   return (
-    <label className="nm-pdf-dimming" onClick={(event) => event.stopPropagation()}>
-      {t('Dim PDF pages')}
-      <input type="range" min={0} max={MAX_DIMMING} step={1} value={value}
-        disabled={disabled} aria-valuetext={t('{{amount}}% dimmed', { amount: value })}
-        onChange={(event) => onChange(event.currentTarget.valueAsNumber)} />
-      <span>{value}%</span>
-    </label>
+    <div className="nm-pdf-dimming" role="group" aria-label={t('Dim PDF pages')} onClick={(event) => event.stopPropagation()}>
+      <span>{t('Dim PDF pages')}</span>
+      <span className="nm-pdf-dimming-stepper">
+        <button type="button" className="nm-pdf-dimming-btn" disabled={disabled || value <= 0}
+          onClick={() => change(-STEP)} aria-label={t('Lighter')} title={t('Lighter')}>−</button>
+        <output className="nm-pdf-dimming-value" aria-live="polite">{value}%</output>
+        <button type="button" className="nm-pdf-dimming-btn" disabled={disabled || value >= MAX_DIMMING}
+          onClick={() => change(STEP)} aria-label={t('Darker')} title={t('Darker')}>+</button>
+      </span>
+    </div>
   );
 }

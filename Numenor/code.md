@@ -146,6 +146,10 @@ scripts/bump-version.mjs
   `activeChatModel(task)`; ids in `services/ai/providers.js` `aiTasks`) so Settings → AI & Models → "Model for
   each task" can route it. Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
   `app/AskAIWindow.tsx`).
+- Owner preferences in localStorage are also saved to `STATE_DIR/ui-settings.json` (`src/uiSettings.ts`, backend
+  `routes/uiSettings.js`, local only) because localStorage is per port and Maziar may start Numenor on another one.
+  `main.tsx` loads them before importing the app (`boot.tsx`). A new preference key must be added to BOTH lists
+  (frontend `SYNCED`, backend `allowed`); never add secrets or tokens.
 - Cmd/Ctrl+F searches the pane clicked last: CodeMirror's panel (themed in theme.css) or the PDF
   (`PdfViewer.find`, highlights as page-relative percentages so they survive zoom).
 

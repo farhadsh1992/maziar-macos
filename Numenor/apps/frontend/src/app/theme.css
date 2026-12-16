@@ -3312,12 +3312,22 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   font-size: 12px;
 }
 
-.nm-pdf-dimming input {
-  width: 88px;
+.nm-pdf-dimming { justify-content: space-between; }
+.nm-pdf-dimming-stepper {
+  display: inline-flex; align-items: center; border: 1px solid var(--nm-line-strong); border-radius: 7px; overflow: hidden;
+}
+.nm-pdf-dimming-btn {
+  width: 26px; height: 24px; border: 0; background: var(--nm-surface); color: var(--nm-text);
+  font-size: 15px; line-height: 1; cursor: pointer;
+}
+.nm-pdf-dimming-btn:hover:not(:disabled) { background: var(--nm-hover); }
+.nm-pdf-dimming-btn:disabled { opacity: 0.4; cursor: default; }
+.nm-pdf-dimming-value {
+  min-width: 42px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 650;
+  border-left: 1px solid var(--nm-line); border-right: 1px solid var(--nm-line); padding: 3px 4px;
 }
 
-.nm-appearance-row input,
-.nm-pdf-dimming input {
+.nm-appearance-row input {
   accent-color: var(--nm-gold-line);
 }
 
@@ -3550,3 +3560,12 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-ask-ai-original summary { cursor: pointer; font-size: 12.5px; }
 .nm-ask-ai-original pre { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 12px; margin: 6px 0 10px; }
 .nm-ctx-ask-ai { font-weight: 650; }
+
+/* The selected text, drawn over line backgrounds (tables, figures, equations, headings) — latex/selectionMark.ts.
+   Clearly darker than the plain selection so a selection inside a coloured block is easy to see. */
+.editor-host .cm-content .cm-nm-selected {
+  background-color: color-mix(in srgb, var(--nm-gold-line) 42%, transparent);
+  border-radius: 2px;
+  box-decoration-break: clone;
+  -webkit-box-decoration-break: clone;
+}

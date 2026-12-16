@@ -30,6 +30,7 @@ import { registerSharedWithMeRoutes } from './routes/sharedWithMe.js';
 import { registerSyncRoutes } from './routes/sync.js';
 import { registerPresenceRoutes } from './routes/presence.js';
 import { registerUpdateRoutes } from './routes/update.js';
+import { registerUISettingsRoutes } from './routes/uiSettings.js';
 import { getShareSettings, setSharePort, startSharing } from './services/shareService.js';
 import { registerAgenticRoutes } from './routes/agentic.js';
 import { requireAuthIfRemote, remoteRequestAllowed } from './utils/authUtils.js';
@@ -75,6 +76,7 @@ for (const signal of ['SIGTERM', 'SIGINT']) {
   });
 }
 registerHealthRoutes(fastify);
+registerUISettingsRoutes(fastify);
 registerArxivRoutes(fastify);
 registerProjectRoutes(fastify);
 registerCompileRoutes(fastify);
