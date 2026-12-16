@@ -7,7 +7,7 @@ import { invokeLLMForJSON } from '../utils.js';
  */
 export async function draftPlan(state) {
 
-  const llm = activeChatModel();
+  const llm = activeChatModel('transfer');
 
   const prompt = `You are a LaTeX template migration planner.
 

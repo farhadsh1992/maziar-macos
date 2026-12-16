@@ -1,21 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { getInlineChat, inlineChatSettings, type InlineChatStatus } from '../api/client';
+import { CHAT_TRIGGERS, answerMarker, chatPrefixes } from '../latex/chatPrefixes';
+import { CHAT_TRIGGER_INFO } from './CommentSettings';
 
-// Settings → Inline chat: what %%%chat: / %%%ai: / %%%chatgpt: do, and the state of the two command-line tools.
-const triggers: { prefix: string; who: string; note: string }[] = [
-  { prefix: '%%%chat:', who: 'Chatbot',
-    note: 'The provider chosen in AI & Models: a local model on this Mac, Apple Foundation Models, Ollama, an OpenAI-compatible endpoint or Gemini.' },
-  { prefix: '%%%ai:', who: 'Agent (Claude Code)',
-    note: 'Claude Code on this computer, signed in with your own Claude account (Pro/Max). It can read the project’s files to answer.' },
-  { prefix: '%%%chatgpt:', who: 'ChatGPT worker (Codex)',
-    note: 'The Codex command-line tool on this computer, signed in with your own ChatGPT account (Plus/Pro/Team).' }
-];
-
+// Settings → Inline chat: what the chat commands (Settings → Comments) do, and the state of the two command-line tools.
 const tools = {
-  claude: { name: 'Claude Code (%%%ai:)', install: 'curl -fsSL https://claude.ai/install.sh | bash', login: 'claude auth login',
+  claude: { name: 'Claude Code', install: 'curl -fsSL https://claude.ai/install.sh | bash', login: 'claude auth login',
     placeholder: 'default — e.g. sonnet, opus' },
-  codex: { name: 'Codex (%%%chatgpt:)', install: 'npm install -g @openai/codex', login: 'codex login',
+  codex: { name: 'Codex', install: 'npm install -g @openai/codex', login: 'codex login',
     placeholder: 'default — e.g. gpt-5' }
 } as const;
 type Tool = keyof typeof tools;
@@ -36,7 +29,7 @@ function ToolRow({ tool, chat, busy, save }: {
   return (
     <div className="nm-inline-chat-tool">
       <p>
-        <strong>{t(tools[tool].name)}:</strong>{' '}
+        <strong>{t(tools[tool].name)} ({chatPrefixes()[tool === 'claude' ? 'ai' : 'chatgpt']}):</strong>{' '}
         {!status.installed ? <span className="nm-inline-chat-warn">{t('not found on this computer.')}</span>
           : status.signedIn ? <span className="nm-inline-chat-ok">{t(status.detail)}</span>
             : <span className="nm-inline-chat-warn">{t(status.detail)}</span>}
@@ -63,6 +56,7 @@ export default function InlineChatSettings() {
   const [chat, setChat] = useState<InlineChatStatus>();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  const p = chatPrefixes();
 
   useEffect(() => {
     getInlineChat().then(setChat).catch((error) => setMessage(errorText(error)));
@@ -80,22 +74,22 @@ export default function InlineChatSettings() {
 
   return (
     <fieldset className="nm-ai-settings nm-inline-chat">
-      <legend>{t('Inline chat (%%%chat:, %%%ai:, %%%chatgpt:)')}</legend>
+      <legend>{t('Inline chat')} ({p.chat}, {p.ai}, {p.chatgpt})</legend>
       <div className="nm-inline-chat-help">
-        <p>{t('Chat with an AI right inside your .tex file. On a new line type one of these prefixes and your question, then press Enter. Typing %% suggests them.')}</p>
+        <p>{t('Chat with an AI right inside your .tex file. On a new line type one of these commands and your question, then press Enter. Typing %% suggests them; change them in Settings → Comments.')}</p>
         <table className="nm-inline-chat-triggers">
           <tbody>
-            {triggers.map((item) => (
-              <tr key={item.prefix}>
-                <td><code>{item.prefix}</code></td>
-                <td><strong>{t(item.who)}</strong> — {t(item.note)}</td>
+            {CHAT_TRIGGERS.map((trigger) => (
+              <tr key={trigger}>
+                <td><code>{p[trigger]}</code></td>
+                <td><strong>{t(CHAT_TRIGGER_INFO[trigger].who)}</strong> — {t(CHAT_TRIGGER_INFO[trigger].note)}</td>
               </tr>
             ))}
           </tbody>
         </table>
-        <pre>{'%%%ai: change all subsections into sections\n%%%ai> I will change every \\subsection into \\section.\n%%%ai> Apply? Choose Yes or No below.\n%%%ai: and make the title bold'}</pre>
+        <pre>{`${p.ai} change all subsections into sections\n${answerMarker(p.ai)} I will change every \\subsection into \\section.\n${answerMarker(p.ai)} Apply? Choose Yes or No below.\n${p.ai} and make the title bold`}</pre>
         <ul>
-          <li>{t('The answer appears below as %%%chat> / %%%ai> / %%%chatgpt> comment lines, so the document still compiles.')}</li>
+          <li>{t('The answer appears below as {{answers}} comment lines, so the document still compiles.', { answers: CHAT_TRIGGERS.map((trigger) => answerMarker(p[trigger])).join(' / '), interpolation: { escapeValue: false } })}</li>
           <li>{t('Ask for a change and it proposes the edits with Yes / No buttons: Yes applies them, and either way the conversation is removed.')}</li>
           <li>{t('Type another question line right under an answer to follow up: the lines above it are the conversation.')}</li>
           <li>{t('The AI sees the whole file. Shift+Enter makes a normal new line. Only works on the computer that owns the project.')}</li>

@@ -15,7 +15,7 @@ export async function fixCompile(state) {
 
   const log = (state.compileResult?.log || '').slice(-MAX_LOG_TAIL);
 
-  const llm = activeChatModel();
+  const llm = activeChatModel('transfer');
 
   const prompt = `You are a LaTeX compilation error fixer.
 

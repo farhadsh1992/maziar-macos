@@ -14,7 +14,7 @@ export async function fixLayout(state) {
   const issues = state.layoutCheckResult?.issues || [];
   const issuesText = JSON.stringify(issues, null, 2);
 
-  const llm = activeChatModel();
+  const llm = activeChatModel('transfer');
 
   const prompt = `You are a LaTeX layout fixer.
 

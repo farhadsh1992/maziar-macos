@@ -1,9 +1,9 @@
 import { catalog } from '../services/ai/catalog.js';
 import { cancelInstall, discardInterruptedInstall, installModel, removeModel, stopRuntime } from '../services/ai/localModels.js';
 import {
-  cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, testRemote, uninstall
+  cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, setTaskProvider, testRemote, uninstall
 } from '../services/ai/providers.js';
-import { getInlineChatStatus, inlineChat, setInlineChatSettings } from '../services/ai/inlineChat.js';
+import { getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings } from '../services/ai/inlineChat.js';
 import { getProjectRoot } from '../services/projectService.js';
 import { isLocalRequest } from '../utils/authUtils.js';
 
@@ -36,6 +36,7 @@ export function registerAIModelRoutes(fastify) {
         case 'cancel-generation': cancelGeneration(); break;
         case 'select': await selectProvider(provider, id); break;
         case 'configure': await configureRemote(provider, input); break;
+        case 'task': await setTaskProvider(input.task, provider); break;
         case 'apple-status': await checkApple(); break;
         case 'test': return { models: await testRemote(provider, input) };
         default: throw new Error('Unknown AI action.');
@@ -45,7 +46,7 @@ export function registerAIModelRoutes(fastify) {
       return reply.code(400).send({ error: error.message });
     }
   });
-  // "%%%chat:" lines in the editor (services/ai/inlineChat.js).
+  // Inline chat lines ("%%ai:" …) in the editor (services/ai/inlineChat.js).
   fastify.get('/api/ai/chat', () => getInlineChatStatus());
   fastify.post('/api/ai/chat/settings', async (req, reply) => {
     try {
@@ -72,6 +73,17 @@ export function registerAIModelRoutes(fastify) {
         file: typeof file === 'string' ? file.slice(0, 300) : '',
         context: typeof context === 'string' ? context : ''
       }, controller.signal);
+    } catch (error) {
+      return reply.code(400).send({ error: error.message });
+    }
+  });
+  // "Ask AI" on selected text in the editor: returns the rewritten text (the editor shows it before replacing).
+  fastify.post('/api/ai/rewrite', { bodyLimit: 1024 * 1024 }, async (req, reply) => {
+    const { text, instruction, file, before, after } = req.body || {};
+    const controller = new AbortController();
+    reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
+    try {
+      return await rewriteSelection({ text, instruction, file: typeof file === 'string' ? file.slice(0, 300) : '', before, after }, controller.signal);
     } catch (error) {
       return reply.code(400).send({ error: error.message });
     }

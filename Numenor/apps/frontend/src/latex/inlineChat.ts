@@ -1,33 +1,40 @@
-// Chat with an AI right inside a .tex file. The prefix says who answers:
+// Chat with an AI right inside a .tex file. The prefix says who answers (set in Settings → Comments,
+// latex/chatPrefixes.ts; defaults below):
 //
-//   %%%chat:    the chatbot — the provider chosen in Settings → AI & Models (local model, Apple, Ollama, …)
-//   %%%ai:      the agent — Claude Code on this computer (your Claude account), may read the project's files
-//   %%%chatgpt: the ChatGPT worker — the Codex CLI on this computer (your ChatGPT account)
+//   %%?:    the chatbot — the provider set in Settings → AI & Models (local model, Apple, Ollama, …)
+//   %%ai:   the agent — Claude Code on this computer (your Claude account), may read the project's files
+//   %%gpt:  the ChatGPT worker — the Codex CLI on this computer (your ChatGPT account)
 //
-//   %%%ai: How do I put two figures side by side?
-//   %%%ai> Use two minipage environments inside one figure: …      ← answers use ">" instead of ":"
-//   %%%ai: And with subcaption?          ← a follow-up keeps the conversation above it
+//   %%ai: How do I put two figures side by side?
+//   %%ai> Use two minipage environments inside one figure: …      ← answers use ">" instead of ":"
+//   %%ai: And with subcaption?          ← a follow-up keeps the conversation above it
 //
-// Pressing Enter at the end of a question line sends it (Shift+Enter makes a normal new line). The answer is
-// inserted below as %%%-comment lines, so the document still compiles. Change requests come back as proposed
-// edits with Yes / No buttons (below). Server side: services/ai/inlineChat.js.
+// The old prefixes (%%%chat:, %%%ai:, %%%chatgpt:) still work. Pressing Enter at the end of a question line
+// sends it (Shift+Enter makes a normal new line). The answer is inserted below as comment lines, so the document
+// still compiles. Change requests come back as proposed edits with Yes / No buttons (below).
+// Server side: services/ai/inlineChat.js.
 import { Facet, Prec, RangeSetBuilder, StateEffect, StateField, type EditorState } from '@codemirror/state';
 import { Decoration, EditorView, keymap, ViewPlugin, WidgetType, type DecorationSet, type ViewUpdate } from '@codemirror/view';
+import { answerMarker, chatPatterns, chatPrefixesVersion, type ChatTrigger } from './chatPrefixes';
 
+export type { ChatTrigger } from './chatPrefixes';
 export type InlineChatProvider = 'ai' | 'claude' | 'codex';
-export type ChatTrigger = 'chat' | 'ai' | 'chatgpt';
 /** Which provider answers each prefix (server names: ai = AI & Models, claude = Claude Code, codex = Codex). */
 export const triggerProvider: Record<ChatTrigger, InlineChatProvider> = { chat: 'ai', ai: 'claude', chatgpt: 'codex' };
 
-const chatLine = /^\s*%%%(chat|ai|chatgpt):\s?(.*)$/;
-// Answers: %%%chat> / %%%ai> / %%%chatgpt> (and %%%numenor> for errors). %%%claude: is the old answer form.
-const answerLine = /^\s*%%%(?:(chat|ai|chatgpt|numenor)>|(claude):)\s?(.*)$/;
+/** The answer marker for errors from Numenor itself. */
+export const ERROR_MARKER = '%%%numenor>';
 const pendingMark = /…thinking \(#([a-z0-9]{6})\)/;
+const isQuestion = (text: string) => chatPatterns().question.test(text);
+const isAnswer = (text: string) => chatPatterns().answer.test(text);
 
-/** The question on this line and who it is for, if it is a "%%%chat:" / "%%%ai:" / "%%%chatgpt:" line with text. */
+/** The question on this line, who it is for and how its answer lines start, if it is a question line with text. */
 export function chatQuestion(text: string) {
-  const match = text.match(chatLine);
-  return match && match[2].trim() ? { trigger: match[1] as ChatTrigger, text: match[2].trim() } : null;
+  const { question, lookup } = chatPatterns();
+  const match = text.match(question);
+  if (!match || !match[2].trim()) return null;
+  const trigger = lookup.get(match[1]) as ChatTrigger;
+  return { trigger, text: match[2].trim(), answer: answerMarker(match[1]) };
 }
 
 /**
@@ -38,23 +45,23 @@ export function chatTranscript(state: EditorState, lineNumber: number) {
   let first = lineNumber;
   while (first > 1) {
     const text = state.doc.line(first - 1).text;
-    if (!chatLine.test(text) && !answerLine.test(text)) break;
+    if (!isQuestion(text) && !isAnswer(text)) break;
     first--;
   }
   const messages: { role: 'user' | 'assistant'; content: string }[] = [];
   for (let number = first; number <= lineNumber; number++) {
     const text = state.doc.line(number).text;
-    const question = text.match(chatLine);
+    const question = text.match(chatPatterns().question);
     if (question) {
       if (question[2].trim()) messages.push({ role: 'user', content: question[2].trim() });
       continue;
     }
-    const answer = text.match(answerLine);
+    const answer = text.match(chatPatterns().answer);
     // Errors (%%%numenor>) and unfinished answers are not part of the conversation.
-    if (!answer || answer[1] === 'numenor' || pendingMark.test(answer[3])) continue;
+    if (!answer || answer[1] === ERROR_MARKER || pendingMark.test(answer[2])) continue;
     const last = messages[messages.length - 1];
-    if (last?.role === 'assistant') last.content += `\n${answer[3]}`;
-    else messages.push({ role: 'assistant', content: answer[3] });
+    if (last?.role === 'assistant') last.content += `\n${answer[2]}`;
+    else messages.push({ role: 'assistant', content: answer[2] });
   }
   return { messages, firstLine: first };
 }
@@ -63,15 +70,16 @@ export function chatTranscript(state: EditorState, lineNumber: number) {
 export function chatContext(state: EditorState, firstLine: number, lastLine: number) {
   const from = state.doc.line(firstLine).from;
   const to = state.doc.line(lastLine).to;
-  return `${state.sliceDoc(0, from)}[… the %%%chat conversation is here …]${state.sliceDoc(to)}`;
+  return `${state.sliceDoc(0, from)}[… the inline chat conversation is here …]${state.sliceDoc(to)}`;
 }
 
 export function newPendingId() {
   return Math.random().toString(36).slice(2, 8).padEnd(6, '0');
 }
 
-export function pendingLine(name: string, id: string) {
-  return `%%%${name}> …thinking (#${id})`;
+/** The placeholder line while waiting; `marker` is how the answer lines start (e.g. "%%ai>"). */
+export function pendingLine(marker: string, id: string) {
+  return `${marker} …thinking (#${id})`;
 }
 
 /** Where the placeholder line with this id is now (it may have moved while waiting). */
@@ -83,10 +91,10 @@ export function findPending(state: EditorState, id: string) {
   return { from: line.from, to: line.to, indent: line.text.match(/^\s*/)?.[0] ?? '' };
 }
 
-/** The answer as %%%-comment lines (every line commented, so the file still compiles). */
-export function answerLines(name: string, answer: string, indent = '') {
+/** The answer as comment lines starting with `marker` (every line commented, so the file still compiles). */
+export function answerLines(marker: string, answer: string, indent = '') {
   const lines = answer.replace(/\r\n?/g, '\n').replace(/\n{3,}/g, '\n\n').trim().split('\n');
-  return lines.map((line) => `${indent}%%%${name}>${line.trim() ? ` ${line.replace(/\s+$/, '')}` : ''}`).join('\n');
+  return lines.map((line) => `${indent}${marker}${line.trim() ? ` ${line.replace(/\s+$/, '')}` : ''}`).join('\n');
 }
 
 const chatMark = Decoration.line({ class: 'cm-nm-chat-line' });
@@ -97,9 +105,9 @@ function decorations(view: EditorView) {
   for (const { from, to } of view.visibleRanges) {
     for (let pos = from; pos <= to;) {
       const line = view.state.doc.lineAt(pos);
-      if (line.text.includes('%%%')) {
-        if (chatLine.test(line.text)) builder.add(line.from, line.from, chatMark);
-        else if (answerLine.test(line.text)) builder.add(line.from, line.from, answerMark);
+      if (line.text.includes('%%')) {
+        if (isQuestion(line.text)) builder.add(line.from, line.from, chatMark);
+        else if (isAnswer(line.text)) builder.add(line.from, line.from, answerMark);
       }
       pos = line.to + 1;
     }
@@ -109,9 +117,13 @@ function decorations(view: EditorView) {
 
 const chatHighlight = ViewPlugin.fromClass(class {
   decorations: DecorationSet;
+  version = chatPrefixesVersion();
   constructor(view: EditorView) { this.decorations = decorations(view); }
   update(update: ViewUpdate) {
-    if (update.docChanged || update.viewportChanged) this.decorations = decorations(update.view);
+    // The prefixes changed in Settings → Comments: the editor dispatches an empty update to get here.
+    const changed = this.version !== chatPrefixesVersion();
+    this.version = chatPrefixesVersion();
+    if (changed || update.docChanged || update.viewportChanged) this.decorations = decorations(update.view);
   }
 }, { decorations: (plugin) => plugin.decorations });
 
@@ -141,7 +153,7 @@ export function proposalMarker(id: string) { return `(#${id})`; }
 function conversationRange(state: EditorState, lineNumber: number) {
   const isChat = (number: number) => {
     const text = state.doc.line(number).text;
-    return chatLine.test(text) || answerLine.test(text);
+    return isQuestion(text) || isAnswer(text);
   };
   let first = lineNumber;
   let last = lineNumber;
@@ -285,7 +297,7 @@ const proposalWidgets = EditorView.decorations.compute(['doc', proposals], (stat
   return Decoration.set(ranges, true);
 });
 
-/** Enter on a "%%%chat: …" line (cursor at its end) calls `send` with the line number instead of a new line. */
+/** Enter on a question line ("%%ai: …") (cursor at its end) calls `send` with the line number instead of a new line. */
 export function inlineChatExtension(send: (view: EditorView, lineNumber: number) => boolean, decide: Decide) {
   return [
     chatHighlight,

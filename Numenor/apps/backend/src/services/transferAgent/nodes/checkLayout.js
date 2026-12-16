@@ -17,7 +17,7 @@ export async function checkLayout(state) {
     };
   }
 
-  const llm = activeChatModel();
+  const llm = activeChatModel('transfer');
 
   const contentParts = [
     { type: 'text', text: buildLayoutPrompt() },

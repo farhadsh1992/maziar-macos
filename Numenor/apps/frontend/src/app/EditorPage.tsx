@@ -9,9 +9,14 @@ import WritingStatus from './WritingStatus';
 import { setFileWritingStatus, type FileItem } from '../api/client';
 import { inlineChatAsk } from '../api/client';
 import {
-  answerLines, chatContext, chatQuestion, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
+  ERROR_MARKER, answerLines, chatContext, chatQuestion, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
   pendingLine, proposalMarker, proposeEdits, resolveProposal, triggerProvider, type ChatEdit
 } from '../latex/inlineChat';
+import { chatPrefixes, onChatPrefixesChange, type ChatTrigger } from '../latex/chatPrefixes';
+import CommentSettings from './CommentSettings';
+import ShortcutSettings from './ShortcutSettings';
+import AskAIWindow, { type AskAIRequest } from './AskAIWindow';
+import { loadShortcuts, saveShortcuts, type ShortcutId, type Shortcuts } from './shortcuts';
 import AIModels, { AIIndicator, useAIStatus } from './AIModels';
 import InlineChatSettings from './InlineChatSettings';
 import GitSyncInfo from './GitSyncInfo';
@@ -31,11 +36,10 @@ import {
 import { blockKind, parseLatexStructure, type LatexHeading } from '../latex/structure';
 import { tableSnippet } from '../latex/table';
 import { projectCompletionSource } from '../latex/projectCompletions';
-import { LatexCommentHelp } from './LatexCommentHelp';
 import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, DecorationSet, WidgetType, keymap, gutter, GutterMarker } from '@codemirror/view';
 import { search, searchKeymap, openSearchPanel } from '@codemirror/search';
-import { autocompletion, CompletionContext } from '@codemirror/autocomplete';
+import { autocompletion, startCompletion, CompletionContext } from '@codemirror/autocomplete';
 import { toggleComment, undo as cmUndo, redo as cmRedo } from '@codemirror/commands';
 import { foldKeymap, foldService, indentOnInput, language, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags as hlTags } from '@lezer/highlight';
@@ -1069,10 +1073,42 @@ function resolveSpellLanguage(fromMaziar?: string) {
   }
 }
 
-type SettingsTab = 'general' | 'editor' | 'ai' | 'chat' | 'sync';
+type ShortcutActions = { current: Record<ShortcutId, (view: EditorView) => boolean> };
+
+/** The changeable shortcuts (Settings → Shortcuts) as a keymap that wins over CodeMirror's own keys (e.g. Mod-i). */
+function shortcutKeymap(shortcuts: Shortcuts, actions: ShortcutActions) {
+  const bindings = (Object.keys(shortcuts) as ShortcutId[]).filter((id) => shortcuts[id]).map((id) => ({
+    key: shortcuts[id],
+    preventDefault: true,
+    run: (view: EditorView) => actions.current[id]?.(view) ?? false
+  }));
+  return Prec.highest(keymap.of(bindings));
+}
+
+/**
+ * Starts a comment line with `text` (the comment-rules shortcut: "%%" and the suggestion list; the chat shortcuts:
+ * a chat prefix). On an empty line it goes there, otherwise on a new line below, with the same indent.
+ */
+function startCommentLine(view: EditorView, text: string, complete: boolean) {
+  if (view.state.readOnly) return false;
+  const line = view.state.doc.lineAt(view.state.selection.main.head);
+  const indent = line.text.match(/^\s*/)?.[0] ?? '';
+  const change = line.text.trim()
+    ? { from: line.to, insert: `\n${indent}${text}` }
+    : { from: line.from + indent.length, to: line.to, insert: text };
+  const end = change.from + change.insert.length;
+  view.dispatch({ changes: change, selection: { anchor: end }, scrollIntoView: true, userEvent: 'input' });
+  view.focus();
+  if (complete) startCompletion(view);
+  return true;
+}
+
+type SettingsTab = 'general' | 'editor' | 'comments' | 'shortcuts' | 'ai' | 'chat' | 'sync';
 const settingsTabs: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = [
   { id: 'general', label: 'General' },
   { id: 'editor', label: 'Editor & LaTeX' },
+  { id: 'comments', label: 'Comments' },
+  { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'ai', label: 'AI & Models', ownerOnly: true },
   { id: 'chat', label: 'Inline chat', ownerOnly: true },
   { id: 'sync', label: 'Overleaf & GitHub', ownerOnly: true }
@@ -1340,7 +1376,7 @@ export default function EditorPage() {
   const [citeTargetFile, setCiteTargetFile] = useState('');
   const [outlineItems, setOutlineItems] = useState<LatexHeading[]>([]);
   const [currentHeading, setCurrentHeading] = useState<LatexHeading | null>(null);
-  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor; pdfLine?: number; select?: { label: string; from: number; to: number }[] } | null>(null);
+  const [previewMenu, setPreviewMenu] = useState<{ x: number; y: number; position: number; kind?: 'equation' | 'table'; comment?: CommentAnchor; pdfLine?: number; select?: { label: string; from: number; to: number }[]; askAI?: boolean } | null>(null);
   const [tableInsertPath, setTableInsertPath] = useState('');
   const isTxt = /\.txt$/i.test(activePath);
   const languageKey = JSON.stringify([projectId, activePath]);
@@ -1394,9 +1430,11 @@ export default function EditorPage() {
   const editedSinceCompileRef = useRef(false);
   const typewriterTimerRef = useRef<number | null>(null);
   const requestSuggestionRef = useRef<() => void>(() => {});
-  // "%%%chat:" lines — Enter sends the question (latex/inlineChat.ts).
+  // Inline chat lines ("%%ai: …") — Enter sends the question (latex/inlineChat.ts).
   const inlineChatRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
   const inlineChatDecideRef = useRef<(view: EditorView, id: string, apply: boolean) => void>(() => {});
+  const askAIAllowedRef = useRef(false);
+  const openAskAIRef = useRef<(view: EditorView) => void>(() => {});
   const acceptSuggestionRef = useRef<() => void>(() => {});
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
@@ -1418,6 +1456,13 @@ export default function EditorPage() {
   const collabCompartment = useMemo(() => new Compartment(), []);
   const readOnlyCompartment = useMemo(() => new Compartment(), []);
   const latexCompartment = useMemo(() => new Compartment(), []);
+  // Settings → Shortcuts (app/shortcuts.ts): the changeable shortcuts live in their own keymap.
+  const shortcutCompartment = useMemo(() => new Compartment(), []);
+  const [shortcuts, setShortcuts] = useState<Shortcuts>(() => loadShortcuts());
+  const updateShortcuts = useCallback((next: Shortcuts) => { setShortcuts(next); saveShortcuts(next); }, []);
+  const shortcutActionsRef = useRef<Record<ShortcutId, (view: EditorView) => boolean>>({} as Record<ShortcutId, (view: EditorView) => boolean>);
+  // "Ask AI" on selected text (AskAIWindow).
+  const [askAI, setAskAI] = useState<AskAIRequest | null>(null);
   const previousLatexFile = useRef('');
   const forwardSyncLineRef = useRef<(line: number) => void>(() => {});
   // Who's using this editor: the owner (on this computer) or an invited person (and their rights).
@@ -1647,13 +1692,7 @@ export default function EditorPage() {
     });
 
     const keymapExtension = keymap.of([
-      {
-        key: 'Mod-s',
-        run: () => {
-          saveActiveFileRef.current();
-          return true;
-        }
-      },
+      // Save (Mod-s), comment lines (Mod-/) and Show in PDF (Mod-Shift-j) are in the shortcut keymap (Settings → Shortcuts).
       {
         key: 'Alt-/',
         run: () => {
@@ -1661,23 +1700,11 @@ export default function EditorPage() {
           return true;
         }
       },
-      {
-        key: 'Mod-/',
-        run: toggleComment
-      },
       // Maziar: zoom the editor text.
       { key: 'Mod-=', run: () => { editorZoomRef.current(1); return true; } },
       { key: 'Mod-+', run: () => { editorZoomRef.current(1); return true; } },
       { key: 'Mod--', run: () => { editorZoomRef.current(-1); return true; } },
       { key: 'Mod-0', run: () => { editorZoomRef.current('reset'); return true; } },
-      {
-        // Maziar: SyncTeX forward search — show the cursor's position in the PDF.
-        key: 'Mod-Shift-j',
-        run: () => {
-          forwardSyncRef.current();
-          return true;
-        }
-      },
       {
         key: 'Mod-Space',
         run: () => {
@@ -1741,9 +1768,11 @@ export default function EditorPage() {
             const pdfLine = !selection.empty && pdfUrlRef.current
               ? view.state.doc.lineAt(selection.from).number : undefined;
             const select = selectableBlocks(view.state, position);
-            if (!block && !comment && !pdfLine && !select.length) return false;
+            // With text selected: Ask AI (rewrite it — AskAIWindow).
+            const askAI = !selection.empty && askAIAllowedRef.current && Boolean(quote.trim());
+            if (!block && !comment && !pdfLine && !select.length && !askAI) return false;
             event.preventDefault();
-            const items = [block, comment, pdfLine].filter(Boolean).length + select.length;
+            const items = [block, comment, pdfLine, askAI].filter(Boolean).length + select.length;
             setPreviewMenu({
               x: Math.min(event.clientX, Math.max(0, window.innerWidth - 220)),
               y: Math.min(event.clientY, Math.max(0, window.innerHeight - (18 + 36 * items))),
@@ -1751,7 +1780,8 @@ export default function EditorPage() {
               kind: block?.kind,
               comment,
               pdfLine,
-              select
+              select,
+              askAI
             });
             return true;
           }
@@ -1769,6 +1799,7 @@ export default function EditorPage() {
         autocompletion({ override: [latexCompletionSource, projectCompletions] }),
         updateListener,
         keymapExtension,
+        shortcutCompartment.of(shortcutKeymap(loadShortcuts(), shortcutActionsRef)),
         inlineChatExtension(
           (view, lineNumber) => inlineChatRef.current(view, lineNumber),
           (view, id, apply) => inlineChatDecideRef.current(view, id, apply)
@@ -2200,9 +2231,67 @@ export default function EditorPage() {
     updateSuggestionPosition();
   }, [columnSizes, editorSplit, updateSuggestionPosition]);
 
+  // Settings → Shortcuts: what each changeable shortcut does (read through a ref by the keymap).
+  const chatShortcut = (view: EditorView, trigger: ChatTrigger) => {
+    if (isGuest) { setStatus(t('Inline chat works on the computer that owns this project.')); return true; }
+    return startCommentLine(view, `${chatPrefixes()[trigger]} `, false);
+  };
+  const openAskAI = (view: EditorView) => {
+    if (isGuest) { setStatus(t('Ask AI works on the computer that owns this project.')); return; }
+    const { from, to } = view.state.selection.main;
+    const text = view.state.sliceDoc(from, to);
+    if (!text.trim()) { setStatus(t('Select some text first, then Ask AI.')); return; }
+    setAskAI({
+      text, from, to, file: activePathRef.current || '',
+      before: view.state.sliceDoc(Math.max(0, from - 1500), from),
+      after: view.state.sliceDoc(to, Math.min(view.state.doc.length, to + 1500))
+    });
+  };
+  askAIAllowedRef.current = !isGuest;
+  openAskAIRef.current = openAskAI;
+  shortcutActionsRef.current = {
+    save: () => { saveActiveFileRef.current(); return true; },
+    toggleComment: (view) => toggleComment(view),
+    forwardSync: () => { forwardSyncRef.current(); return true; },
+    commentMenu: (view) => startCommentLine(view, '%%', true),
+    askAgent: (view) => chatShortcut(view, 'ai'),
+    askChat: (view) => chatShortcut(view, 'chat'),
+    askGpt: (view) => chatShortcut(view, 'chatgpt'),
+    askAI: (view) => { openAskAI(view); return true; }
+  };
+  /** Ask AI → Replace text: puts the rewritten text where the selection was (if that text is still there). */
+  const replaceAskAI = (request: AskAIRequest, text: string) => {
+    const view = cmViewRef.current;
+    if (!view || (activePathRef.current || '') !== request.file) return t('Another file is open now. Copy the text instead.');
+    if (view.state.readOnly) return t('This file can’t be changed here.');
+    let { from, to } = request;
+    if (to > view.state.doc.length || view.state.sliceDoc(from, to) !== request.text) {
+      const doc = view.state.doc.toString();
+      const at = doc.indexOf(request.text);
+      if (at < 0 || doc.indexOf(request.text, at + 1) >= 0) return t('The selected text has changed since. Copy the text instead.');
+      from = at;
+      to = at + request.text.length;
+    }
+    view.dispatch({
+      changes: { from, to, insert: text },
+      selection: { anchor: from, head: from + text.length },
+      scrollIntoView: true,
+      userEvent: 'input.ai'
+    });
+    view.focus();
+    setStatus(t('Replaced the selected text.'));
+    return '';
+  };
+
+  useEffect(() => {
+    cmViewRef.current?.dispatch({ effects: shortcutCompartment.reconfigure(shortcutKeymap(shortcuts, shortcutActionsRef)) });
+  }, [shortcuts, shortcutCompartment]);
+  // Settings → Comments changed the chat prefixes: an empty update redraws the chat lines.
+  useEffect(() => onChatPrefixesChange(() => cmViewRef.current?.dispatch({})), []);
+
   inlineChatRef.current = (view, lineNumber) => {
     if (isGuest) {
-      setStatus(t('%%%chat: works on the computer that owns this project.'));
+      setStatus(t('Inline chat works on the computer that owns this project.'));
       return false;
     }
     const line = view.state.doc.line(lineNumber);
@@ -2212,8 +2301,8 @@ export default function EditorPage() {
     const indent = line.text.match(/^\s*/)?.[0] ?? '';
     const question = chatQuestion(line.text);
     if (!question) return false;
-    // %%%chat: → the chatbot (AI & Models), %%%ai: → the agent (Claude Code), %%%chatgpt: → Codex.
-    const name = question.trigger;
+    // chatbot (AI & Models) / agent (Claude Code) / Codex; answers start with the prefix's ">" form.
+    const name = question.answer;
     const provider = triggerProvider[question.trigger];
     const id = newPendingId();
     view.dispatch({
@@ -2225,7 +2314,7 @@ export default function EditorPage() {
       const current = cmViewRef.current;
       const pending = current && findPending(current.state, id);
       if (!current || !pending) {
-        setStatus(t('The %%%chat: answer arrived after its line was removed or another file was opened.'));
+        setStatus(t('The chat answer arrived after its line was removed or another file was opened.'));
         return;
       }
       let reply = text;
@@ -2251,7 +2340,7 @@ export default function EditorPage() {
       .catch((error) => {
         let message = error instanceof Error ? error.message : String(error);
         try { message = JSON.parse(message).error ?? message; } catch {}
-        finish(`⚠ ${message}`, 'numenor');
+        finish(`⚠ ${message}`, ERROR_MARKER);
       });
     return true;
   };
@@ -7161,8 +7250,20 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                   view.focus();
                 }}>{t(item.label)}</button>
             ))}
+            {previewMenu.askAI && <button type="button" className="ctx-menu-item nm-ctx-ask-ai"
+              autoFocus={!previewMenu.comment && !previewMenu.kind && !previewMenu.pdfLine && !previewMenu.select?.length}
+              onClick={() => {
+                setPreviewMenu(null);
+                const view = cmViewRef.current;
+                if (view) openAskAIRef.current(view);
+              }}>✦ {t('Ask AI')}</button>}
           </div>
         </div>
+      )}
+      {askAI && (
+        <AskAIWindow request={askAI} canReplace={!viewOnly}
+          onReplace={(text) => replaceAskAI(askAI, text)}
+          onClose={() => { setAskAI(null); cmViewRef.current?.focus(); }} />
       )}
       {tableInsertPath && tableInsertPath === activePath && !viewOnly && (
         <div className="modal-backdrop" onClick={() => setTableInsertPath('')}>
@@ -7351,10 +7452,12 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                     {t(latexOptions[key])}
                   </label>
                 ))}
-                <LatexCommentHelp />
+                <p className="muted">{t('The comment rules (%%, headings, notes) and the inline chat commands are under Settings → Comments.')}</p>
               </fieldset>
               <CompilerSetup />
               </>}
+              {settingsTab === 'comments' && <CommentSettings />}
+              {settingsTab === 'shortcuts' && <ShortcutSettings shortcuts={shortcuts} onChange={updateShortcuts} />}
               {settingsTab === 'ai' && !isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
               {settingsTab === 'chat' && !isGuest && <InlineChatSettings />}
               {settingsTab === 'sync' && !isGuest && <GitSyncInfo />}

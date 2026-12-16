@@ -16,7 +16,7 @@ export default function GitSyncInfo() {
           <li>{t('Every project gets its own Git repository, wherever the project folder is (this computer, another folder or Google Drive).')}</li>
           <li>{t('Numenor creates the GitHub repository for you, private or public, and pushes after every save.')}</li>
           <li>{t('When you create or upload a project, Numenor asks: keep it on GitHub too? Private / Public / Not now.')}</li>
-          <li>{t('A public repository shows everything, including % comments, %%% notes and %%%chat: / %%%ai: conversations.')}</li>
+          <li>{t('A public repository shows everything, including % comments, %%% notes and inline chat (%%ai: …) conversations.')}</li>
         </ul>
       </details>
 

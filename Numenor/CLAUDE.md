@@ -138,6 +138,14 @@ scripts/bump-version.mjs
   are keyed by identity (`'owner'` / `'invite:<id>'`) via `colorForKey`, so the top-bar ring matches the cursor.
 - The editor polls `/api/projects/:id/stat` every 4 s to pick up files changed outside Numenor (Google Drive
   from another computer); with unsaved edits it asks instead of overwriting, and autosave pauses.
+- Inline chat commands (`%%?:`, `%%ai:`, `%%gpt:`) are configurable (Settings → Comments,
+  `latex/chatPrefixes.ts`, localStorage); always match chat lines through `chatPatterns()`, never a fixed regex —
+  the old `%%%chat:`/`%%%ai:`/`%%%chatgpt:` must keep working. Settings → Shortcuts (`app/shortcuts.ts`) feeds a
+  `Prec.highest` keymap compartment in EditorPage; Save, Mod-/ and Mod-Shift-J live there, not in the static keymap.
+- AI calls name a task (`providerCompletion(payload, signal, task)`, `callOpenAICompatible({ task })`,
+  `activeChatModel(task)`; ids in `services/ai/providers.js` `aiTasks`) so Settings → AI & Models → "Model for
+  each task" can route it. Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
+  `app/AskAIWindow.tsx`).
 - Cmd/Ctrl+F searches the pane clicked last: CodeMirror's panel (themed in theme.css) or the PDF
   (`PdfViewer.find`, highlights as page-relative percentages so they survive zoom).
 

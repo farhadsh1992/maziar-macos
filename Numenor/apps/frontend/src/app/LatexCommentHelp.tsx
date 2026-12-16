@@ -1,12 +1,15 @@
 import { useTranslation } from 'react-i18next';
+import { answerMarker, chatPrefixes } from '../latex/chatPrefixes';
 
-// Maziar: Settings → Editor / LaTeX: a reminder of the % comment rules and of the editor's suggestions.
+// Maziar: Settings → Comments: a reminder of the % comment rules and of the editor's suggestions.
 const colors: [string, string][] = [['g', 'green'], ['r', 'red'], ['b', 'blue'], ['p', 'purple'], ['o', 'orange']];
 
-export function LatexCommentHelp() {
+export function LatexCommentHelp({ open = false }: { open?: boolean }) {
   const { t } = useTranslation();
+  const p = chatPrefixes();
+  const prefixList = `${p.chat}, ${p.ai}, ${p.chatgpt}`;
   return (
-    <details className="nm-comment-help">
+    <details className="nm-comment-help" open={open}>
       <summary>{t('Comment rules (%) and suggestions')}</summary>
       <p className="muted">{t('Comments are never printed in the PDF.')}</p>
       <table>
@@ -20,8 +23,11 @@ export function LatexCommentHelp() {
             <td>{t('Note: from %%% to the end of the line is shown in bold green. Can go anywhere on a line.')}</td>
           </tr>
           <tr>
-            <td><code>%%%chat: …</code><br /><code>%%%ai: …</code><br /><code>%%%chatgpt: …</code></td>
-            <td>{t('Ask an AI right here and press Enter: %%%chat: the chatbot (AI & Models), %%%ai: the agent (Claude Code), %%%chatgpt: ChatGPT (Codex). The answer appears below as %%%chat> / %%%ai> / %%%chatgpt> lines. See Settings → Inline chat.')}</td>
+            <td><code>{p.chat} …</code><br /><code>{p.ai} …</code><br /><code>{p.chatgpt} …</code></td>
+            <td>{t('Ask an AI right here and press Enter: {{chat}} the chatbot (AI & Models), {{ai}} the agent (Claude Code), {{gpt}} ChatGPT (Codex). The answer appears below as {{answers}} lines. Change these commands above; see also Settings → Inline chat.', {
+              chat: p.chat, ai: p.ai, gpt: p.chatgpt,
+              answers: [p.chat, p.ai, p.chatgpt].map(answerMarker).join(' / '), interpolation: { escapeValue: false }
+            })}</td>
           </tr>
           <tr>
             <td><code>%%h1/g&gt; Title</code></td>
@@ -40,7 +46,7 @@ export function LatexCommentHelp() {
       </p>
       <p className="nm-ch-sub">{t('Suggestions while typing')}</p>
       <ul>
-        <li><code>%%</code> / <code>%%%</code> — {t('lists the chat prefixes (%%%chat:, %%%ai:, %%%chatgpt:), every heading marker and the %%% note.')}</li>
+        <li><code>%%</code> / <code>%%%</code> — {t('lists the chat commands ({{list}}), every heading marker and the %%% note. The Comment rules shortcut (Settings → Shortcuts, ⌘. by default) does the same.', { list: prefixList, interpolation: { escapeValue: false } })}</li>
         <li><code>\ref{'{'}</code>, <code>\eqref{'{'}</code>, <code>\cref{'{'}</code> … — {t('the labels of all project files.')}</li>
         <li><code>\cite{'{'}</code>, <code>\citep{'{'}</code>, <code>\citet{'{'}</code> … — {t('the keys of the project’s .bib files, also after a comma.')}</li>
         <li><code>\label{'{'}</code> — {t('a name from where it stands: fig:, tab:, eq: or sec: plus words of the caption or heading.')}</li>

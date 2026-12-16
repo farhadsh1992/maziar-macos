@@ -76,7 +76,7 @@ Output ONLY the complete LaTeX file content. No explanations, no markdown fences
  */
 async function applyTransferLegacy(state) {
 
-  const llm = activeChatModel();
+  const llm = activeChatModel('transfer');
 
   const prompt = buildTransferPrompt(state);
   const response = await llm.invoke([{ role: 'user', content: prompt }]);
@@ -99,7 +99,7 @@ async function applyTransferLegacy(state) {
  */
 async function applyTransferMineru(state) {
 
-  const llm = activeChatModel();
+  const llm = activeChatModel('transfer');
 
   const prompt = buildMineruTransferPrompt(state);
   const response = await llm.invoke([{ role: 'user', content: prompt }]);

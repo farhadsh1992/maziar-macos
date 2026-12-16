@@ -56,16 +56,26 @@ but it runs perfectly well on its own.
 - **PDF right-click menu** — **Translate** (the selected text, with the AI model from Settings → AI & Models;
   pick the language in the popup, remembered), **Copy**, **Show in editor**.
   Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
-- **Inline chat (`%%%chat:`, `%%%ai:`, `%%%chatgpt:`)** — on a line of a `.tex` file type a prefix and your
-  question, then press Enter. The prefix says who answers: `%%%chat:` the chatbot (the AI & Models provider:
-  local model, Apple, Ollama, OpenAI-compatible, Gemini), `%%%ai:` the agent (Claude Code with your own Claude
-  account; it can read the project's files), `%%%chatgpt:` the ChatGPT worker (the Codex CLI with your own ChatGPT
-  account). The answer appears below as `%%%chat>` / `%%%ai>` / `%%%chatgpt>` comment lines, so the document
-  still compiles. Ask for a change ("change all subsections into sections") and it proposes the edits with
-  **Yes** / **No** buttons: Yes applies them, and either way the conversation is removed. A question line typed
-  right under an answer follows up on it. Typing `%%` suggests the prefixes. Shift+Enter makes a normal new line.
-  Settings → **Inline chat** shows whether Claude Code and Codex are installed and signed in. Only on the
-  computer that owns the project.
+- **Inline chat (`%%?:`, `%%ai:`, `%%gpt:`)** — on a line of a `.tex` file type a command and your
+  question, then press Enter. The command says who answers: `%%?:` the chatbot (the model set for it in AI &
+  Models: local model, Apple, Ollama, OpenAI-compatible, Gemini — or Claude Code / Codex), `%%ai:` the agent
+  (Claude Code with your own Claude account; it can read the project's files), `%%gpt:` the ChatGPT worker (the
+  Codex CLI with your own ChatGPT account). The answer appears below as `%%?>` / `%%ai>` / `%%gpt>` comment
+  lines, so the document still compiles. Ask for a change ("change all subsections into sections") and it
+  proposes the edits with **Yes** / **No** buttons: Yes applies them, and either way the conversation is removed.
+  A question line typed right under an answer follows up on it. Typing `%%` suggests the commands. Shift+Enter
+  makes a normal new line. **Settings → Comments** changes the commands (each starts with `%%` and ends with a
+  colon); the older `%%%chat:`, `%%%ai:`, `%%%chatgpt:` keep working. Settings → **Inline chat** shows whether
+  Claude Code and Codex are installed and signed in. Only on the computer that owns the project.
+- **Ask AI on selected text** — select text in the editor, right-click → **Ask AI** (or Cmd/Ctrl + Shift + I).
+  A window shows the AI's rewrite, which you can edit, then **Copy**, **Replace text** (puts it in place of the
+  selection) or **Rewrite** (again, optionally with an extra instruction such as "shorter"). The model and the
+  instructions (default: a clear, professional academic style that keeps LaTeX commands, citations and math)
+  are set in **Settings → AI & Models**. Only on the computer that owns the project.
+- **Keyboard shortcuts** — **Settings → Shortcuts** changes them: Comment rules (Cmd/Ctrl + . — starts a `%%`
+  comment and lists the comment rules), ask the agent (Cmd/Ctrl + I — starts a `%%ai:` line), ask the chatbot /
+  ChatGPT (no key by default), Ask AI (Cmd/Ctrl + Shift + I), Save, comment lines, and Show in PDF. Saved per
+  browser.
 - **Select a whole block** — right-click inside a table, equation, figure or (sub)section in the editor →
   **Select Table / Equation / Figure / Section** selects all of it (every enclosing section level is offered).
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with
@@ -93,8 +103,8 @@ but it runs perfectly well on its own.
   table, and note styling, equation and table folds and previews, and the Outline independently.
   Comment headings such as `%%h1/g> Experiments` support sizes `h1` through `h5` and green, red,
   blue, purple, and orange (`g`, `r`, `b`, `p`, `o`). Use `%%h2/>` for the normal editor text color.
-  The same settings page has a **Comment rules (%) and suggestions** box that sums these rules up.
-- **Suggestions while typing** — `%%` lists every heading marker and the `%%%` note; `\ref{` (and `\eqref`,
+  **Numenor Settings → Comments** sums these rules up, next to the inline chat commands.
+- **Suggestions while typing** — `%%` lists the inline chat commands, every heading marker and the `%%%` note; `\ref{` (and `\eqref`,
   `\cref`, …) lists the labels of all project files; `\cite{` (and `\citep`, `\citet`, …, also after a comma)
   lists the keys of the project's `.bib` files with author and year; `\label{` proposes a name from its place
   (`fig:`, `tab:`, `eq:`, `sec:` plus words of the caption or heading); `\includegraphics{`, `\input{`, `\include{`
@@ -103,6 +113,9 @@ but it runs perfectly well on its own.
   in the editor toolbar to open **Chat**. AI starts Off. Choose a managed Qwen3 model, Apple's system model, Ollama, an OpenAI-compatible endpoint
   such as a llama.cpp server, or Gemini. Provider selection and remote connection tests are explicit.
   Credentials are stored in macOS Keychain. Re-enter credentials from older Numenor releases here.
+  **Model for each task** lets each part of Numenor use its own model (Ask AI, the inline chatbot, the AI chat
+  and agent, search and translation, figures, template transfer); by default each follows the active provider.
+  Ask AI and the inline chatbot can also use Claude Code or Codex.
 - **Managed models** — on Apple Silicon with macOS 14+, **Download & Install** prepares the pinned
   [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) and verifies a Qwen3
   GGUF model before installation. Files live in Application Support. The catalog lists download size.
@@ -201,7 +214,7 @@ Set these as environment variables before `npm start` (all optional):
 | `NUMENOR_STATE_DIR` | Where per-computer sharing state lives (`invites.json`, `shared-with-me.json`); default: the data folder |
 | `NUMENOR_OWNER_NAME` | Your name in project history (default: `Owner`) |
 | `NUMENOR_UPDATE_REPO` | GitHub repository updates come from (default `farhadsh1992/numenor`) |
-| `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI` | Paths to the `claude` / `codex` command-line tools for `%%%chat:` (default: found automatically) |
+| `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI` | Paths to the `claude` / `codex` command-line tools for inline chat and Ask AI (default: found automatically) |
 | `NUMENOR_SUPERVISED` | `1` = after an update, exit with code 75 and let the app running Numenor (Maziar) restart it |
 
 The AI endpoint, key and model can also be entered in the Settings panel in the browser. Older

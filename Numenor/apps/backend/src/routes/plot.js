@@ -38,7 +38,7 @@ export function registerPlotRoutes(fastify) {
     let lastError = '';
     const maxRetries = Math.min(5, Math.max(0, Number(retries ?? 2)));
     for (let attempt = 0; attempt <= maxRetries; attempt += 1) {
-      const codeRes = await callOpenAICompatible({
+      const codeRes = await callOpenAICompatible({ task: 'figures',
         messages: [
           { role: 'system', content: baseSystem },
           { role: 'user', content: buildUser(prompt, lastError, plotCode) }

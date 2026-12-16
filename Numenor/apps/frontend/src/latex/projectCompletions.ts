@@ -1,5 +1,5 @@
 // Maziar: project-aware suggestions in the editor (CodeMirror autocompletion source).
-//   %% / %%%    → the chat prefixes (%%%chat:, %%%ai:, %%%chatgpt: — latex/inlineChat.ts), the comment-heading
+//   %% / %%%    → the chat prefixes (%%?:, %%ai:, %%gpt: by default — latex/chatPrefixes.ts), the comment-heading
 //                 and note markers (%%h1/g> … %%h5/o>, %%h2/>, %%%), see LatexCommentHelp.
 //   \ref{  \eqref{  \autoref{  \cref{ …   → the \label{…} names found in the project's .tex/.txt files.
 //   \cite{  \citep{  \citet{  \parencite{ … (after a comma too) → the keys of the project's .bib files.
@@ -9,6 +9,7 @@
 //               and opens the next list, so a path is completed step by step.
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
+import { chatPrefixes } from './chatPrefixes';
 
 export interface ProjectCompletionData {
   /** Files and folders of the project (paths relative to the project root). */
@@ -52,15 +53,17 @@ function uncommentText(text: string) {
 function commentMarkers(context: CompletionContext): CompletionResult | null {
   const line = context.state.doc.lineAt(context.pos);
   const before = line.text.slice(0, context.pos - line.from);
-  const m = /^(\s*)(%%%?[A-Za-z0-9/]*)$/.exec(before);
+  // Any characters a chat prefix may use (Settings → Comments), not just letters.
+  const m = /^(\s*)(%%[^\s\\{}>]*)$/.exec(before);
   if (!m) return null;
   const from = line.from + m[1].length;
+  const prefixes = chatPrefixes();
   const options: Completion[] = [
-    { label: '%%%ai:', detail: 'ask the agent (Claude Code)', apply: '%%%ai: ', type: 'function', boost: 5,
+    { label: prefixes.ai, detail: 'ask the agent (Claude Code)', apply: `${prefixes.ai} `, type: 'function', boost: 5,
       info: 'Ask the agent — Claude Code with your Claude account; it can read the project. Type the question and press Enter; the answer appears below. Ask for a change to get Yes / No buttons.' },
-    { label: '%%%chat:', detail: 'ask the chatbot (AI & Models)', apply: '%%%chat: ', type: 'function', boost: 4,
-      info: 'Ask the chatbot chosen in Settings → AI & Models (local model, Apple, Ollama, OpenAI-compatible, Gemini). Type the question and press Enter.' },
-    { label: '%%%chatgpt:', detail: 'ask ChatGPT (Codex)', apply: '%%%chatgpt: ', type: 'function', boost: 3,
+    { label: prefixes.chat, detail: 'ask the chatbot (AI & Models)', apply: `${prefixes.chat} `, type: 'function', boost: 4,
+      info: 'Ask the chatbot set in Settings → AI & Models (local model, Apple, Ollama, OpenAI-compatible, Gemini). Type the question and press Enter.' },
+    { label: prefixes.chatgpt, detail: 'ask ChatGPT (Codex)', apply: `${prefixes.chatgpt} `, type: 'function', boost: 3,
       info: 'Ask the ChatGPT worker — the Codex CLI with your ChatGPT account. Type the question and press Enter.' },
     { label: '%%%', detail: 'note, shown bold green', apply: '%%% ', type: 'text', boost: 2,
       info: 'A note that stands out: everything from %%% to the end of the line is shown in bold green. Can go anywhere on a line.' }
@@ -78,7 +81,7 @@ function commentMarkers(context: CompletionContext): CompletionResult | null {
       });
     }
   }
-  return { from, options, validFor: /^%%%?[A-Za-z0-9/]*$/ };
+  return { from, options, validFor: /^%%[^\s\\{}>]*$/ };
 }
 
 // ---- project scan (labels and bib keys), cached for a few seconds ----

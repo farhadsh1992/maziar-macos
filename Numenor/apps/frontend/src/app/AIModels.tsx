@@ -1,6 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { aiAction, getAIStatus, type AIModel, type AIProvider, type AIStatus, type RemoteAIProvider } from '../api/client';
+import {
+  aiAction, getAIStatus, getInlineChat, inlineChatSettings,
+  type AIModel, type AIProvider, type AIStatus, type AITask, type AITaskProvider, type InlineChatStatus, type RemoteAIProvider
+} from '../api/client';
+import { chatPrefixes } from '../latex/chatPrefixes';
 
 const providerNames: Record<AIProvider, string> = {
   off: 'Off', local: 'Local models', apple: 'Apple Foundation Models', ollama: 'Ollama endpoint',
@@ -165,6 +169,7 @@ export default function AIModels({ status, onUpdate }: { status?: AIStatus; onUp
   const installing = Boolean(progress && ['checking', 'runtime', 'model', 'verifying'].includes(progress.phase));
   const activeModel = status.active === 'local' ? status.catalog.find((item) => item.id === status.local && item.installed) : undefined;
   return (
+    <>
     <fieldset className="nm-ai-settings">
       <legend>{t('AI & Models')}</legend>
       <p>{t('Active provider')}: <strong>{t(providerNames[status.active])}{activeModel && ` · ${activeModel.name}`}</strong></p>
@@ -266,6 +271,115 @@ export default function AIModels({ status, onUpdate }: { status?: AIStatus; onUp
         </div>
       )}
       {(message || status.lastError) && <p role="alert">{message || status.lastError}</p>}
+    </fieldset>
+    <TaskModels status={status} onUpdate={onUpdate} />
+    <AskAISettings />
+    </>
+  );
+}
+
+// ── Model for each task: a task can use another provider than the active one (backend providers.js). ──
+const taskList: { id: AITask; label: string; note: string; cli?: boolean }[] = [
+  { id: 'askAI', label: 'Ask AI (selected text)', note: 'Right-click selected text → Ask AI, or its shortcut.', cli: true },
+  { id: 'chat', label: 'Inline chatbot', note: 'The chatbot command line in a .tex file.', cli: true },
+  { id: 'assistant', label: 'AI chat & agent', note: 'The AI chat window, the project agent and AI suggestions while typing.' },
+  { id: 'llm', label: 'Search & translation', note: 'arXiv search, summaries and translating text in the PDF.' },
+  { id: 'figures', label: 'Figures & images', note: 'Image to LaTeX and plots from tables.' },
+  { id: 'transfer', label: 'Template transfer', note: 'Moving a paper to another conference template.' }
+];
+
+function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status: AIStatus) => void }) {
+  const { t } = useTranslation();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  const localModel = status.catalog.find((item) => item.id === status.local && item.installed);
+  const options: { value: AITaskProvider; label: string; ready: boolean; cli?: boolean }[] = [
+    { value: 'local', label: localModel ? `${t('Local model')} · ${localModel.name}` : t('Local model (choose one above first)'), ready: Boolean(localModel) },
+    { value: 'apple', label: t('Apple Foundation Models'), ready: status.apple === 'available' || status.active === 'apple' },
+    ...(['ollama', 'openai', 'gemini'] as RemoteAIProvider[]).map((provider) => ({
+      value: provider as AITaskProvider,
+      label: status.remote[provider]?.model ? `${t(providerNames[provider])} · ${status.remote[provider]?.model}` : `${t(providerNames[provider])} (${t('not set up')})`,
+      ready: Boolean(status.remote[provider]?.model)
+    })),
+    { value: 'claude', label: t('Claude Code (your Claude account)'), ready: true, cli: true },
+    { value: 'codex', label: t('Codex (your ChatGPT account)'), ready: true, cli: true }
+  ];
+  const activeName = status.active === 'off' ? t('AI Off') : t(providerNames[status.active]);
+  return (
+    <fieldset className="nm-ai-settings nm-ai-tasks">
+      <legend>{t('Model for each task')}</legend>
+      <p className="muted">{t('Each part of Numenor can use its own model. “Active provider” follows the choice above.')}</p>
+      <table className="nm-ai-task-table">
+        <tbody>
+          {taskList.map((task) => {
+            const value = status.tasks?.[task.id] ?? '';
+            return (
+              <tr key={task.id}>
+                <td>
+                  <strong>{t(task.label)}</strong>{task.id === 'chat' && <> <code>{chatPrefixes().chat}</code></>}
+                  <div className="muted">{t(task.note)}</div>
+                </td>
+                <td>
+                  <select className="input" aria-label={t(task.label)} value={value} disabled={busy} onChange={async (event) => {
+                    setBusy(true);
+                    setMessage('');
+                    try { onUpdate(await aiAction('task', { task: task.id, provider: event.target.value })); }
+                    catch (error) { setMessage(errorMessage(error)); }
+                    finally { setBusy(false); }
+                  }}>
+                    <option value="">{t('Active provider')} ({activeName})</option>
+                    {options.filter((option) => !option.cli || task.cli).map((option) => (
+                      <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
+                    ))}
+                  </select>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {message && <p role="alert">{message}</p>}
+    </fieldset>
+  );
+}
+
+// ── Ask AI: the instructions used for selected text (stored with the inline chat settings on the server). ──
+function AskAISettings() {
+  const { t } = useTranslation();
+  const [chat, setChat] = useState<InlineChatStatus>();
+  const [prompt, setPrompt] = useState('');
+  const [message, setMessage] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    getInlineChat().then((value) => { setChat(value); setPrompt(value.askAIPrompt); }).catch((error) => setMessage(errorMessage(error)));
+  }, []);
+  const save = async (value: string) => {
+    setBusy(true);
+    setMessage('');
+    try {
+      const next = await inlineChatSettings({ askAIPrompt: value });
+      setChat(next);
+      setPrompt(next.askAIPrompt);
+      setMessage(t('Saved.'));
+    } catch (error) { setMessage(errorMessage(error)); }
+    finally { setBusy(false); }
+  };
+  return (
+    <fieldset className="nm-ai-settings nm-ask-ai-settings">
+      <legend>{t('Ask AI')}</legend>
+      <p className="muted">{t('Select text in the editor, right-click and choose Ask AI (or use its shortcut): the AI rewrites it following these instructions, and you can edit, copy or replace it. The model is set under “Ask AI (selected text)” above.')}</p>
+      {!chat ? <p role="status">{message || t('Loading…')}</p> : <>
+        <label className="field">{t('Instructions (system prompt)')}
+          <textarea className="input nm-ask-ai-prompt" rows={4} value={prompt} disabled={busy}
+            onChange={(event) => { setPrompt(event.target.value); setMessage(''); }} />
+        </label>
+        <div className="nm-ai-actions">
+          <button type="button" className="btn" disabled={busy || prompt.trim() === chat.askAIPrompt} onClick={() => save(prompt)}>{t('Save instructions')}</button>
+          <button type="button" className="btn ghost" disabled={busy || chat.askAIPrompt === chat.defaultAskAIPrompt}
+            onClick={() => save('')}>{t('Use default (professional style)')}</button>
+        </div>
+        {message && <p role="status">{message}</p>}
+      </>}
     </fieldset>
   );
 }

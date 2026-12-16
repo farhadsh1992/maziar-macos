@@ -1,6 +1,8 @@
-// "%%%chat:" in the editor: a one-line question typed into a .tex file, answered below it as %%%-comments.
-// The answer comes from the provider chosen in Settings → Inline chat:
-//   ai     — the provider chosen in AI & Models (local model, Apple, Ollama, OpenAI-compatible, Gemini)
+// Inline chat in the editor: a one-line question typed into a .tex file ("%%?:", "%%ai:", "%%gpt:" by default —
+// the prefixes are set in Settings → Comments), answered below it as comment lines. Also "Ask AI" on selected
+// text (rewriteSelection below). Who answers:
+//   ai     — the provider set for the task in AI & Models (local model, Apple, Ollama, OpenAI-compatible, Gemini,
+//            or Claude Code / Codex when "Model for each task" says so)
 //   claude — the Claude Code CLI (`claude`), signed in with the user's own Claude account
 //   codex  — the Codex CLI (`codex`), signed in with the user's own ChatGPT account
 // The CLIs run on this computer only (the /api/ai routes are local-only), never with write access: Claude Code
@@ -11,13 +13,15 @@ import { constants, promises as fs } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { aiDirectory, atomicJSON } from './storage.js';
-import { providerCompletion } from './providers.js';
+import { providerCompletion, taskProvider } from './providers.js';
 
 const settingsFile = path.join(aiDirectory, 'inline-chat.json');
 const chatProviders = ['ai', 'claude', 'codex'];
 const cliNames = { claude: 'claude', codex: 'codex' };
 const envOverride = { claude: 'NUMENOR_CLAUDE_CLI', codex: 'NUMENOR_CODEX_CLI' };
-const defaults = { provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '' };
+export const DEFAULT_ASK_AI_PROMPT = 'Rewrite the selected text in a clear, professional academic style. Keep its meaning, '
+  + 'and keep every LaTeX command, citation, reference, label and math exactly as it is.';
+const defaults = { provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '', askAIPrompt: DEFAULT_ASK_AI_PROMPT };
 const TIMEOUT_MS = 5 * 60 * 1000;
 
 let loaded;
@@ -32,7 +36,8 @@ async function readSettings() {
       provider: chatProviders.includes(stored.provider) ? stored.provider : defaults.provider,
       projectAccess: stored.projectAccess !== false,
       claudeModel: typeof stored.claudeModel === 'string' ? stored.claudeModel : '',
-      codexModel: typeof stored.codexModel === 'string' ? stored.codexModel : ''
+      codexModel: typeof stored.codexModel === 'string' ? stored.codexModel : '',
+      askAIPrompt: typeof stored.askAIPrompt === 'string' && stored.askAIPrompt.trim() ? stored.askAIPrompt : DEFAULT_ASK_AI_PROMPT
     };
   } catch { return { ...defaults }; }
 }
@@ -51,6 +56,11 @@ export async function setInlineChatSettings(input = {}) {
     const model = String(input[key]).trim();
     if (model.length > 120 || /[^\w.:\-/[\]]/.test(model)) throw new Error('Enter a model name like “sonnet” or “gpt-5”, or leave it blank.');
     next[key] = model;
+  }
+  if (input.askAIPrompt !== undefined) {
+    const prompt = String(input.askAIPrompt).trim();
+    if (prompt.length > 4000) throw new Error('Keep the Ask AI instructions under 4,000 characters.');
+    next.askAIPrompt = prompt || DEFAULT_ASK_AI_PROMPT;
   }
   await fs.mkdir(aiDirectory, { recursive: true, mode: 0o700 });
   await atomicJSON(settingsFile, next);
@@ -134,7 +144,10 @@ export async function getInlineChatStatus({ refresh = false } = {}) {
     status.claude = claude;
     status.codex = codex;
   }
-  return { ...(await settings()), claude: status.claude, codex: status.codex, running: running > 0 };
+  return {
+    ...(await settings()), defaultAskAIPrompt: DEFAULT_ASK_AI_PROMPT,
+    claude: status.claude, codex: status.codex, running: running > 0
+  };
 }
 
 function cleanTranscript(messages) {
@@ -149,9 +162,9 @@ function systemText({ file, context, projectAccess, tool, limit }) {
   const documentText = context ? context.slice(0, limit) : '';
   return [
     'You are a helpful assistant chatting with a LaTeX author inside the Numenor LaTeX editor.',
-    'The author typed the request on a "%%%chat:", "%%%ai:" or "%%%chatgpt:" line of their document; your reply is shown right below it as LaTeX comment lines.',
+    'The author typed the request on an inline-chat comment line of their document (such as "%%ai:"); your reply is shown right below it as LaTeX comment lines.',
     'Reply directly and concisely, in plain text (LaTeX code is fine when it helps). No Markdown headings, no tables in Markdown.',
-    'Do not start your lines with % or %%%: Numenor turns every line of your reply into a comment itself.',
+    'Do not start your lines with %: Numenor turns every line of your reply into a comment itself.',
     'Never edit any file yourself.',
     '',
     'If the author asks you to CHANGE the document (rename, replace, rewrite, fix, reformat, add or delete text, …), do not paste the changed text.',
@@ -172,7 +185,7 @@ function systemText({ file, context, projectAccess, tool, limit }) {
     '',
     file ? `The author is editing the file "${file}".` : '',
     tool && projectAccess ? 'Your working folder is the author’s project: you may read its files if that helps, but edits only apply to the file above.' : '',
-    documentText ? `The file's current text (the %%%chat conversation is marked where it is):\n<<<DOCUMENT\n${documentText}\nDOCUMENT>>>` : '',
+    documentText ? `The file's current text (the inline chat conversation is marked where it is):\n<<<DOCUMENT\n${documentText}\nDOCUMENT>>>` : '',
     documentText.length < (context?.length ?? 0) ? '(The file was cut off here because it is long.)' : ''
   ].filter((line) => line !== null && line !== undefined).join('\n').replace(/\n{3,}/g, '\n\n');
 }
@@ -247,12 +260,18 @@ export async function inlineChat({ messages, file, context, projectRoot, provide
   const config = await settings();
   const provider = chatProviders.includes(requested) ? requested : config.provider;
   const transcript = cleanTranscript(messages);
-  if (!transcript.length || transcript[transcript.length - 1].role !== 'user') throw new Error('Type a question after %%%chat:');
+  if (!transcript.length || transcript[transcript.length - 1].role !== 'user') throw new Error('Type a question after the chat prefix.');
   running++;
   try {
+    // The chatbot (%%?:) can be set to Claude Code or Codex in AI & Models → Model for each task.
+    let tool = provider;
     if (provider === 'ai') {
+      const chosen = await taskProvider('chat');
+      if (chosen === 'claude' || chosen === 'codex') tool = chosen;
+    }
+    if (tool === 'ai') {
       const system = systemText({ file, context, projectAccess: false, tool: false, limit: 40000 });
-      const result = await providerCompletion({ messages: [{ role: 'system', content: system }, ...transcript], temperature: 0.3 }, signal);
+      const result = await providerCompletion({ messages: [{ role: 'system', content: system }, ...transcript], temperature: 0.3 }, signal, 'chat');
       const answer = result.choices?.[0]?.message?.content;
       if (typeof answer !== 'string' || !answer.trim()) throw new Error('The AI provider did not return text.');
       return { provider, ...splitEdits(answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim()) };
@@ -261,13 +280,69 @@ export async function inlineChat({ messages, file, context, projectRoot, provide
     const prompt = transcriptPrompt(systemText({ file, context, projectAccess, tool: true, limit: 200000 }), transcript);
     const folder = await workFolder(projectRoot, projectAccess);
     try {
-      const answer = provider === 'claude'
+      const answer = tool === 'claude'
         ? await askClaude(prompt, { cwd: folder.cwd, projectAccess, model: config.claudeModel, signal })
         : await askCodex(prompt, { cwd: folder.cwd, model: config.codexModel, signal });
       return { provider, ...splitEdits(answer.trim()) };
     } finally {
       await folder.cleanup();
     }
+  } finally {
+    running--;
+  }
+}
+
+const fence = /^```[a-z]*\n?([\s\S]*?)\n?```$/i;
+
+/**
+ * "Ask AI" on selected text: rewrites `text` following the instructions saved in Settings → AI & Models
+ * (default: professional style), plus an optional one-off `instruction` from the Ask AI window.
+ * The provider is the one set for the "askAI" task. Returns { text, provider }.
+ */
+export async function rewriteSelection({ text, instruction, file, before, after }, signal) {
+  const config = await settings();
+  const selected = typeof text === 'string' ? text.slice(0, 40000) : '';
+  if (!selected.trim()) throw new Error('Select some text first.');
+  const extra = typeof instruction === 'string' ? instruction.trim().slice(0, 2000) : '';
+  const system = [
+    'You rewrite text for a LaTeX author inside the Numenor LaTeX editor.',
+    `Instructions: ${config.askAIPrompt}`,
+    extra ? `Additional instructions for this request: ${extra}` : '',
+    'Reply with the rewritten text only: no explanation, no introduction, no quotes around it, no Markdown code fences.',
+    'Keep it valid LaTeX for the place it comes from, and keep the same line-break style.',
+    file ? `The text comes from the file "${file}".` : ''
+  ].filter(Boolean).join('\n');
+  const surround = [
+    typeof before === 'string' && before.trim() ? `Text just before the selection (context, do not rewrite):\n${before.slice(-1500)}` : '',
+    typeof after === 'string' && after.trim() ? `Text just after the selection (context, do not rewrite):\n${after.slice(0, 1500)}` : ''
+  ].filter(Boolean).join('\n\n');
+  const user = `${surround ? `${surround}\n\n` : ''}Text to rewrite:\n<<<\n${selected}\n>>>`;
+  const provider = await taskProvider('askAI');
+  running++;
+  try {
+    let answer;
+    if (provider === 'claude' || provider === 'codex') {
+      const folder = await workFolder('', false);
+      try {
+        const prompt = `${system}\n\n${user}`;
+        answer = provider === 'claude'
+          ? await askClaude(prompt, { cwd: folder.cwd, projectAccess: false, model: config.claudeModel, signal })
+          : await askCodex(prompt, { cwd: folder.cwd, model: config.codexModel, signal });
+      } finally {
+        await folder.cleanup();
+      }
+    } else {
+      const result = await providerCompletion({
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.4
+      }, signal, 'askAI');
+      answer = result.choices?.[0]?.message?.content;
+    }
+    if (typeof answer !== 'string' || !answer.trim()) throw new Error('The AI provider did not return text.');
+    let clean = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    const fenced = clean.match(fence);
+    if (fenced) clean = fenced[1].trim();
+    clean = clean.replace(/^<<<\n?/, '').replace(/\n?>>>$/, '');
+    return { provider, text: clean };
   } finally {
     running--;
   }

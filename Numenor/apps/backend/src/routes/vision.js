@@ -78,7 +78,7 @@ export function registerVisionRoutes(fastify) {
       }
     ];
 
-    const result = await callOpenAICompatible({
+    const result = await callOpenAICompatible({ task: 'figures',
       messages,
     });
 

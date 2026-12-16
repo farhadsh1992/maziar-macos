@@ -3526,3 +3526,27 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   border-color: var(--nm-line);
   box-shadow: inset 0 2px var(--nm-gold-text);
 }
+
+/* Settings → Shortcuts (ShortcutSettings.tsx), Comments (CommentSettings.tsx), AI & Models task table, Ask AI window. */
+.nm-shortcuts-table, .nm-ai-task-table, .nm-prefix-table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.nm-shortcuts-table td, .nm-ai-task-table td, .nm-prefix-table td { padding: 6px; vertical-align: top; border-bottom: 1px solid var(--nm-line); }
+.nm-shortcuts-table .muted, .nm-ai-task-table .muted, .nm-prefix-table .muted { font-size: 11.5px; margin-top: 2px; }
+.nm-shortcut-key { white-space: nowrap; width: 1%; text-align: center; }
+.nm-shortcut-actions { white-space: nowrap; width: 1%; }
+.nm-shortcut-actions .btn + .btn { margin-left: 4px; }
+.nm-shortcuts kbd, .nm-shortcuts-table kbd {
+  display: inline-block; min-width: 22px; padding: 2px 7px; border: 1px solid var(--nm-line); border-radius: 5px;
+  background: var(--nm-pane); font-family: ui-monospace, Menlo, monospace; font-size: 12px; box-shadow: 0 1px 0 var(--nm-line);
+}
+.nm-shortcut-recording { color: var(--nm-gold-text); font-weight: 650; }
+.nm-shortcuts-fixed td:first-child { width: auto; }
+.nm-ai-task-table td:last-child { width: 46%; }
+.nm-ai-task-table select { width: 100%; }
+.nm-prefix-table td:first-child { width: 1%; white-space: nowrap; }
+.nm-prefix-input { width: 9em; font-family: ui-monospace, Menlo, monospace; }
+.nm-ask-ai-prompt { width: 100%; resize: vertical; font: inherit; }
+.nm-ask-ai { width: min(720px, 94vw); }
+.nm-ask-ai .nm-ask-ai-result { width: 100%; resize: vertical; font-family: ui-monospace, Menlo, monospace; font-size: 12.5px; line-height: 1.45; }
+.nm-ask-ai-original summary { cursor: pointer; font-size: 12.5px; }
+.nm-ask-ai-original pre { max-height: 160px; overflow: auto; white-space: pre-wrap; font-size: 12px; margin: 6px 0 10px; }
+.nm-ctx-ask-ai { font-weight: 650; }

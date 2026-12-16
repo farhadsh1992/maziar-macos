@@ -1023,8 +1023,12 @@ export type RemoteAIProvider = 'ollama' | 'openai' | 'gemini';
 export type AIModel = {
   id: string; name: string; bytes: number; license: string; role: string; quantization: string; installed: boolean;
 };
+/** Settings → AI & Models → Model for each task (backend services/ai/providers.js aiTasks). */
+export type AITask = 'chat' | 'askAI' | 'assistant' | 'llm' | 'figures' | 'transfer';
+export type AITaskProvider = Exclude<AIProvider, 'off'> | 'claude' | 'codex';
 export type AIStatus = {
   active: AIProvider; local: string; apple: string; generating: boolean; lastError: string;
+  tasks?: Partial<Record<AITask, AITaskProvider>>;
   remote: Partial<Record<RemoteAIProvider, { endpoint: string; model: string }>>;
   catalog: AIModel[];
   localStatus: {
@@ -1038,16 +1042,22 @@ export function aiAction<T = AIStatus>(action: string, fields: object = {}) {
   return request<T>('/api/ai/action', { method: 'POST', body: JSON.stringify({ action, ...fields }) });
 }
 
-// "%%%chat:" lines in the editor — see latex/inlineChat.ts and backend services/ai/inlineChat.js.
+// Inline chat lines ("%%ai: …") in the editor — see latex/inlineChat.ts and backend services/ai/inlineChat.js.
 export type InlineChatTool = { installed: boolean; signedIn: boolean; path: string; detail: string };
 export type InlineChatStatus = {
   provider: 'ai' | 'claude' | 'codex'; projectAccess: boolean; claudeModel: string; codexModel: string;
+  askAIPrompt: string; defaultAskAIPrompt: string;
   claude: InlineChatTool; codex: InlineChatTool; running: boolean;
 };
 export function getInlineChat() { return request<InlineChatStatus>('/api/ai/chat'); }
-export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel'>> & { check?: boolean }) {
+export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'askAIPrompt'>> & { check?: boolean }) {
   return request<InlineChatStatus>('/api/ai/chat/settings', { method: 'POST', body: JSON.stringify(fields) });
 }
+/** "Ask AI" on selected text: the rewritten text (Settings → AI & Models sets the model and the instructions). */
+export function askAIRewrite(body: { text: string; instruction?: string; file?: string; before?: string; after?: string }, signal?: AbortSignal) {
+  return request<{ text: string; provider: string }>('/api/ai/rewrite', { method: 'POST', body: JSON.stringify(body), signal });
+}
+
 export function inlineChatAsk(body: {
   messages: { role: 'user' | 'assistant'; content: string }[]; file?: string; context?: string; projectId?: string;
   provider?: 'ai' | 'claude' | 'codex';

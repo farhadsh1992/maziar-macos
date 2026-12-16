@@ -468,7 +468,7 @@ final class NumenorServer: ObservableObject {
                 let helper = executable.deletingLastPathComponent().appendingPathComponent("NumenorAI")
                 if FileManager.default.isExecutableFile(atPath: helper.path) { env["NUMENOR_AI_HELPER"] = helper.path }
             }
-            // Claude Code / Codex CLIs for "%%%chat:" (Settings → Accounts → AI Command-Line Tools).
+            // Claude Code / Codex CLIs for inline chat ("%%ai:") and Ask AI (Settings → Accounts → AI Command-Line Tools).
             let cliPaths = await Task.detached { AICLIToolsModel.environment() }.value
             env.merge(cliPaths) { _, new in new }
             process.environment = env

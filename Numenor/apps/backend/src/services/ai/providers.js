@@ -9,6 +9,12 @@ import { nativeAI } from './native.js';
 const settingsFile = path.join(aiDirectory, 'providers.json');
 const remoteProviders = ['ollama', 'openai', 'gemini'];
 const providers = ['off', 'local', 'apple', ...remoteProviders];
+// Settings → AI & Models → "Model for each task": a task can use another provider than the active one.
+// '' (or missing) = the active provider. claude / codex (the command-line tools) only answer the text tasks
+// that inlineChat.js runs itself (the %%?: chatbot and Ask AI on selected text).
+export const aiTasks = ['chat', 'askAI', 'assistant', 'llm', 'figures', 'transfer'];
+const cliTasks = ['chat', 'askAI'];
+const taskProviders = ['local', 'apple', ...remoteProviders, 'claude', 'codex'];
 const gemini = 'https://generativelanguage.googleapis.com/v1beta/openai';
 let loaded;
 let activeRequest;
@@ -27,10 +33,15 @@ async function readSettings() {
           remote[provider] = { endpoint: entry.endpoint, model: entry.model, hasKey: entry.hasKey === true };
         }
       }
-      return { active: stored.active, local: typeof stored.local === 'string' ? stored.local : '', remote };
+      const tasks = {};
+      for (const task of aiTasks) {
+        const value = stored.tasks?.[task];
+        if (taskProviders.includes(value) && (cliTasks.includes(task) || !['claude', 'codex'].includes(value))) tasks[task] = value;
+      }
+      return { active: stored.active, local: typeof stored.local === 'string' ? stored.local : '', remote, tasks };
     }
   } catch {}
-  return { active: 'off', local: '', remote: {} };
+  return { active: 'off', local: '', remote: {}, tasks: {} };
 }
 const settings = () => loaded ??= readSettings();
 
@@ -86,6 +97,28 @@ export async function selectProvider(provider, id) {
     await save({ ...current, active: provider, local: provider === 'local' ? id : current.local });
     lastError = '';
   });
+}
+
+/** Which provider a task uses ('' = the active one). */
+export async function setTaskProvider(task, provider) {
+  if (!aiTasks.includes(task)) throw new Error('Unknown AI task.');
+  const value = provider || '';
+  if (value && !taskProviders.includes(value)) throw new Error('Unknown AI provider.');
+  if (['claude', 'codex'].includes(value) && !cliTasks.includes(task)) {
+    throw new Error('Claude Code and Codex can only answer the inline chatbot and Ask AI.');
+  }
+  await update(async (current) => {
+    const tasks = { ...(current.tasks || {}) };
+    if (value) tasks[task] = value;
+    else delete tasks[task];
+    await save({ ...current, tasks });
+  });
+}
+
+/** The provider that answers `task`: its own choice, or the active provider. */
+export async function taskProvider(task) {
+  const config = await settings();
+  return (task && config.tasks?.[task]) || config.active;
 }
 
 export async function uninstall(entry, remove) {
@@ -174,7 +207,7 @@ export function cancelGeneration() {
   activeRequest?.controller.abort();
 }
 
-export async function providerCompletion(payload, externalSignal) {
+export async function providerCompletion(payload, externalSignal, task) {
   if (changing || activeRequest) throw new Error('An AI request or provider change is already in progress.');
   const controller = new AbortController();
   let finish;
@@ -183,7 +216,8 @@ export async function providerCompletion(payload, externalSignal) {
   let provider;
   try {
     const config = await settings();
-    provider = config.active;
+    provider = (task && config.tasks?.[task]) || config.active;
+    if (provider === 'claude' || provider === 'codex') throw new Error('This task is set to a command-line tool in Settings → AI & Models.');
     const messages = payload.messages;
     if (!Array.isArray(messages) || !messages.length) throw new Error('Provide messages for the AI request.');
     if (provider === 'off') throw new Error('AI is Off. Choose a provider in Settings → AI & Models.');
@@ -202,12 +236,14 @@ export async function providerCompletion(payload, externalSignal) {
     if (provider === 'local') {
       if (hasImage) throw new Error('This local model accepts text. Choose an image-capable endpoint for image input.');
       model = config.local;
+      if (!model) throw new Error('Choose a local model in Settings → AI & Models first.');
       const local = await localEndpoint(model, signal);
       endpoint = `${local.base}/v1`;
       key = local.key;
     } else {
       const remote = config.remote[provider];
-      if (!remote?.model) throw new Error('Configure the active provider first.');
+      if (!remote?.model) throw new Error(provider === config.active ? 'Configure the active provider first.'
+        : `Set up the ${provider === 'openai' ? 'OpenAI-compatible' : provider === 'gemini' ? 'Gemini' : 'Ollama'} provider in Settings → AI & Models first (this task uses it).`);
       model = remote.model;
       endpoint = provider === 'ollama' ? `${remote.endpoint}/v1` : remote.endpoint;
       key = remote.hasKey ? await getKey(provider, remote.endpoint, undefined, signal) : '';
