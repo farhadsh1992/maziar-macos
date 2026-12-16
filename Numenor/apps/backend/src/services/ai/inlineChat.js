@@ -37,6 +37,8 @@ export const DEFAULT_ASK_AI_PROMPT = 'Rewrite the selected text in a clear, prof
 const defaultEnabled = { claude: true, codex: true, gemini: false, muse: false };
 const defaults = {
   provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '', geminiModel: '', museModel: '', askAIPrompt: DEFAULT_ASK_AI_PROMPT,
+  // How hard Codex thinks for Numenor's requests ('' = the user's own Codex setting, which may be very slow).
+  codexEffort: 'medium',
   enabled: { ...defaultEnabled }
 };
 const statusKey = (tool) => Object.keys(toolForKey).find((key) => toolForKey[key] === tool) ?? tool;
@@ -47,6 +49,11 @@ const setupHelp = {
   muse: { account: 'Meta', install: 'curl -fsSL https://dev.meta.ai/install.sh | bash', login: 'muse' }
 };
 const TIMEOUT_MS = 5 * 60 * 1000;
+const codexEfforts = ['', 'low', 'medium', 'high'];
+// Claude Code accepts these aliases for its current models.
+const claudeModels = [
+  { id: 'sonnet', name: 'Sonnet (latest)' }, { id: 'opus', name: 'Opus (latest)' }, { id: 'haiku', name: 'Haiku (latest, fastest)' }
+];
 
 let loaded;
 const resolved = {};
@@ -63,6 +70,7 @@ async function readSettings() {
       codexModel: typeof stored.codexModel === 'string' ? stored.codexModel : '',
       geminiModel: typeof stored.geminiModel === 'string' ? stored.geminiModel : '',
       museModel: typeof stored.museModel === 'string' ? stored.museModel : '',
+      codexEffort: codexEfforts.includes(stored.codexEffort) ? stored.codexEffort : defaults.codexEffort,
       askAIPrompt: typeof stored.askAIPrompt === 'string' && stored.askAIPrompt.trim() ? stored.askAIPrompt : DEFAULT_ASK_AI_PROMPT,
       enabled: Object.fromEntries(Object.entries(defaultEnabled).map(([key, value]) =>
         [key, typeof stored.enabled?.[key] === 'boolean' ? stored.enabled[key] : value]))
@@ -84,6 +92,10 @@ export async function setInlineChatSettings(input = {}) {
     const model = String(input[key]).trim();
     if (model.length > 120 || /[^\w.:\-/[\]]/.test(model)) throw new Error('Enter a model name like “sonnet” or “gpt-5”, or leave it blank.');
     next[key] = model;
+  }
+  if (input.codexEffort !== undefined) {
+    if (!codexEfforts.includes(input.codexEffort)) throw new Error('Unknown reasoning effort.');
+    next.codexEffort = input.codexEffort;
   }
   if (input.askAIPrompt !== undefined) {
     const prompt = String(input.askAIPrompt).trim();
@@ -128,15 +140,51 @@ export async function setupTool(key) {
       steps: [help.login]
     };
   }
-  await setInlineChatSettings({ enabled: { [key]: true } });
-  if (check.signInUnknown) {
+  // A real (tiny) question: being installed and signed in isn't enough — the model, the plan or the tool's own
+  // settings can still make every request fail (e.g. a Codex default model the ChatGPT account can't use).
+  const started = Date.now();
+  const folder = await workFolder('', false);
+  try {
+    const answer = await askTool(tool, 'This is a connection test. Reply with the single word OK.', { cwd: folder.cwd });
+    if (!answer.trim()) throw new Error(`${name} gave an empty answer.`);
+  } catch (error) {
+    const signIn = /not signed in|sign in/i.test(error.message);
     return {
-      ok: true,
-      message: `${name} is active. Numenor can't see whether it is signed in: if it isn't, run this once in Terminal and sign in with your own ${help.account} account.`,
-      steps: [help.login]
+      ok: false,
+      message: `${name} is installed but the test question failed: ${error.message}`,
+      steps: signIn ? [help.login] : undefined
     };
+  } finally {
+    await folder.cleanup();
   }
-  return { ok: true, message: `${name} is active. ${check.detail}` };
+  await setInlineChatSettings({ enabled: { [key]: true } });
+  const config = await settings();
+  const model = config[`${key}Model`] || '';
+  const seconds = Math.max(1, Math.round((Date.now() - started) / 1000));
+  return {
+    ok: true,
+    message: `${name} is active: it answered a test question in ${seconds} s${model ? ` with ${model}` : ''}. ${check.signInUnknown ? '' : check.detail}`.trim()
+  };
+}
+
+/** Models offered in Settings for a tool: Claude's aliases, the models Codex lists for this account. */
+let codexCatalog;
+export async function cliModels(key) {
+  if (key === 'claude') return claudeModels;
+  if (key !== 'codex') return [];
+  if (codexCatalog && Date.now() - codexCatalog.at < 10 * 60 * 1000) return codexCatalog.models;
+  const cli = resolved.codex || (await getInlineChatStatus({ refresh: true })).codex.path;
+  if (!cli) return [];
+  const result = await run(cli, ['debug', 'models'], { timeout: 30000 });
+  let models = [];
+  try {
+    const parsed = JSON.parse(result.stdout.slice(result.stdout.indexOf('{')));
+    models = (parsed.models ?? [])
+      .filter((item) => item && typeof item.slug === 'string' && item.visibility === 'list')
+      .map((item) => ({ id: item.slug, name: typeof item.display_name === 'string' ? item.display_name : item.slug }));
+  } catch {}
+  codexCatalog = { at: Date.now(), models };
+  return models;
 }
 
 async function executable(file) {
@@ -309,16 +357,37 @@ async function workFolder(projectRoot, projectAccess) {
   return { cwd, cleanup: () => fs.rm(cwd, { recursive: true, force: true }) };
 }
 
-function cliError(tool, result) {
+function cliError(tool, result, model = '') {
   if (result.code === -2) return new Error('Chat cancelled.');
-  const text = `${result.stderr}\n${result.stdout}`.trim();
-  const last = text.split('\n').map((line) => line.trim()).filter(Boolean).slice(-3).join(' ').slice(0, 400);
   const name = cliLabel[tool] || tool;
-  if (/log ?in|auth|sign in|unauthori[sz]ed|401/i.test(text)) {
+  // Lines about the tool's own MCP servers (e.g. one that wants its own sign-in) say nothing about this request.
+  const lines = `${result.stderr}\n${result.stdout}`.split('\n').map((line) => line.trim())
+    .filter((line) => line && !/rmcp|mcp[_ ]?server|\bmcp\b|transport::/i.test(line));
+  const text = lines.join('\n');
+  // Codex prints the API's error as `ERROR: {json}`: use its message.
+  let apiMessage = '';
+  let apiCode = '';
+  for (const line of lines) {
+    const json = line.match(/^ERROR:\s*(\{.*\})\s*$/)?.[1];
+    if (!json) continue;
+    try {
+      const parsed = JSON.parse(json);
+      apiMessage = String(parsed.error?.message ?? parsed.message ?? '').slice(0, 400);
+      apiCode = String(parsed.error?.code ?? '');
+    } catch {}
+  }
+  if (apiCode === 'model_not_found' || /model.{0,60}(not supported|not found|does not exist|not available|unknown)|unsupported model|invalid model/i.test(apiMessage || text)) {
+    const error = new Error(`${name} can't use the model ${model ? `“${model}”` : 'set as its default'}${apiMessage ? ` (${apiMessage})` : ''}. Choose another model in Settings → Inline chat → ${name} → Model.`);
+    error.modelProblem = true;
+    return error;
+  }
+  if (/not (logged|signed) in|please (log|sign) ?in|log ?in required|login required|run .{0,20}login|401 unauthorized|\b401\b|unauthenticated|authentication (failed|required)|invalid (api key|token|credentials)|token (has )?expired|auth(entication)? token/i.test(text)) {
     const login = { claude: 'claude auth login', codex: 'codex login', 'gemini-cli': 'gemini', 'muse-code': 'muse' }[tool];
     const viaMaziar = tool === 'claude' || tool === 'codex';
     return new Error(`${name} is not signed in. Sign in with your own account: run “${login}” in Terminal${viaMaziar ? ' (or Maziar → Settings → Accounts)' : ''}.`);
   }
+  if (apiMessage) return new Error(`${name}: ${apiMessage}`);
+  const last = lines.slice(-3).join(' ').slice(0, 400);
   return new Error(`${name} stopped: ${last || `exit code ${result.code}`}`);
 }
 
@@ -336,22 +405,50 @@ async function askClaude(prompt, { cwd, projectAccess, model, signal, images = [
   return parsed.result;
 }
 
-async function askCodex(prompt, { cwd, model, signal, images = [] }) {
+async function askCodex(prompt, { cwd, model, effort, signal, images = [] }) {
   const cli = resolved.codex || (await getInlineChatStatus({ refresh: true })).codex.path;
   if (!cli) throw new Error('Codex is not installed. Install it (npm install -g @openai/codex) or connect it in Maziar → Settings → Accounts.');
   const outFile = path.join(tmpdir(), `numenor-codex-${randomUUID()}.txt`);
-  const args = ['exec', '-s', 'read-only', '--skip-git-repo-check', '-o', outFile];
+  // No MCP servers from the user's Codex config: Numenor doesn't need them, they slow every request down and a
+  // server that wants its own sign-in (Zoom, …) only adds errors.
+  const args = ['exec', '-s', 'read-only', '--skip-git-repo-check', '-c', 'mcp_servers={}', '-o', outFile];
   if (model) args.push('-m', model);
+  if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
   for (const image of images) args.push('-i', image);
   args.push('-');
   try {
     const result = await run(cli, args, { input: prompt, cwd, signal, timeout: TIMEOUT_MS });
     let answer = '';
     try { answer = await fs.readFile(outFile, 'utf8'); } catch {}
-    if (result.code !== 0 || !answer.trim()) throw cliError('codex', result);
+    if (result.code !== 0 || !answer.trim()) throw cliError('codex', result, model);
     return answer;
   } finally {
     await fs.rm(outFile, { force: true });
+  }
+}
+
+/**
+ * Codex with Numenor's settings. When no model is chosen and Codex's own default model can't be used with this
+ * account, Numenor picks the first model Codex lists for the account, remembers it (Settings → Inline chat →
+ * Codex → Model) and asks again.
+ */
+async function askCodexWithSettings(prompt, options) {
+  const config = await settings();
+  try {
+    return await askCodex(prompt, { ...options, model: config.codexModel, effort: config.codexEffort });
+  } catch (error) {
+    if (!error.modelProblem || config.codexModel) throw error;
+    const models = await cliModels('codex');
+    for (const candidate of models.slice(0, 3)) {
+      try {
+        const answer = await askCodex(prompt, { ...options, model: candidate.id, effort: config.codexEffort });
+        await setInlineChatSettings({ codexModel: candidate.id });
+        return answer;
+      } catch (retryError) {
+        if (!retryError.modelProblem) throw retryError;
+      }
+    }
+    throw error;
   }
 }
 
@@ -410,16 +507,22 @@ async function askMuse(prompt, { cwd, model, signal }) {
 }
 
 /** One question to a CLI in a work folder. `images`: file paths inside that folder. */
-async function askCli(tool, prompt, { cwd, projectAccess = false, signal, images = [] }) {
+async function askCli(tool, prompt, options) {
   const config = await settings();
   if (!config.enabled?.[statusKey(tool)]) {
     throw new Error(`${cliLabel[tool]} is turned off. Open Settings → Inline chat and click Set up next to it.`);
   }
+  return askTool(tool, prompt, options);
+}
+
+/** askCli without the on/off check (Set up's test question runs before the tool is turned on). */
+async function askTool(tool, prompt, { cwd, projectAccess = false, signal, images = [] }) {
+  const config = await settings();
   if (tool === 'claude') {
     const note = images.length ? `\n\nImages for this request (read them with the Read tool): ${images.map((file) => path.basename(file)).join(', ')}` : '';
     return askClaude(prompt + note, { cwd, projectAccess, model: config.claudeModel, signal, images });
   }
-  if (tool === 'codex') return askCodex(prompt, { cwd, model: config.codexModel, signal, images });
+  if (tool === 'codex') return askCodexWithSettings(prompt, { cwd, signal, images });
   if (tool === 'muse-code') {
     const note = images.length ? `\n\nImages for this request (files in the working folder): ${images.map((file) => path.basename(file)).join(', ')}` : '';
     return askMuse(prompt + note, { cwd, model: config.museModel, signal });

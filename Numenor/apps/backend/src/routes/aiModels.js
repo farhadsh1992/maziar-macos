@@ -3,7 +3,7 @@ import { cancelInstall, discardInterruptedInstall, installModel, removeModel, st
 import {
   cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, setTaskProvider, testRemote, uninstall
 } from '../services/ai/providers.js';
-import { getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings, setupTool } from '../services/ai/inlineChat.js';
+import { cliModels, getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings, setupTool } from '../services/ai/inlineChat.js';
 import { suggestLabel } from '../services/ai/labels.js';
 import { getProjectRoot } from '../services/projectService.js';
 import { isLocalRequest } from '../utils/authUtils.js';
@@ -49,6 +49,8 @@ export function registerAIModelRoutes(fastify) {
   });
   // Inline chat lines ("%%ai:" …) in the editor (services/ai/inlineChat.js).
   fastify.get('/api/ai/chat', () => getInlineChatStatus());
+  // Models to choose from for a command-line tool (Claude's aliases; the models Codex lists for this account).
+  fastify.get('/api/ai/chat/models', async (req) => ({ models: await cliModels(String(req.query?.tool ?? '')) }));
   fastify.post('/api/ai/chat/settings', async (req, reply) => {
     try {
       const body = req.body || {};

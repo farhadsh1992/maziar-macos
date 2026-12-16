@@ -1078,6 +1078,8 @@ export type CliTool = 'claude' | 'codex' | 'gemini' | 'muse';
 export type InlineChatStatus = {
   provider: 'ai' | 'claude' | 'codex'; projectAccess: boolean; claudeModel: string; codexModel: string; geminiModel: string; museModel: string;
   askAIPrompt: string; defaultAskAIPrompt: string;
+  /** How hard Codex thinks for Numenor ('' = Codex's own setting). */
+  codexEffort: '' | 'low' | 'medium' | 'high';
   claude: InlineChatTool; codex: InlineChatTool; gemini: InlineChatTool; muse: InlineChatTool; running: boolean;
   /** Command-line tools turned on with Settings → Inline chat → Set up. */
   enabled: Record<CliTool, boolean>;
@@ -1085,8 +1087,12 @@ export type InlineChatStatus = {
   setup?: { tool: CliTool; ok: boolean; message: string; steps?: string[] };
 };
 export function getInlineChat() { return request<InlineChatStatus>('/api/ai/chat'); }
-export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'geminiModel' | 'museModel' | 'askAIPrompt'>> & { check?: boolean; setup?: CliTool; disable?: CliTool }) {
+export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'geminiModel' | 'museModel' | 'askAIPrompt' | 'codexEffort'>> & { check?: boolean; setup?: CliTool; disable?: CliTool }) {
   return request<InlineChatStatus>('/api/ai/chat/settings', { method: 'POST', body: JSON.stringify(fields) });
+}
+/** Models to offer for a command-line tool (Claude's aliases, the models Codex lists for this account; else none). */
+export function cliModelList(tool: CliTool) {
+  return request<{ models: { id: string; name: string }[] }>(`/api/ai/chat/models?tool=${encodeURIComponent(tool)}`);
 }
 export type SpellingResult = { correction: string | null; alternatives: string[] };
 export function checkSpelling(text: string, before: string, after: string, signal: AbortSignal) {

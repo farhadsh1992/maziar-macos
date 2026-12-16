@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { getInlineChat, inlineChatSettings, type InlineChatStatus } from '../api/client';
+import { cliModelList, getInlineChat, inlineChatSettings, type InlineChatStatus } from '../api/client';
 import { CHAT_TRIGGERS, answerMarker, chatPrefixes } from '../latex/chatPrefixes';
 import { CHAT_TRIGGER_INFO } from './CommentSettings';
 
@@ -50,6 +50,12 @@ function ToolRow({ tool, chat, busy, save }: {
   const [model, setModel] = useState(savedModel);
   useEffect(() => setModel(savedModel), [savedModel]);
   const ready = status.installed && (status.signedIn || Boolean(status.signInUnknown));
+  // Claude's model aliases and the models Codex lists for this account (Gemini / Muse: type a name).
+  const [choices, setChoices] = useState<{ id: string; name: string }[]>([]);
+  useEffect(() => {
+    if (!active || (tool !== 'claude' && tool !== 'codex')) return;
+    cliModelList(tool).then((data) => setChoices(data.models)).catch(() => {});
+  }, [active, tool]);
   return (
     <div className={`nm-inline-chat-tool ${active ? 'nm-cli-active' : ''}`}>
       <div className="nm-cli-head">
@@ -63,7 +69,7 @@ function ToolRow({ tool, chat, busy, save }: {
           <button type="button" className="btn small ghost" disabled={busy} onClick={() => save({ disable: tool })}>{t('Turn off')}</button>
         </> : (
           <button type="button" className="btn small" disabled={busy} onClick={() => save({ setup: tool })}>
-            {busy ? t('Checking…') : t('Set up')}
+            {busy ? t('Testing…') : t('Set up')}
           </button>
         )}
       </div>
@@ -79,18 +85,70 @@ function ToolRow({ tool, chat, busy, save }: {
           {result.steps?.map((step) => <CopyCommand key={step} command={step} />)}
           {!result.ok && (tool === 'claude' || tool === 'codex') && <p className="muted">{t('Or use Maziar → Settings → Accounts → AI Command-Line Tools.')}</p>}
         </div>
-      ) : !active && <p className="muted">{t('Click Set up: Numenor checks that it is installed and signed in with your own account on this computer, then turns it on.')}</p>}
-      {active && <label className="field">{t('Model (optional)')}
-        <input className="input" value={model} placeholder={t(tools[tool].placeholder)} disabled={busy}
-          onChange={(event) => setModel(event.target.value)}
-          onBlur={() => {
-            if (model.trim() !== savedModel) {
-              void save({ [modelKey[tool]]: model });
-            }
-          }} />
-      </label>}
+      ) : !active && <p className="muted">{t('Click Set up: Numenor checks that it is installed and signed in with your own account on this computer, asks it a short test question, then turns it on.')}</p>}
+      {active && (choices.length > 0 ? (
+        <label className="field">{t('Model')}
+          <select className="input" value={savedModel} disabled={busy}
+            onChange={(event) => void save({ [modelKey[tool]]: event.target.value })}>
+            <option value="">{t(tool === 'codex' ? 'Codex’s own default (from its settings)' : 'Claude Code’s own default')}</option>
+            {savedModel && !choices.some((choice) => choice.id === savedModel) && <option value={savedModel}>{savedModel}</option>}
+            {choices.map((choice) => <option key={choice.id} value={choice.id}>{choice.name}{choice.name !== choice.id ? ` (${choice.id})` : ''}</option>)}
+          </select>
+        </label>
+      ) : (
+        <label className="field">{t('Model (optional)')}
+          <input className="input" value={model} placeholder={t(tools[tool].placeholder)} disabled={busy}
+            onChange={(event) => setModel(event.target.value)}
+            onBlur={() => {
+              if (model.trim() !== savedModel) {
+                void save({ [modelKey[tool]]: model });
+              }
+            }} />
+        </label>
+      ))}
+      {active && tool === 'codex' && (
+        <label className="field">{t('Thinking effort')}
+          <select className="input" value={chat.codexEffort ?? 'medium'} disabled={busy}
+            onChange={(event) => void save({ codexEffort: event.target.value as InlineChatStatus['codexEffort'] })}>
+            <option value="low">{t('Low — fastest')}</option>
+            <option value="medium">{t('Medium (recommended)')}</option>
+            <option value="high">{t('High — slower')}</option>
+            <option value="">{t('Codex’s own setting')}</option>
+          </select>
+        </label>
+      )}
     </div>
   );
+}
+
+/** The four command-line tools with Set up (also shown in Settings → AI & Models). */
+export function CliToolsSetup() {
+  const { t } = useTranslation();
+  const [chat, setChat] = useState<InlineChatStatus>();
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState('');
+  useEffect(() => {
+    getInlineChat().then(setChat).catch((error) => setMessage(errorText(error)));
+  }, []);
+  const save = async (fields: Parameters<typeof inlineChatSettings>[0]) => {
+    setBusy(true);
+    setMessage('');
+    try {
+      setChat(await inlineChatSettings(fields));
+      // Model for each task lists the tools that are on: let it refresh.
+      window.dispatchEvent(new Event('numenor-cli-changed'));
+    }
+    catch (error) { setMessage(errorText(error)); }
+    finally { setBusy(false); }
+  };
+  if (!chat) return <p role="status">{message || t('Loading…')}</p>;
+  return <>
+    <ToolRow tool="claude" chat={chat} busy={busy} save={save} />
+    <ToolRow tool="codex" chat={chat} busy={busy} save={save} />
+    {chat.gemini && <ToolRow tool="gemini" chat={chat} busy={busy} save={save} />}
+    {chat.muse && <ToolRow tool="muse" chat={chat} busy={busy} save={save} />}
+    {message && <p role="alert">{message}</p>}
+  </>;
 }
 
 export default function InlineChatSettings() {

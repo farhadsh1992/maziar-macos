@@ -146,7 +146,11 @@ scripts/bump-version.mjs
   `activeChatModel(task)`; ids in `services/ai/providers.js` `aiTasks`) so Settings → AI & Models → "Model for
   each task" can route it — to a model provider or a CLI (`claude`, `codex`, `gemini-cli`, `muse-code`: `inlineChat.js`
   `cliCompletion` turns the chat request into one prompt, images into files; agent tool mode falls back to direct
-  in `routes/agent.js`). Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
+  in `routes/agent.js`). CLI Set up (`inlineChat.js` `setupTool`) runs a real test question through `askTool` before
+  turning a tool on; `cliModels` lists Claude aliases / `codex debug models`; Codex runs with `-c mcp_servers={}` and
+  `codexEffort`, and `askCodexWithSettings` retries a model error with a listed model and saves it. `cliError` reads
+  Codex's `ERROR: {json}` lines and ignores MCP-server lines (an MCP server asking for its own sign-in once looked like "not signed in").
+  Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
   `app/AskAIWindow.tsx`; its model bar is `TaskModelPicker` from `app/AIModels.tsx`, the same dropdown as Settings).
   The chat & agent panel has the same picker (task `assistant`) and attachments: `app/chatAttachments.ts` turns files
   into image data URLs (video → frames) or text (PDF via pdfjs) in the browser; `routes/agent.js` `readAttachments`

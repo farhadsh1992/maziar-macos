@@ -32,11 +32,20 @@ model at the top, and you can change it there too.
 
 Every task can also use a command-line tool signed in with **your own** account: **Claude Code** (Claude),
 **Codex** (ChatGPT), the **Gemini CLI** (Google) or **Muse Code** (Meta). Numenor never stores these sign-ins —
-each person who installs Numenor signs in to their own tools. In **Settings → Inline chat**, **Set up** next to a
-tool checks that it is installed and signed in on this computer and turns it on; if something is missing it says
-what, with the Terminal commands to copy. **Turn off** stops Numenor from using it. Claude Code and Codex start
+each person who installs Numenor signs in to their own tools. **Set up** next to a tool (in **Settings → AI & Models
+→ Command-line tools**, and in **Settings → Inline chat**) checks that it is installed and signed in on this computer,
+asks it a short test question and only then turns it on; if something is missing it says what, with the Terminal
+commands to copy. **Turn off** stops Numenor from using it. Claude Code and Codex start
 on; the Gemini CLI and Muse Code start off. With a command-line tool the agent answers directly instead of making
 tool calls, and pictures are handed to the tool as files.
+
+## Choosing the model of a command-line tool
+
+When a tool is on, its row shows a **Model** field: Claude Code offers Sonnet, Opus and Haiku; Codex lists the models
+your ChatGPT account can use (from Codex itself); for the Gemini CLI and Muse Code type a model name or leave it empty
+for the tool's default. Codex also has **Thinking effort** (Low, Medium — recommended —, High, or Codex's own setting):
+higher is slower. If Codex's own default model can't be used with your account, Set up (or the first request) picks a
+model from the list by itself and shows it in the Model field.
 
 ## Who can use the AI
 

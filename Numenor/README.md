@@ -147,8 +147,12 @@ but it runs perfectly well on its own.
   Every task can also use a command-line tool signed in with your own account: **Claude Code**, **Codex** (ChatGPT),
   the **Gemini CLI** (Google) or **Muse Code** (Meta's `muse`, run read-only with `muse exec`). Pictures (figures) are handed to the tool as files; the agent answers directly
   instead of making tool calls. Numenor never stores these sign-ins — each person who installs it signs in to
-  their own tools. **Settings → Inline chat → Set up** next to each tool checks that it is installed and signed
-  in on this computer and turns it on; if something is missing it says what, with the Terminal commands to copy.
+  their own tools. **Set up** next to each tool (Settings → AI & Models → **Command-line tools**, and Settings →
+  Inline chat) checks that it is installed and signed in on this computer, asks it a short test question and turns
+  it on; if something is missing it says what, with the Terminal commands to copy. Claude Code offers its model
+  aliases and Codex the models your ChatGPT account can use (`codex debug models`); if Codex's own default model
+  isn't available to the account, Numenor picks a listed one by itself. Codex runs with a chosen thinking effort
+  (default medium) and without the user's Codex MCP servers.
   **Turn off** stops Numenor from using it. (Claude Code and Codex start on; the Gemini CLI and Muse Code start off.
   Muse Code has no sign-in check, so a missing sign-in shows up the first time it answers.)
 - **Managed models** — on Apple Silicon with macOS 14+, **Download & Install** prepares the pinned

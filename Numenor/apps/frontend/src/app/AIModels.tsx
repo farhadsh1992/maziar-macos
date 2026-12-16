@@ -5,6 +5,7 @@ import {
   type AIModel, type AIProvider, type AIStatus, type AITask, type CliTool, type AITaskProvider, type InlineChatStatus, type RemoteAIProvider
 } from '../api/client';
 import { chatPrefixes } from '../latex/chatPrefixes';
+import { CliToolsSetup } from './InlineChatSettings';
 
 const providerNames: Record<AIProvider, string> = {
   off: 'Off', local: 'Local models', apple: 'Apple Foundation Models', ollama: 'Ollama endpoint',
@@ -273,6 +274,11 @@ export default function AIModels({ status, onUpdate }: { status?: AIStatus; onUp
       {(message || status.lastError) && <p role="alert">{message || status.lastError}</p>}
     </fieldset>
     <TaskModels status={status} onUpdate={onUpdate} />
+    <fieldset className="nm-ai-settings nm-inline-chat">
+      <legend>{t('Command-line tools (your own accounts)')}</legend>
+      <p className="muted">{t('Claude Code (Claude), Codex (ChatGPT), Gemini CLI (Google) and Muse Code (Meta). Set up checks that a tool is installed and signed in on this computer, asks it a short test question, then turns it on — after that it can be chosen in Model for each task above. If something is missing it shows the Terminal commands to copy.')}</p>
+      <CliToolsSetup />
+    </fieldset>
     <AskAISettings />
     </>
   );
@@ -295,7 +301,12 @@ function useTaskOptions(status: AIStatus) {
   const { t } = useTranslation();
   // Claude Code / Codex / Gemini CLI: installed and signed in on this computer (each with the user's own account).
   const [cli, setCli] = useState<InlineChatStatus>();
-  useEffect(() => { getInlineChat().then(setCli).catch(() => {}); }, []);
+  useEffect(() => {
+    const load = () => { getInlineChat().then(setCli).catch(() => {}); };
+    load();
+    window.addEventListener('numenor-cli-changed', load);
+    return () => window.removeEventListener('numenor-cli-changed', load);
+  }, []);
   // A CLI can be chosen once it is turned on with Set up (Settings → Inline chat).
   const cliLabel = (name: string, key: CliTool) => !cli ? name
     : !cli.enabled?.[key] ? `${name} (${t('off — Set up in Inline chat')})`
