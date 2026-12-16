@@ -5,6 +5,10 @@
 //            or Claude Code / Codex when "Model for each task" says so)
 //   claude — the Claude Code CLI (`claude`), signed in with the user's own Claude account
 //   codex  — the Codex CLI (`codex`), signed in with the user's own ChatGPT account
+//   gemini-cli — the Gemini CLI (`gemini`), signed in with the user's own Google account (or GEMINI_API_KEY)
+// Each person's computer uses its own CLI sign-in; nothing about these accounts is stored by Numenor.
+// cliCompletion (below) also lets the other AI tasks (AI chat & agent, search, figures, template transfer) use
+// a CLI when Settings → AI & Models → Model for each task says so.
 // The CLIs run on this computer only (the /api/ai routes are local-only), never with write access: Claude Code
 // gets the read-only tools (or none), Codex runs in its read-only sandbox.
 import { spawn } from 'node:child_process';
@@ -17,11 +21,13 @@ import { providerCompletion, taskProvider } from './providers.js';
 
 const settingsFile = path.join(aiDirectory, 'inline-chat.json');
 const chatProviders = ['ai', 'claude', 'codex'];
-const cliNames = { claude: 'claude', codex: 'codex' };
-const envOverride = { claude: 'NUMENOR_CLAUDE_CLI', codex: 'NUMENOR_CODEX_CLI' };
+const cliNames = { claude: 'claude', codex: 'codex', 'gemini-cli': 'gemini' };
+const envOverride = { claude: 'NUMENOR_CLAUDE_CLI', codex: 'NUMENOR_CODEX_CLI', 'gemini-cli': 'NUMENOR_GEMINI_CLI' };
+export const cliProviders = ['claude', 'codex', 'gemini-cli'];
+const cliLabel = { claude: 'Claude Code', codex: 'Codex', 'gemini-cli': 'Gemini CLI' };
 export const DEFAULT_ASK_AI_PROMPT = 'Rewrite the selected text in a clear, professional academic style. Keep its meaning, '
   + 'and keep every LaTeX command, citation, reference, label and math exactly as it is.';
-const defaults = { provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '', askAIPrompt: DEFAULT_ASK_AI_PROMPT };
+const defaults = { provider: 'ai', projectAccess: true, claudeModel: '', codexModel: '', geminiModel: '', askAIPrompt: DEFAULT_ASK_AI_PROMPT };
 const TIMEOUT_MS = 5 * 60 * 1000;
 
 let loaded;
@@ -37,6 +43,7 @@ async function readSettings() {
       projectAccess: stored.projectAccess !== false,
       claudeModel: typeof stored.claudeModel === 'string' ? stored.claudeModel : '',
       codexModel: typeof stored.codexModel === 'string' ? stored.codexModel : '',
+      geminiModel: typeof stored.geminiModel === 'string' ? stored.geminiModel : '',
       askAIPrompt: typeof stored.askAIPrompt === 'string' && stored.askAIPrompt.trim() ? stored.askAIPrompt : DEFAULT_ASK_AI_PROMPT
     };
   } catch { return { ...defaults }; }
@@ -51,7 +58,7 @@ export async function setInlineChatSettings(input = {}) {
     next.provider = input.provider;
   }
   if (input.projectAccess !== undefined) next.projectAccess = input.projectAccess === true;
-  for (const key of ['claudeModel', 'codexModel']) {
+  for (const key of ['claudeModel', 'codexModel', 'geminiModel']) {
     if (input[key] === undefined) continue;
     const model = String(input[key]).trim();
     if (model.length > 120 || /[^\w.:\-/[\]]/.test(model)) throw new Error('Enter a model name like “sonnet” or “gpt-5”, or leave it blank.');
@@ -107,7 +114,7 @@ async function resolveCli(tool) {
   const home = homedir();
   const candidates = tool === 'claude'
     ? [`${home}/.local/bin/claude`, '/opt/homebrew/bin/claude', '/usr/local/bin/claude', `${home}/.claude/local/claude`]
-    : ['/opt/homebrew/bin/codex', '/usr/local/bin/codex', `${home}/.local/bin/codex`, `${home}/.npm-global/bin/codex`];
+    : [`/opt/homebrew/bin/${name}`, `/usr/local/bin/${name}`, `${home}/.local/bin/${name}`, `${home}/.npm-global/bin/${name}`];
   for (const file of candidates) if (await executable(file)) return file;
   // Ask the login shell, the way Terminal would find it.
   const shell = process.env.SHELL && await executable(process.env.SHELL) ? process.env.SHELL : '/bin/zsh';
@@ -132,6 +139,17 @@ async function checkTool(tool) {
       return { installed: true, path: cli, signedIn: false, detail: (result.stderr || result.stdout).trim().slice(0, 200) || 'Could not read the sign-in status.' };
     }
   }
+  if (tool === 'gemini-cli') {
+    // The Gemini CLI has no "auth status" command: a Google sign-in leaves oauth_creds.json, an API key is an env var.
+    const keyed = Boolean(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY);
+    let oauth = false;
+    try { oauth = (await fs.stat(path.join(homedir(), '.gemini', 'oauth_creds.json'))).isFile(); } catch {}
+    const signedIn = keyed || oauth;
+    return {
+      installed: true, path: cli, signedIn,
+      detail: oauth ? 'Signed in with a Google account.' : keyed ? 'Uses the GEMINI_API_KEY of this computer.' : 'Not signed in.'
+    };
+  }
   const result = await run(cli, ['login', 'status']);
   const text = `${result.stdout}\n${result.stderr}`.trim();
   const signedIn = result.code === 0 && /logged in/i.test(text) && !/not logged in/i.test(text);
@@ -140,13 +158,14 @@ async function checkTool(tool) {
 
 export async function getInlineChatStatus({ refresh = false } = {}) {
   if (refresh || !status.claude) {
-    const [claude, codex] = await Promise.all([checkTool('claude'), checkTool('codex')]);
+    const [claude, codex, gemini] = await Promise.all([checkTool('claude'), checkTool('codex'), checkTool('gemini-cli')]);
     status.claude = claude;
     status.codex = codex;
+    status.gemini = gemini;
   }
   return {
     ...(await settings()), defaultAskAIPrompt: DEFAULT_ASK_AI_PROMPT,
-    claude: status.claude, codex: status.codex, running: running > 0
+    claude: status.claude, codex: status.codex, gemini: status.gemini, running: running > 0
   };
 }
 
@@ -217,17 +236,19 @@ function cliError(tool, result) {
   if (result.code === -2) return new Error('Chat cancelled.');
   const text = `${result.stderr}\n${result.stdout}`.trim();
   const last = text.split('\n').map((line) => line.trim()).filter(Boolean).slice(-3).join(' ').slice(0, 400);
-  const name = tool === 'claude' ? 'Claude Code' : 'Codex';
+  const name = cliLabel[tool] || tool;
   if (/log ?in|auth|sign in|unauthori[sz]ed|401/i.test(text)) {
-    return new Error(`${name} is not signed in. Sign in from Maziar → Settings → Accounts, or run “${tool === 'claude' ? 'claude auth login' : 'codex login'}” in Terminal.`);
+    const login = { claude: 'claude auth login', codex: 'codex login', 'gemini-cli': 'gemini' }[tool];
+    return new Error(`${name} is not signed in. Sign in with your own account: run “${login}” in Terminal${tool === 'gemini-cli' ? '' : ' (or Maziar → Settings → Accounts)'}.`);
   }
   return new Error(`${name} stopped: ${last || `exit code ${result.code}`}`);
 }
 
-async function askClaude(prompt, { cwd, projectAccess, model, signal }) {
+async function askClaude(prompt, { cwd, projectAccess, model, signal, images = [] }) {
   const cli = resolved.claude || (await getInlineChatStatus({ refresh: true })).claude.path;
   if (!cli) throw new Error('Claude Code is not installed. Install it (claude.ai/code) or connect it in Maziar → Settings → Accounts.');
-  const args = ['-p', '--output-format', 'json', '--tools', projectAccess ? 'Read,Glob,Grep' : ''];
+  // Pictures are files in the work folder: Claude Code needs its Read tool to look at them.
+  const args = ['-p', '--output-format', 'json', '--tools', projectAccess ? 'Read,Glob,Grep' : images.length ? 'Read' : ''];
   if (model) args.push('--model', model);
   const result = await run(cli, args, { input: prompt, cwd, signal, timeout: TIMEOUT_MS });
   let parsed;
@@ -237,12 +258,13 @@ async function askClaude(prompt, { cwd, projectAccess, model, signal }) {
   return parsed.result;
 }
 
-async function askCodex(prompt, { cwd, model, signal }) {
+async function askCodex(prompt, { cwd, model, signal, images = [] }) {
   const cli = resolved.codex || (await getInlineChatStatus({ refresh: true })).codex.path;
   if (!cli) throw new Error('Codex is not installed. Install it (npm install -g @openai/codex) or connect it in Maziar → Settings → Accounts.');
   const outFile = path.join(tmpdir(), `numenor-codex-${randomUUID()}.txt`);
   const args = ['exec', '-s', 'read-only', '--skip-git-repo-check', '-o', outFile];
   if (model) args.push('-m', model);
+  for (const image of images) args.push('-i', image);
   args.push('-');
   try {
     const result = await run(cli, args, { input: prompt, cwd, signal, timeout: TIMEOUT_MS });
@@ -252,6 +274,76 @@ async function askCodex(prompt, { cwd, model, signal }) {
     return answer;
   } finally {
     await fs.rm(outFile, { force: true });
+  }
+}
+
+async function askGemini(prompt, { cwd, model, signal }) {
+  const cli = resolved['gemini-cli'] || (await getInlineChatStatus({ refresh: true })).gemini.path;
+  if (!cli) throw new Error('The Gemini CLI is not installed. Install it (npm install -g @google/gemini-cli), then run “gemini” once in Terminal to sign in.');
+  // The prompt goes in on standard input (non-interactive); without --yolo, tools that change files are not allowed.
+  const args = ['--output-format', 'json'];
+  if (model) args.push('-m', model);
+  const result = await run(cli, args, { input: prompt, cwd, signal, timeout: TIMEOUT_MS });
+  let parsed;
+  try { parsed = JSON.parse(result.stdout.slice(result.stdout.indexOf('{'))); } catch {}
+  if (parsed?.error) throw new Error(`Gemini CLI: ${String(parsed.error.message || parsed.error).slice(0, 400)}`);
+  const answer = typeof parsed?.response === 'string' ? parsed.response : result.code === 0 ? result.stdout : '';
+  if (result.code !== 0 || !answer.trim()) throw cliError('gemini-cli', result);
+  return answer;
+}
+
+/** One question to a CLI in a work folder. `images`: file paths inside that folder. */
+async function askCli(tool, prompt, { cwd, projectAccess = false, signal, images = [] }) {
+  const config = await settings();
+  if (tool === 'claude') {
+    const note = images.length ? `\n\nImages for this request (read them with the Read tool): ${images.map((file) => path.basename(file)).join(', ')}` : '';
+    return askClaude(prompt + note, { cwd, projectAccess, model: config.claudeModel, signal, images });
+  }
+  if (tool === 'codex') return askCodex(prompt, { cwd, model: config.codexModel, signal, images });
+  const note = images.length ? `\n\nImages for this request: ${images.map((file) => `@${path.basename(file)}`).join(' ')}` : '';
+  return askGemini(prompt + note, { cwd, model: config.geminiModel, signal });
+}
+
+/**
+ * Any AI task through a CLI (Settings → AI & Models → Model for each task): turns an OpenAI-style chat request
+ * into one prompt and returns an OpenAI-style completion, so llmService / LangChain callers need no change.
+ * Pictures (image_url data URLs) are written into a temporary folder for the CLI to look at.
+ * Native tool calls (the agent's tool mode) can't go through a CLI.
+ */
+export async function cliCompletion(tool, payload, signal) {
+  if (!cliProviders.includes(tool)) throw new Error('Unknown command-line tool.');
+  if (payload.tools?.length) {
+    throw new Error(`${cliLabel[tool]} can't run the agent's tools. Choose an API model (local, Ollama, OpenAI-compatible or Gemini API) for “AI chat & agent” in Settings → AI & Models.`);
+  }
+  const folder = await workFolder('', false);
+  running++;
+  try {
+    const images = [];
+    const lines = [];
+    for (const message of Array.isArray(payload.messages) ? payload.messages : []) {
+      const parts = Array.isArray(message.content) ? message.content : [{ type: 'text', text: String(message.content ?? '') }];
+      const text = [];
+      for (const part of parts) {
+        if (part?.type === 'text') text.push(part.text);
+        const url = part?.type === 'image_url' ? part.image_url?.url : '';
+        const match = typeof url === 'string' && url.match(/^data:image\/(png|jpe?g|gif|webp);base64,(.+)$/);
+        if (match && images.length < 8) {
+          const file = path.join(folder.cwd, `image-${images.length + 1}.${match[1] === 'jpeg' ? 'jpg' : match[1]}`);
+          await fs.writeFile(file, Buffer.from(match[2], 'base64'));
+          images.push(file);
+          text.push(`[image: ${path.basename(file)}]`);
+        }
+      }
+      const role = message.role === 'system' ? 'Instructions' : message.role === 'assistant' ? 'Assistant' : 'User';
+      lines.push(`${role}:\n${text.join('\n')}`);
+    }
+    const prompt = `${lines.join('\n\n')}\n\nReply to the last User message, following the Instructions exactly (keep any required output format). Do not edit any files.`;
+    const answer = await askCli(tool, prompt, { cwd: folder.cwd, signal, images });
+    const content = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+    return { choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] };
+  } finally {
+    running--;
+    await folder.cleanup();
   }
 }
 
@@ -267,7 +359,7 @@ export async function inlineChat({ messages, file, context, projectRoot, provide
     let tool = provider;
     if (provider === 'ai') {
       const chosen = await taskProvider('chat');
-      if (chosen === 'claude' || chosen === 'codex') tool = chosen;
+      if (cliProviders.includes(chosen)) tool = chosen;
     }
     if (tool === 'ai') {
       const system = systemText({ file, context, projectAccess: false, tool: false, limit: 40000 });
@@ -280,9 +372,7 @@ export async function inlineChat({ messages, file, context, projectRoot, provide
     const prompt = transcriptPrompt(systemText({ file, context, projectAccess, tool: true, limit: 200000 }), transcript);
     const folder = await workFolder(projectRoot, projectAccess);
     try {
-      const answer = tool === 'claude'
-        ? await askClaude(prompt, { cwd: folder.cwd, projectAccess, model: config.claudeModel, signal })
-        : await askCodex(prompt, { cwd: folder.cwd, model: config.codexModel, signal });
+      const answer = await askCli(tool, prompt, { cwd: folder.cwd, projectAccess, signal });
       return { provider, ...splitEdits(answer.trim()) };
     } finally {
       await folder.cleanup();
@@ -321,13 +411,10 @@ export async function rewriteSelection({ text, instruction, file, before, after 
   running++;
   try {
     let answer;
-    if (provider === 'claude' || provider === 'codex') {
+    if (cliProviders.includes(provider)) {
       const folder = await workFolder('', false);
       try {
-        const prompt = `${system}\n\n${user}`;
-        answer = provider === 'claude'
-          ? await askClaude(prompt, { cwd: folder.cwd, projectAccess: false, model: config.claudeModel, signal })
-          : await askCodex(prompt, { cwd: folder.cwd, model: config.codexModel, signal });
+        answer = await askCli(provider, `${system}\n\n${user}`, { cwd: folder.cwd, signal });
       } finally {
         await folder.cleanup();
       }

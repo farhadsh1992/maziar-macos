@@ -7,7 +7,7 @@ import { displayComments, jumpToComment, resolveComment, sourceCommentsExtension
 import { addSourceComment, type CommentAnchor, type SourceComment } from '../api/client';
 import WritingStatus from './WritingStatus';
 import { setFileWritingStatus, type FileItem } from '../api/client';
-import { inlineChatAsk } from '../api/client';
+import { aiTaskOff, inlineChatAsk } from '../api/client';
 import {
   ERROR_MARKER, answerLines, chatContext, chatQuestion, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
   pendingLine, proposalMarker, proposeEdits, resolveProposal, triggerProvider, type ChatEdit
@@ -49,6 +49,7 @@ import pdfWorker from 'pdfjs-dist/build/pdf.worker.min?url';
 import 'pdfjs-dist/web/pdf_viewer.css';
 // Maziar: PDF viewer, SyncTeX, compile diagnostics, spelling/grammar.
 import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
+import { savePdf } from './savePdf';
 import PdfViewer, { type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
 import { parseLatexLog, diagnosticsExtension, showDiagnostics, revealLine, type LatexDiagnostic } from '../latex/diagnostics';
 import { spellExtension, listVocabulary, onVocabularyChange, removeFromVocabulary, type SpellStatus } from '../latex/spell';
@@ -4442,35 +4443,7 @@ export default function EditorPage() {
   // Ask where to save the PDF. Chromium browsers get a real save dialog via the File System Access API;
   // inside Maziar (WKWebView) the <a download> click becomes a native download that opens a save panel;
   // other browsers fall back to their own download behaviour (Safari/Firefox: "ask where to save" setting).
-  const downloadPdf = useCallback(async () => {
-    if (!pdfUrl) return;
-    const name = projectName ? projectName.replace(/\s+/g, '-') : projectId || 'numenor';
-    const picker = (window as unknown as {
-      showSaveFilePicker?: (options: unknown) => Promise<{ createWritable: () => Promise<{ write: (data: Blob) => Promise<void>; close: () => Promise<void> }> }>;
-    }).showSaveFilePicker;
-    if (typeof picker === 'function') {
-      try {
-        const handle = await picker({
-          suggestedName: `${name}.pdf`,
-          types: [{ description: 'PDF', accept: { 'application/pdf': ['.pdf'] } }]
-        });
-        const blob = await (await fetch(pdfUrl)).blob();
-        const writable = await handle.createWritable();
-        await writable.write(blob);
-        await writable.close();
-        return;
-      } catch (err) {
-        if ((err as { name?: string })?.name === 'AbortError') return;
-        // Picker unavailable in this context (e.g. cross-origin iframe): fall back to a normal download.
-      }
-    }
-    const link = document.createElement('a');
-    link.href = pdfUrl;
-    link.download = `${name}.pdf`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-  }, [pdfUrl, projectId, projectName]);
+  const downloadPdf = useCallback(() => savePdf(pdfUrl, projectName || projectId || 'numenor'), [pdfUrl, projectId, projectName]);
 
   const handleFitScale = useCallback((value: number | null) => {
     if (value == null) {
@@ -4657,8 +4630,8 @@ export default function EditorPage() {
   const sendPrompt = async (detachedPrompt?: string) => {
     const isChat = detachedPrompt !== undefined || assistantMode === 'chat';
     const message = isChat ? detachedPrompt ?? chatPrompt : prompt;
-    if (isChat && (!message.trim() || chatSendPending.current || aiStatus?.active === 'off' || aiStatus?.generating)) return;
-    if (!isChat && (agentRun.current || isGuest || aiStatus?.active === 'off' || aiStatus?.generating)) return;
+    if (isChat && (!message.trim() || chatSendPending.current || aiTaskOff(aiStatus, 'assistant') || aiStatus?.generating)) return;
+    if (!isChat && (agentRun.current || isGuest || aiTaskOff(aiStatus, 'assistant') || aiStatus?.generating)) return;
     if (!activePath && !isChat && mode === 'direct') return;
     if (isChat === false && task === 'translate') {
       if (translateScope === 'selection' && !selectionText) {
@@ -4776,7 +4749,7 @@ export default function EditorPage() {
   chatSnapshot.current = {
     messages: chatMessages,
     draft: chatPrompt,
-    off: aiStatus?.active === 'off',
+    off: aiTaskOff(aiStatus, 'assistant'),
     busy: chatSending || Boolean(aiStatus?.generating),
     generating: Boolean(aiStatus?.generating)
   };
@@ -5629,7 +5602,7 @@ export default function EditorPage() {
                     onChange={(e) => (assistantMode === 'chat' ? setChatPrompt : setPrompt)(e.target.value)}
                     placeholder={assistantMode === 'chat' ? t('例如：帮我解释这一段的实验设计。') : t('例如：润色这个段落，使其更符合 ACL 风格。')}
                   />
-                  {!isGuest && aiStatus?.active === 'off' ? (
+                  {!isGuest && aiTaskOff(aiStatus, 'assistant') ? (
                     <button onClick={() => setSettingsOpen('ai')} className="btn full">
                       {t('Choose an AI model')}
                     </button>

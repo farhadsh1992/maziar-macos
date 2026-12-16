@@ -49,7 +49,8 @@ but it runs perfectly well on its own.
   last compile (not while the window is hidden, or while a change from another computer is waiting for you).
 - **PDF viewer** — keeps your page, position and zoom across recompiles; pinch or Cmd/Ctrl + scroll zooms
   around the pointer; fit width / fit page; Space + drag to pan. **Download PDF** asks where to save the
-  file (a save dialog in Maziar and in Chrome/Edge; other browsers use their own download setting).
+  file (a save dialog in Maziar and in Chrome/Edge; other browsers use their own download setting). It is also in
+  the toolbar of the PDF opened in a separate window.
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
   PDF; **←** (or right-click the PDF → **Show in editor**, or Cmd/Ctrl-click) jumps from the PDF back to the right
   `.tex` file and line. Selecting text in the PDF never moves the editor by itself.
@@ -123,7 +124,10 @@ but it runs perfectly well on its own.
   Credentials are stored in macOS Keychain. Re-enter credentials from older Numenor releases here.
   **Model for each task** lets each part of Numenor use its own model (Ask AI, the inline chatbot, the AI chat
   and agent, search and translation, figures, template transfer); by default each follows the active provider.
-  Ask AI and the inline chatbot can also use Claude Code or Codex.
+  Every task can also use a command-line tool signed in with your own account: **Claude Code**, **Codex** (ChatGPT)
+  or the **Gemini CLI** (Google). Pictures (figures) are handed to the tool as files; the agent answers directly
+  instead of making tool calls. Numenor never stores these sign-ins — each person who installs it signs in to
+  their own tools.
 - **Managed models** — on Apple Silicon with macOS 14+, **Download & Install** prepares the pinned
   [llama.cpp runtime](https://github.com/ggml-org/llama.cpp/releases/tag/b6500) and verifies a Qwen3
   GGUF model before installation. Files live in Application Support. The catalog lists download size.
@@ -222,7 +226,7 @@ Set these as environment variables before `npm start` (all optional):
 | `NUMENOR_STATE_DIR` | Where per-computer sharing state lives (`invites.json`, `shared-with-me.json`); default: the data folder |
 | `NUMENOR_OWNER_NAME` | Your name in project history (default: `Owner`) |
 | `NUMENOR_UPDATE_REPO` | GitHub repository updates come from (default `farhadsh1992/numenor`) |
-| `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI` | Paths to the `claude` / `codex` command-line tools for inline chat and Ask AI (default: found automatically) |
+| `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI`, `NUMENOR_GEMINI_CLI` | Paths to the `claude` / `codex` / `gemini` command-line tools for inline chat, Ask AI and any task set to them (default: found automatically) |
 | `NUMENOR_SUPERVISED` | `1` = after an update, exit with code 75 and let the app running Numenor (Maziar) restart it |
 
 The AI endpoint, key and model can also be entered in the Settings panel in the browser. Older

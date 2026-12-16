@@ -2,6 +2,7 @@ import { nextProjectStep, projectAgentRequest } from '../services/projectAgent.j
 import { isLocalRequest } from '../utils/authUtils.js';
 import { callOpenAICompatible } from '../services/llmService.js';
 import { runToolAgent } from '../services/agentService.js';
+import { taskProvider } from '../services/ai/providers.js';
 import { getLang, t } from '../i18n/index.js';
 
 export function registerAgentRoutes(fastify) {
@@ -62,7 +63,9 @@ export function registerAgentRoutes(fastify) {
       return { ok: true, reply: result.content || '', suggestion: '' };
     }
 
-    if (mode === 'tools' && !['polish', 'debug_compile', 'explain_equation'].includes(task)) {
+    // A command-line tool (Claude Code, Codex, Gemini CLI) can't make the agent's tool calls: answer directly instead.
+    const cliAssistant = ['claude', 'codex', 'gemini-cli'].includes(await taskProvider('assistant'));
+    if (mode === 'tools' && !cliAssistant && !['polish', 'debug_compile', 'explain_equation'].includes(task)) {
       return runToolAgent({ projectId, activePath, task, prompt, selection, compileLog, lang });
     }
 

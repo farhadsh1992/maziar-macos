@@ -9,7 +9,9 @@ const tools = {
   claude: { name: 'Claude Code', install: 'curl -fsSL https://claude.ai/install.sh | bash', login: 'claude auth login',
     placeholder: 'default — e.g. sonnet, opus' },
   codex: { name: 'Codex', install: 'npm install -g @openai/codex', login: 'codex login',
-    placeholder: 'default — e.g. gpt-5' }
+    placeholder: 'default — e.g. gpt-5' },
+  gemini: { name: 'Gemini CLI', install: 'npm install -g @google/gemini-cli', login: 'gemini',
+    placeholder: 'default — e.g. gemini-2.5-pro' }
 } as const;
 type Tool = keyof typeof tools;
 
@@ -23,20 +25,22 @@ function ToolRow({ tool, chat, busy, save }: {
 }) {
   const { t } = useTranslation();
   const status = chat[tool];
-  const savedModel = tool === 'claude' ? chat.claudeModel : chat.codexModel;
+  const savedModel = tool === 'claude' ? chat.claudeModel : tool === 'codex' ? chat.codexModel : chat.geminiModel;
+  const prefix = tool === 'claude' ? chatPrefixes().ai : tool === 'codex' ? chatPrefixes().chatgpt : '';
   const [model, setModel] = useState(savedModel);
   useEffect(() => setModel(savedModel), [savedModel]);
   return (
     <div className="nm-inline-chat-tool">
       <p>
-        <strong>{t(tools[tool].name)} ({chatPrefixes()[tool === 'claude' ? 'ai' : 'chatgpt']}):</strong>{' '}
+        <strong>{t(tools[tool].name)}{prefix ? ` (${prefix})` : ''}:</strong>{' '}
         {!status.installed ? <span className="nm-inline-chat-warn">{t('not found on this computer.')}</span>
           : status.signedIn ? <span className="nm-inline-chat-ok">{t(status.detail)}</span>
             : <span className="nm-inline-chat-warn">{t(status.detail)}</span>}
         {status.path && <><br /><code>{status.path}</code></>}
       </p>
       {(!status.installed || !status.signedIn) && <p className="muted">
-        {t('Connect it in Maziar → Settings → Accounts, or in Terminal:')}{' '}
+        {tool === 'gemini' ? t('Set it up in Terminal (sign in with your Google account when it asks):')
+          : t('Connect it in Maziar → Settings → Accounts, or in Terminal:')}{' '}
         {!status.installed && <><code>{tools[tool].install}</code>{t(', then ')}</>}
         <code>{tools[tool].login}</code>
       </p>}
@@ -44,7 +48,9 @@ function ToolRow({ tool, chat, busy, save }: {
         <input className="input" value={model} placeholder={t(tools[tool].placeholder)} disabled={busy}
           onChange={(event) => setModel(event.target.value)}
           onBlur={() => {
-            if (model.trim() !== savedModel) void save(tool === 'claude' ? { claudeModel: model } : { codexModel: model });
+            if (model.trim() !== savedModel) {
+              void save(tool === 'claude' ? { claudeModel: model } : tool === 'codex' ? { codexModel: model } : { geminiModel: model });
+            }
           }} />
       </label>
     </div>
@@ -98,6 +104,8 @@ export default function InlineChatSettings() {
       {!chat ? <p role="status">{message || t('Loading…')}</p> : <>
         <ToolRow tool="claude" chat={chat} busy={busy} save={save} />
         <ToolRow tool="codex" chat={chat} busy={busy} save={save} />
+        {chat.gemini && <ToolRow tool="gemini" chat={chat} busy={busy} save={save} />}
+        <p className="muted">{t('Each tool uses the account signed in on this computer. Numenor never stores or shares these sign-ins; anyone else who installs Numenor signs in to their own. Choose which parts of Numenor use them in AI & Models → Model for each task.')}</p>
         <label className="nm-latex-switch">
           <input type="checkbox" checked={chat.projectAccess} disabled={busy}
             onChange={(event) => save({ projectAccess: event.target.checked })} />

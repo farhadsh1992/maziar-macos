@@ -279,10 +279,10 @@ export default function AIModels({ status, onUpdate }: { status?: AIStatus; onUp
 }
 
 // ── Model for each task: a task can use another provider than the active one (backend providers.js). ──
-const taskList: { id: AITask; label: string; note: string; cli?: boolean }[] = [
-  { id: 'askAI', label: 'Ask AI (selected text)', note: 'Right-click selected text → Ask AI, or its shortcut.', cli: true },
-  { id: 'chat', label: 'Inline chatbot', note: 'The chatbot command line in a .tex file.', cli: true },
-  { id: 'assistant', label: 'AI chat & agent', note: 'The AI chat window, the project agent and AI suggestions while typing.' },
+const taskList: { id: AITask; label: string; note: string }[] = [
+  { id: 'askAI', label: 'Ask AI (selected text)', note: 'Right-click selected text → Ask AI, or its shortcut.' },
+  { id: 'chat', label: 'Inline chatbot', note: 'The chatbot command line in a .tex file.' },
+  { id: 'assistant', label: 'AI chat & agent', note: 'The AI chat window, the project agent and AI suggestions while typing. With a command-line tool the agent answers directly (no tool calls).' },
   { id: 'llm', label: 'Search & translation', note: 'arXiv search, summaries and translating text in the PDF.' },
   { id: 'figures', label: 'Figures & images', note: 'Image to LaTeX and plots from tables.' },
   { id: 'transfer', label: 'Template transfer', note: 'Moving a paper to another conference template.' }
@@ -292,6 +292,11 @@ function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status:
   const { t } = useTranslation();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
+  // Claude Code / Codex / Gemini CLI: installed and signed in on this computer (each with the user's own account).
+  const [cli, setCli] = useState<InlineChatStatus>();
+  useEffect(() => { getInlineChat().then(setCli).catch(() => {}); }, []);
+  const cliLabel = (name: string, tool?: InlineChatStatus['claude']) => !cli ? name
+    : !tool?.installed ? `${name} (${t('not installed')})` : tool.signedIn ? name : `${name} (${t('not signed in')})`;
   const localModel = status.catalog.find((item) => item.id === status.local && item.installed);
   const options: { value: AITaskProvider; label: string; ready: boolean; cli?: boolean }[] = [
     { value: 'local', label: localModel ? `${t('Local model')} · ${localModel.name}` : t('Local model (choose one above first)'), ready: Boolean(localModel) },
@@ -301,14 +306,15 @@ function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status:
       label: status.remote[provider]?.model ? `${t(providerNames[provider])} · ${status.remote[provider]?.model}` : `${t(providerNames[provider])} (${t('not set up')})`,
       ready: Boolean(status.remote[provider]?.model)
     })),
-    { value: 'claude', label: t('Claude Code (your Claude account)'), ready: true, cli: true },
-    { value: 'codex', label: t('Codex (your ChatGPT account)'), ready: true, cli: true }
+    { value: 'claude', label: cliLabel(t('Claude Code CLI (your Claude account)'), cli?.claude), ready: !cli || Boolean(cli.claude?.installed), cli: true },
+    { value: 'codex', label: cliLabel(t('Codex CLI (your ChatGPT account)'), cli?.codex), ready: !cli || Boolean(cli.codex?.installed), cli: true },
+    { value: 'gemini-cli', label: cliLabel(t('Gemini CLI (your Google account)'), cli?.gemini), ready: !cli || Boolean(cli.gemini?.installed), cli: true }
   ];
   const activeName = status.active === 'off' ? t('AI Off') : t(providerNames[status.active]);
   return (
     <fieldset className="nm-ai-settings nm-ai-tasks">
       <legend>{t('Model for each task')}</legend>
-      <p className="muted">{t('Each part of Numenor can use its own model. “Active provider” follows the choice above.')}</p>
+      <p className="muted">{t('Each part of Numenor can use its own model. “Active provider” follows the choice above. The command-line tools use the account signed in on this computer — each person who installs Numenor signs in to their own (Settings → Inline chat shows their state).')}</p>
       <table className="nm-ai-task-table">
         <tbody>
           {taskList.map((task) => {
@@ -328,9 +334,16 @@ function TaskModels({ status, onUpdate }: { status: AIStatus; onUpdate: (status:
                     finally { setBusy(false); }
                   }}>
                     <option value="">{t('Active provider')} ({activeName})</option>
-                    {options.filter((option) => !option.cli || task.cli).map((option) => (
-                      <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
-                    ))}
+                    <optgroup label={t('Models')}>
+                      {options.filter((option) => !option.cli).map((option) => (
+                        <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label={t('Command-line tools on this computer')}>
+                      {options.filter((option) => option.cli).map((option) => (
+                        <option key={option.value} value={option.value} disabled={!option.ready && option.value !== value}>{option.label}</option>
+                      ))}
+                    </optgroup>
                   </select>
                 </td>
               </tr>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
-import { aiAction, runAgent } from '../api/client';
+import { aiAction, aiTaskOff, runAgent } from '../api/client';
 import AIModels, { useAIStatus } from './AIModels';
 
 type Message = { role: 'user' | 'assistant'; content: string };
@@ -67,7 +67,7 @@ export default function WorkspaceChat() {
           <form className="chat-controls" onSubmit={async (event) => {
             event.preventDefault();
             const question = prompt.trim();
-            if (!question || busy || !status || status.active === 'off' || status.generating) return;
+            if (!question || busy || !status || aiTaskOff(status, 'assistant') || status.generating) return;
             const history = messages.slice(-8);
             setMessages((current) => [...current, { role: 'user', content: question }]);
             setPrompt('');
@@ -84,7 +84,7 @@ export default function WorkspaceChat() {
             <textarea className="chat-input" autoFocus aria-label={t('Chat message')} value={prompt}
               onChange={(event) => setPrompt(event.target.value)} placeholder={t('Ask a question or describe a new project.')} />
             <div className="row">
-              {status?.active === 'off'
+              {aiTaskOff(status, 'assistant')
                 ? <button type="button" className="btn" onClick={() => setSettings(true)}>{t('Choose an AI model')}</button>
                 : <button type="submit" className="btn" disabled={!status || !prompt.trim() || busy || status.generating}>{t('发送')}</button>}
               {busy && <button type="button" className="btn ghost"

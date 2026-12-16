@@ -1025,7 +1025,7 @@ export type AIModel = {
 };
 /** Settings → AI & Models → Model for each task (backend services/ai/providers.js aiTasks). */
 export type AITask = 'chat' | 'askAI' | 'assistant' | 'llm' | 'figures' | 'transfer';
-export type AITaskProvider = Exclude<AIProvider, 'off'> | 'claude' | 'codex';
+export type AITaskProvider = Exclude<AIProvider, 'off'> | 'claude' | 'codex' | 'gemini-cli';
 export type AIStatus = {
   active: AIProvider; local: string; apple: string; generating: boolean; lastError: string;
   tasks?: Partial<Record<AITask, AITaskProvider>>;
@@ -1037,6 +1037,11 @@ export type AIStatus = {
   };
 };
 
+/** True when `task` has no model: AI is Off and the task has no model of its own (Model for each task). */
+export function aiTaskOff(status: AIStatus | undefined, task: AITask) {
+  return status?.active === 'off' && !status.tasks?.[task];
+}
+
 export function getAIStatus(signal?: AbortSignal) { return request<AIStatus>('/api/ai', { signal }); }
 export function aiAction<T = AIStatus>(action: string, fields: object = {}) {
   return request<T>('/api/ai/action', { method: 'POST', body: JSON.stringify({ action, ...fields }) });
@@ -1045,12 +1050,12 @@ export function aiAction<T = AIStatus>(action: string, fields: object = {}) {
 // Inline chat lines ("%%ai: …") in the editor — see latex/inlineChat.ts and backend services/ai/inlineChat.js.
 export type InlineChatTool = { installed: boolean; signedIn: boolean; path: string; detail: string };
 export type InlineChatStatus = {
-  provider: 'ai' | 'claude' | 'codex'; projectAccess: boolean; claudeModel: string; codexModel: string;
+  provider: 'ai' | 'claude' | 'codex'; projectAccess: boolean; claudeModel: string; codexModel: string; geminiModel: string;
   askAIPrompt: string; defaultAskAIPrompt: string;
-  claude: InlineChatTool; codex: InlineChatTool; running: boolean;
+  claude: InlineChatTool; codex: InlineChatTool; gemini: InlineChatTool; running: boolean;
 };
 export function getInlineChat() { return request<InlineChatStatus>('/api/ai/chat'); }
-export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'askAIPrompt'>> & { check?: boolean }) {
+export function inlineChatSettings(fields: Partial<Pick<InlineChatStatus, 'provider' | 'projectAccess' | 'claudeModel' | 'codexModel' | 'geminiModel' | 'askAIPrompt'>> & { check?: boolean }) {
   return request<InlineChatStatus>('/api/ai/chat/settings', { method: 'POST', body: JSON.stringify(fields) });
 }
 /** "Ask AI" on selected text: the rewritten text (Settings → AI & Models sets the model and the instructions). */

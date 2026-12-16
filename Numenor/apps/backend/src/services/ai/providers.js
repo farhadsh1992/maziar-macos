@@ -10,11 +10,11 @@ const settingsFile = path.join(aiDirectory, 'providers.json');
 const remoteProviders = ['ollama', 'openai', 'gemini'];
 const providers = ['off', 'local', 'apple', ...remoteProviders];
 // Settings → AI & Models → "Model for each task": a task can use another provider than the active one.
-// '' (or missing) = the active provider. claude / codex (the command-line tools) only answer the text tasks
-// that inlineChat.js runs itself (the %%?: chatbot and Ask AI on selected text).
+// '' (or missing) = the active provider. claude / codex / gemini-cli are the command-line tools signed in with the
+// user's own accounts (inlineChat.js cliCompletion); they answer every task except the agent's native tool calls.
 export const aiTasks = ['chat', 'askAI', 'assistant', 'llm', 'figures', 'transfer'];
-const cliTasks = ['chat', 'askAI'];
-const taskProviders = ['local', 'apple', ...remoteProviders, 'claude', 'codex'];
+const cliTools = ['claude', 'codex', 'gemini-cli'];
+const taskProviders = ['local', 'apple', ...remoteProviders, ...cliTools];
 const gemini = 'https://generativelanguage.googleapis.com/v1beta/openai';
 let loaded;
 let activeRequest;
@@ -36,7 +36,7 @@ async function readSettings() {
       const tasks = {};
       for (const task of aiTasks) {
         const value = stored.tasks?.[task];
-        if (taskProviders.includes(value) && (cliTasks.includes(task) || !['claude', 'codex'].includes(value))) tasks[task] = value;
+        if (taskProviders.includes(value)) tasks[task] = value;
       }
       return { active: stored.active, local: typeof stored.local === 'string' ? stored.local : '', remote, tasks };
     }
@@ -104,9 +104,6 @@ export async function setTaskProvider(task, provider) {
   if (!aiTasks.includes(task)) throw new Error('Unknown AI task.');
   const value = provider || '';
   if (value && !taskProviders.includes(value)) throw new Error('Unknown AI provider.');
-  if (['claude', 'codex'].includes(value) && !cliTasks.includes(task)) {
-    throw new Error('Claude Code and Codex can only answer the inline chatbot and Ask AI.');
-  }
   await update(async (current) => {
     const tasks = { ...(current.tasks || {}) };
     if (value) tasks[task] = value;
@@ -208,6 +205,14 @@ export function cancelGeneration() {
 }
 
 export async function providerCompletion(payload, externalSignal, task) {
+  // A task set to a command-line tool (Claude Code, Codex, Gemini CLI) runs it; those don't share the one-at-a-time
+  // slot of the model providers below.
+  const chosen = task ? (await settings()).tasks?.[task] : '';
+  if (cliTools.includes(chosen)) {
+    const { cliCompletion } = await import('./inlineChat.js');
+    const signal = AbortSignal.any([AbortSignal.timeout(300000), ...(externalSignal ? [externalSignal] : [])]);
+    return cliCompletion(chosen, payload, signal);
+  }
   if (changing || activeRequest) throw new Error('An AI request or provider change is already in progress.');
   const controller = new AbortController();
   let finish;
@@ -217,7 +222,7 @@ export async function providerCompletion(payload, externalSignal, task) {
   try {
     const config = await settings();
     provider = (task && config.tasks?.[task]) || config.active;
-    if (provider === 'claude' || provider === 'codex') throw new Error('This task is set to a command-line tool in Settings → AI & Models.');
+    if (cliTools.includes(provider)) throw new Error('This task is set to a command-line tool in Settings → AI & Models.');
     const messages = payload.messages;
     if (!Array.isArray(messages) || !messages.length) throw new Error('Provide messages for the AI request.');
     if (provider === 'off') throw new Error('AI is Off. Choose a provider in Settings → AI & Models.');

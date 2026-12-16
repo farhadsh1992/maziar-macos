@@ -144,7 +144,9 @@ scripts/bump-version.mjs
   `Prec.highest` keymap compartment in EditorPage; Save, Mod-/ and Mod-Shift-J live there, not in the static keymap.
 - AI calls name a task (`providerCompletion(payload, signal, task)`, `callOpenAICompatible({ task })`,
   `activeChatModel(task)`; ids in `services/ai/providers.js` `aiTasks`) so Settings → AI & Models → "Model for
-  each task" can route it. Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
+  each task" can route it — to a model provider or a CLI (`claude`, `codex`, `gemini-cli`: `inlineChat.js`
+  `cliCompletion` turns the chat request into one prompt, images into files; agent tool mode falls back to direct
+  in `routes/agent.js`). Ask AI on selected text = `POST /api/ai/rewrite` (`inlineChat.js` `rewriteSelection`,
   `app/AskAIWindow.tsx`).
 - Owner preferences in localStorage are also saved to `STATE_DIR/ui-settings.json` (`src/uiSettings.ts`, backend
   `routes/uiSettings.js`, local only) because localStorage is per port and Maziar may start Numenor on another one.
