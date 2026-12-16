@@ -410,7 +410,7 @@ async function askCodex(prompt, { cwd, model, effort, signal, images = [] }) {
   if (!cli) throw new Error('Codex is not installed. Install it (npm install -g @openai/codex) or connect it in Maziar → Settings → Accounts.');
   const outFile = path.join(tmpdir(), `numenor-codex-${randomUUID()}.txt`);
   // No MCP servers from the user's Codex config: Numenor doesn't need them, they slow every request down and a
-  // server that wants its own sign-in (Zoom, …) only adds errors.
+  // server that wants its own sign-in only adds errors.
   const args = ['exec', '-s', 'read-only', '--skip-git-repo-check', '-c', 'mcp_servers={}', '-o', outFile];
   if (model) args.push('-m', model);
   if (effort) args.push('-c', `model_reasoning_effort="${effort}"`);
