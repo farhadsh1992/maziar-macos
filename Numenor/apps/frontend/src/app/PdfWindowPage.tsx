@@ -7,7 +7,8 @@ import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
 import PdfViewer, { type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
-import { IconChevronLeft, IconChevronRight, IconMinus, IconPlus, IconPopIn, IconSync } from './icons';
+import { IconChevronLeft, IconChevronRight, IconDownload, IconMinus, IconPlus, IconPopIn, IconSync } from './icons';
+import { savePdf } from './savePdf';
 
 export type PdfWindowMessage =
   | { type: 'nm-pdf:hello' }
@@ -121,6 +122,8 @@ export default function PdfWindowPage() {
         <PdfDimmingControl {...pdfDimming} disabled={!pdfUrl} />
         <div className="nm-spacer" />
         {compiling && <span className="muted nm-pdf-window-status">{t('编译中...')}</span>}
+        <button className="nm-icon-btn" disabled={!pdfUrl} onClick={() => { void savePdf(pdfUrl, title || projectId); }}
+          title={t('下载 PDF')} aria-label={t('下载 PDF')}><IconDownload size={16} /></button>
         <button className="btn nm-primary" disabled={orphan || compiling} onClick={() => send({ type: 'nm-pdf:compile' })}>{t('编译 PDF')}</button>
         <button className="nm-icon-btn" disabled={orphan} onClick={() => { send({ type: 'nm-pdf:dock' }); window.close(); }} title={t('Put the PDF back into the editor window')}>
           <IconPopIn size={15} /> {t('Back to editor')}
