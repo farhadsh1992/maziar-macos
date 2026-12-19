@@ -18,6 +18,10 @@ import { getDocument, renderTextLayer, type PDFDocumentProxy, type PDFPageProxy 
 
 export type PdfZoomMode = 'fitWidth' | 'fitPage' | 'custom';
 
+/** One entry of the PDF's own outline (bookmarks): its page and, when the PDF says, how far down that page the
+ *  heading sits (`top`, PDF points from the page's top edge). */
+export type PdfOutlineItem = { title: string; page?: number; top?: number; level: number };
+
 export type PdfViewerHandle = {
   zoomIn: () => void;
   zoomOut: () => void;
@@ -25,6 +29,9 @@ export type PdfViewerHandle = {
   fitPage: () => void;
   actualSize: () => void;
   scrollToPage: (page: number) => void;
+  /** Scroll so `top` (PDF points from the page's top) of `page` sits near the top of the view; `flash` briefly
+   *  marks the band there (an outline heading the reader jumped to). */
+  scrollToPoint: (page: number, top: number | undefined, flash?: boolean) => void;
   revealBox: (box: { page: number; h: number; v: number; width: number; height: number }) => void;
   /** The PDF spot to look up in the source: the selected text, else the last place clicked, else the
    *  middle of the view. Page number plus PDF points from the page's top-left. */
@@ -83,7 +90,10 @@ type Props = {
   annotations: Annotation[];
   annotateMode: boolean;
   onAddAnnotation?: (page: number, x: number, y: number) => void;
-  onOutline?: (items: { title: string; page?: number; level: number }[]) => void;
+  onOutline?: (items: PdfOutlineItem[]) => void;
+  /** Where the reader is: the page and the PDF point (from that page's top) a little below the top of the view —
+   *  the line being read. Reported while scrolling (once per frame) and after a new PDF is shown. */
+  onViewPosition?: (pos: { page: number; top: number }) => void;
   onZoomChange?: (info: { scale: number; mode: PdfZoomMode }) => void;
   /** PDF point (origin top-left of the page, in PDF points) the user asked to see in the source. */
   onReverseSync?: (page: number, x: number, y: number) => void;
@@ -131,7 +141,7 @@ function loadZoom(): { mode: PdfZoomMode; scale: number } {
 }
 
 const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
-  { pdfUrl, spread, dimming, annotations, annotateMode, onAddAnnotation, onOutline, onZoomChange, onReverseSync, rememberKey, onPageChange, containerRef: externalRef },
+  { pdfUrl, spread, dimming, annotations, annotateMode, onAddAnnotation, onOutline, onViewPosition, onZoomChange, onReverseSync, rememberKey, onPageChange, containerRef: externalRef },
   ref
 ) {
   const { t } = useTranslation();
@@ -150,8 +160,8 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
   const rememberKeyRef = useRef(rememberKey);
   rememberKeyRef.current = rememberKey;
   const annotationsRef = useRef(annotations);
-  const callbacksRef = useRef({ onZoomChange, onReverseSync, onAddAnnotation, onOutline, annotateMode, onPageChange });
-  callbacksRef.current = { onZoomChange, onReverseSync, onAddAnnotation, onOutline, annotateMode, onPageChange };
+  const callbacksRef = useRef({ onZoomChange, onReverseSync, onAddAnnotation, onOutline, onViewPosition, annotateMode, onPageChange });
+  callbacksRef.current = { onZoomChange, onReverseSync, onAddAnnotation, onOutline, onViewPosition, annotateMode, onPageChange };
   const lastPageRef = useRef({ page: 0, total: 0 });
   const [menu, setMenu] = useState<PdfMenu | null>(null);
   const [translation, setTranslation] = useState<Translation | null>(null);
@@ -166,6 +176,15 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     }
   };
   annotationsRef.current = annotations;
+  /** The reading line: 18% down the view (headings scrolled to land near the top count as the current section). */
+  const reportPosition = () => {
+    const report = callbacksRef.current.onViewPosition;
+    const container = containerRef.current;
+    if (!report || !container || !slotsRef.current.length) return;
+    const c = container.getBoundingClientRect();
+    const hit = locate(c.left + c.width / 2, c.top + Math.min(120, c.height * 0.18));
+    if (hit) report({ page: hit.slot.number, top: Math.max(0, hit.fy) * hit.slot.height });
+  };
 
   const reportZoom = useCallback(() => {
     const { mode, scale } = zoomRef.current;
@@ -518,23 +537,35 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
         placeAnnotations();
         reportZoom();
         reportPage();
+        reportPosition();
         previousDoc?.destroy();
 
         const onOutline = callbacksRef.current.onOutline;
         if (onOutline) {
           try {
             const outline = await doc.getOutline();
-            const items: { title: string; page?: number; level: number }[] = [];
+            const items: PdfOutlineItem[] = [];
             const walk = async (entries: any[], level: number) => {
               for (const entry of entries || []) {
                 let pageNumber: number | undefined;
+                let top: number | undefined;
                 try {
                   const dest = typeof entry.dest === 'string' ? await doc.getDestination(entry.dest) : entry.dest;
-                  if (Array.isArray(dest) && dest.length > 0) pageNumber = (await doc.getPageIndex(dest[0])) + 1;
+                  if (Array.isArray(dest) && dest.length > 0) {
+                    pageNumber = (await doc.getPageIndex(dest[0])) + 1;
+                    // [page, /XYZ, left, top, zoom] or [page, /FitH|/FitBH, top]: the heading's height on the page
+                    // (hyperref writes /XYZ). PDF y runs upwards; the viewport turns it into points from the top.
+                    const kind = dest[1]?.name;
+                    const y = kind === 'XYZ' ? dest[3] : kind === 'FitH' || kind === 'FitBH' ? dest[2] : null;
+                    if (typeof y === 'number' && Number.isFinite(y)) {
+                      const vp = (await doc.getPage(pageNumber)).getViewport({ scale: 1 });
+                      top = Math.max(0, Math.min(vp.height, vp.convertToViewportPoint(0, y)[1]));
+                    }
+                  }
                 } catch {
                   pageNumber = undefined;
                 }
-                items.push({ title: entry.title || t('(untitled)'), page: pageNumber, level });
+                items.push({ title: entry.title || t('(untitled)'), page: pageNumber, top, level });
                 if (entry.items?.length) await walk(entry.items, level + 1);
               }
             };
@@ -727,8 +758,10 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     };
 
     let saveTimer: number | null = null;
+    let positionFrame = 0;
     const onScroll = () => {
       reportPage();
+      if (!positionFrame) positionFrame = window.requestAnimationFrame(() => { positionFrame = 0; reportPosition(); });
       if (saveTimer) window.clearTimeout(saveTimer);
       saveTimer = window.setTimeout(() => {
         saveTimer = null;
@@ -757,6 +790,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     return () => {
       container.removeEventListener('scroll', onScroll);
       if (saveTimer) window.clearTimeout(saveTimer);
+      if (positionFrame) window.cancelAnimationFrame(positionFrame);
       container.removeEventListener('wheel', onWheel);
       container.removeEventListener('gesturestart', onGestureStart as EventListener);
       container.removeEventListener('gesturechange', onGestureChange as EventListener);
@@ -919,6 +953,23 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
       const container = containerRef.current;
       if (!slot || !container) return;
       container.scrollTo({ top: slotOffset(slot).top - PADDING, behavior: 'smooth' });
+    },
+    scrollToPoint: (page, top, flash) => {
+      const slot = slotsRef.current[page - 1];
+      const container = containerRef.current;
+      if (!slot || !container) return;
+      const scale = slot.wrapper.getBoundingClientRect().height / slot.height;
+      const y = Math.max(0, Math.min(slot.height, top ?? 0));
+      // The heading lands a little below the top edge, where reportPosition() reads the current section.
+      container.scrollTo({ top: Math.max(0, slotOffset(slot).top + y * scale - 24), behavior: 'smooth' });
+      if (!flash || top === undefined) return;
+      const band = document.createElement('div');
+      band.className = 'pdf-outline-flash';
+      band.style.top = `${(Math.max(0, y - 4) / slot.height) * 100}%`;
+      band.style.height = `${(26 / slot.height) * 100}%`;
+      slot.wrapper.appendChild(band);
+      window.setTimeout(() => band.classList.add('fade'), 1200);
+      window.setTimeout(() => band.remove(), 2000);
     },
     sourcePoint: () => {
       const container = containerRef.current;

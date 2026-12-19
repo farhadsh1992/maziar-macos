@@ -38,6 +38,9 @@ Defaults (change them in **Settings → Shortcuts**; Mod = Cmd on a Mac, Ctrl el
 | Search | Mod + F |
 | Zoom the editor | Mod + = / − or Mod + scroll |
 
+Tab keys (fixed): Mod + T new tab, Mod + W close tab, Mod + Shift + ] / [ or Mod + Option + → / ← next / previous
+tab, Mod + 1 … 9 tab 1 … 8 and the last tab. See *Tabs* in the editor help.
+
 ## Look: themes and colour styles
 
 Numenor has a midnight-navy dark theme and a warm off-white light theme with gold accents; it follows the system

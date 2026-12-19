@@ -1011,8 +1011,8 @@ export type ProjectLocation = { ok: true; path: string; projectsFolder: string; 
 export function getProjectLocation(id: string) {
   return maziarRequest<ProjectLocation>(`/api/projects/${encodeURIComponent(id)}/location`);
 }
-export function revealProject(id: string) {
-  return maziarRequest<{ ok: true }>(`/api/projects/${encodeURIComponent(id)}/reveal`, { method: 'POST', body: '{}' });
+export function revealProject(id: string, file?: string) {
+  return maziarRequest<{ ok: true }>(`/api/projects/${encodeURIComponent(id)}/reveal`, { method: 'POST', body: JSON.stringify(file ? { file } : {}) });
 }
 
 /** Every file's [path, modified time (ms), size] — to notice changes made outside Numenor. */

@@ -1,6 +1,28 @@
 # Writing in the editor
 
-Keywords: editor, typing, highlight, fold, autocomplete, suggestions, cite, ref, comment, search, find, replace, zoom, font, select, table, insert, txt, LaTeX mode, notes
+Keywords: editor, tabs, tab bar, open files, several files, preview tab, pin, close tab, quick open, new tab, typing, highlight, fold, autocomplete, suggestions, cite, ref, comment, search, find, replace, zoom, font, select, table, insert, txt, LaTeX mode, notes
+
+## Tabs: several files open at once
+
+Every file you open gets a tab in the bar under the editor toolbar. The current tab sits on a raised pill;
+click another tab to switch, drag tabs to reorder them (dropping a tab on another puts it before that one).
+Your tabs are remembered per project on this computer.
+
+- **Preview tabs** — a single click in Project Files opens the file in a preview tab (italic title), which the
+  next single click replaces. Double-click the file (or the tab), or start typing in it, to keep it open.
+- **New tab (⌘T or the + groove)** — opens a box where you type part of a file name; Enter opens it in a tab.
+- **Closing** — the × on each tab, or ⌘W. A dot in place of the × means unsaved changes (hover it to see the ×);
+  closing such a file asks **Save**, **Don't Save** or **Cancel**. Closing the last tab leaves no file open
+  until you pick one. Switching files saves the file you leave straight away.
+- **Right-click a tab** — Close, Close Others, Pin (pinned tabs show a pin and stay at the start; Close Others
+  keeps them), Duplicate (makes `name-copy.tex` next to it), Reveal in Finder, Copy Path.
+- **Right-click the empty bar** — New Tab, Close Other Tabs, and how the bar looks: when tabs don't fit,
+  **Stack them** (the other tabs become small overlapping icons; rest the pointer on one for 2 seconds to see
+  its name) or **Shrink and scroll**; **Show Only the Current Tab** (with ‹ 3 and 5 › counters for the tabs on
+  each side); **Compact Bar**; and the tab style (Raised, Flat, Liquid Glass, Classic, Minimal).
+- **Keys** — ⌘⇧] / ⌘⇧[ or ⌥⌘→ / ⌥⌘← next / previous tab, ⌘1 – ⌘8 tab 1 – 8, ⌘9 the last tab (Ctrl instead of
+  ⌘ outside a Mac). In a web browser the browser may keep ⌘T, ⌘W and ⌘1 – ⌘9 for its own tabs; use the + groove
+  and the tab menu there.
 
 ## Highlighting and folding
 

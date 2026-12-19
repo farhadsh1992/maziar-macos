@@ -166,6 +166,15 @@ scripts/bump-version.mjs
   (frontend `SYNCED`, backend `allowed`); never add secrets or tokens.
 - Cmd/Ctrl+F searches the pane clicked last: CodeMirror's panel (themed in theme.css) or the PDF
   (`PdfViewer.find`, highlights as page-relative percentages so they survive zoom).
+- File tabs: `app/FileTabBar.tsx` draws the bar (widths, stacked/hidden modes, menus, ⌘T quick open, tab keys in a
+  window capture listener); EditorPage owns `openTabs` (per project via `rememberRead/Write('tabs')`) and decides how a
+  file opened next becomes a tab through `tabIntentRef` ('preview' default = tree single click and jumps, 'keep',
+  'select'). Only text files become tabs. `openFile` calls `flushBeforeSwitch` first: autosave's 1.5 s timer is
+  cancelled by a switch, so the file being left is written right away. Tab colours/styles = `--nm-tab-*` tokens and
+  `[data-tab-style]` in theme.css; bar settings in localStorage `numenor-tabs-v1` (synced pref).
+- PDF window (`PdfWindowPage.tsx`): `PdfOutlinePanel` (outline items carry `top` from the hyperref /XYZ destination;
+  `PdfViewer.onViewPosition` + `scrollToPoint` drive the current-section highlight and jumps) and `PdfFindBar`
+  (its own Cmd/Ctrl+F). The docked PDF's find bar still lives in EditorPage.
 
 ## Help (Settings → Help) — keep it current
 

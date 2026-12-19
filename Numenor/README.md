@@ -50,7 +50,8 @@ but it runs perfectly well on its own.
 - **PDF viewer** — keeps your page, position and zoom across recompiles; pinch or Cmd/Ctrl + scroll zooms
   around the pointer; fit width / fit page; Space + drag to pan. **Download PDF** asks where to save the
   file (a save dialog in Maziar and in Chrome/Edge; other browsers use their own download setting). It is also in
-  the toolbar of the PDF opened in a separate window.
+  the toolbar of the PDF opened in a separate window, which also has an **Outline** of the PDF (click a heading to
+  go there; the section you are reading is highlighted; needs `hyperref`) and its own Cmd/Ctrl + F search.
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
   PDF; **←** (or right-click the PDF → **Show in editor**, or Cmd/Ctrl-click) jumps from the PDF back to the right
   `.tex` file and line. Selecting text in the PDF never moves the editor by itself.
@@ -115,6 +116,13 @@ but it runs perfectly well on its own.
   **Move it back** for moved files and folders. Moving a file onto one that already exists is refused.
 - **Problems panel** — errors and warnings with file and line; click one to jump there. Problem lines
   glow in the editor.
+- **Tabs for open files** — every opened file gets a tab under the editor toolbar (raised pill for the current
+  tab, drag to reorder, remembered per project). A single click in Project Files opens an italic *preview* tab that
+  the next one replaces; double-click or typing keeps it. ⌘T (or the + groove) opens a file by name, ⌘W closes
+  (asking Save / Don't Save / Cancel for unsaved changes, shown as a dot), ⌘⇧] / ⌘⇧[, ⌥⌘→ / ⌥⌘← and ⌘1–⌘9 move
+  between tabs. Right-click a tab: Close, Close Others, Pin, Duplicate, Reveal in Finder, Copy Path; right-click the
+  bar: stacked or scrolling tabs when they don't fit, only the current tab with counters, compact bar, tab style.
+  Switching files saves the file you leave at once.
 - **Editor** — LaTeX highlighting (`\chapter` headings get their own orange band, above the section colours), folding, autocompletion, Cmd/Ctrl + / to comment lines, `%%%` notes
   shown in bold green, zoom with Cmd/Ctrl + scroll or Cmd/Ctrl + = / −.
 - **Writing status** — use the trailing button on a TXT file in Project Files to mark it To do, In progress, or Done. The optional note and date live in project metadata and follow in-project renames and moves.

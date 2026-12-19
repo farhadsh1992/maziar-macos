@@ -55,6 +55,7 @@ import 'pdfjs-dist/web/pdf_viewer.css';
 import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
 import { savePdf } from './savePdf';
 import PdfViewer, { type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
+import FileTabBar, { type FileTab } from './FileTabBar';
 import { parseLatexLog, diagnosticsExtension, showDiagnostics, revealLine, type LatexDiagnostic } from '../latex/diagnostics';
 import { spellExtension, listVocabulary, onVocabularyChange, removeFromVocabulary, type SpellStatus } from '../latex/spell';
 import {
@@ -1460,6 +1461,8 @@ export default function EditorPage() {
   const editorAreaRef = useRef<HTMLDivElement | null>(null);
   const cmViewRef = useRef<EditorView | null>(null);
   const activePathRef = useRef<string>('');
+  /** Turns a preview tab into a normal one (set by the tab code further down; called when the file is edited). */
+  const keepTabRef = useRef<(path: string) => void>(() => {});
   const inlineSuggestionRef = useRef<string>('');
   const inlineAnchorRef = useRef<number | null>(null);
   const applyingSuggestionRef = useRef(false);
@@ -1668,6 +1671,7 @@ export default function EditorPage() {
       const remembered = typeof lastFile === 'string' && res.items.some((item) => item.type === 'file' && item.path === lastFile) && isTextFile(lastFile) ? lastFile : '';
       const next = remembered || main || res.items.find((item) => item.type === 'file')?.path || '';
       if (next) {
+        tabIntentRef.current = 'keep'; // the file a project opens with is a normal tab, not a preview
         await openFile(next);
       }
     }
@@ -1702,6 +1706,10 @@ export default function EditorPage() {
         const path = activePathRef.current;
         if (path && (!programmatic || collabActiveRef.current)) {
           setFiles((prev) => ({ ...prev, [path]: value }));
+        }
+        // Editing a preview tab keeps it open.
+        if (path && !programmatic && update.transactions.some((tr) => tr.isUserEvent('input') || tr.isUserEvent('delete') || tr.isUserEvent('undo') || tr.isUserEvent('redo'))) {
+          keepTabRef.current(path);
         }
       }
       if (update.selectionSet) {
@@ -1907,7 +1915,36 @@ export default function EditorPage() {
     });
   }, [activePath, languageKey, latexCompartment, latexMode, latexHighlights, settings.latex, t]);
 
+  /** Leaving a file with unsaved edits (another tab, the tree, a jump): write it now. Autosave waits 1.5 s after
+   *  typing and is cancelled by the switch, so without this the last edits stayed only in memory. */
+  const flushBeforeSwitch = (nextPath: string) => {
+    const path = activePathRef.current;
+    const view = cmViewRef.current;
+    if (!path || path === nextPath || !view || collabActiveRef.current || !isDirtyRef.current) return;
+    if (externalChangeRef.current?.path === path) return; // waiting for "keep mine / load theirs"
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    const text = view.state.doc.toString();
+    if (diskTextRef.current[path] === text) return;
+    const job = saveChainRef.current.then(async () => {
+      savingRef.current[path] = (savingRef.current[path] || 0) + 1;
+      try {
+        await writeFile(projectId, path, text);
+        diskTextRef.current[path] = text;
+        recentSavesRef.current[path] = [...(recentSavesRef.current[path] || []).slice(-5), text];
+      } catch (err) {
+        setStatus(t('保存失败: {{error}}', { error: String(err) }));
+      } finally {
+        savingRef.current[path] = Math.max(0, (savingRef.current[path] || 1) - 1);
+      }
+    });
+    saveChainRef.current = job.catch(() => {});
+  };
+
   const openFile = async (filePath: string) => {
+    flushBeforeSwitch(filePath);
     setExternalChange((c) => (c && c.path !== filePath ? null : c));
     setActivePath(filePath);
     activePathRef.current = filePath;
@@ -3784,7 +3821,8 @@ export default function EditorPage() {
             />
             </div>
           ) : (
-            <button type="button" className="nm-file-open" onClick={() => handleFileSelect(node.path)}>
+            <button type="button" className="nm-file-open" onClick={() => handleFileSelect(node.path)}
+              onDoubleClick={() => { if (isTextFile(node.path)) openTabFile(node.path, 'keep'); }}>
               <span className={`tree-icon file ext-${getFileTypeLabel(node.path).toLowerCase()}`}>{getFileTypeLabel(node.path)}</span>
               <span className="tree-label">{node.name}</span>
               {mainFile === node.path && <span className="nm-main-file-star" title={t('Main file')}
@@ -4110,6 +4148,202 @@ export default function EditorPage() {
   const statRef = useRef<Map<string, string> | null>(null);
   const isDirtyRef = useRef(false);
   isDirtyRef.current = isDirty;
+
+  // ---------- file tabs (FileTabBar) ----------
+  // Remembered per project on this computer, like the last open file. Only text files become tabs (they are what
+  // the editor opens). A single click in the file tree opens a *preview* tab (italic) that the next preview
+  // replaces; double-clicking, editing, or opening from the tab bar keeps it.
+  const [openTabs, setOpenTabs] = useState<FileTab[]>([]);
+  const openTabsRef = useRef(openTabs);
+  openTabsRef.current = openTabs;
+  /** How the next opened file becomes a tab: 'preview' (default), 'keep' (a normal tab), 'select' (from the bar). */
+  const tabIntentRef = useRef<'preview' | 'keep' | 'select'>('preview');
+  const skipTabsPersistRef = useRef(true);
+  const [closePrompt, setClosePrompt] = useState<{ path: string; resolve: (ok: boolean) => void } | null>(null);
+
+  useEffect(() => {
+    if (!projectId) return;
+    const saved = rememberRef.current.read('tabs');
+    const list: FileTab[] = Array.isArray(saved)
+      ? saved.filter((x) => x && typeof x.path === 'string' && isTextFile(x.path))
+        .map((x) => ({ path: x.path as string, pinned: Boolean(x.pinned) || undefined, preview: Boolean(x.preview) || undefined }))
+      : [];
+    skipTabsPersistRef.current = true;
+    setOpenTabs(list);
+  }, [projectId]);
+
+  useEffect(() => {
+    if (skipTabsPersistRef.current) { skipTabsPersistRef.current = false; return; }
+    if (projectId) rememberRef.current.write('tabs', openTabs);
+  }, [openTabs, projectId]);
+
+  // The open file always has a tab.
+  useEffect(() => {
+    if (!activePath) return;
+    const intent = tabIntentRef.current;
+    tabIntentRef.current = 'preview';
+    setOpenTabs((prev) => {
+      const at = prev.findIndex((tab) => tab.path === activePath);
+      if (at >= 0) {
+        if (intent === 'keep' && prev[at].preview) return prev.map((tab, i) => (i === at ? { ...tab, preview: undefined } : tab));
+        return prev;
+      }
+      const tab: FileTab = intent === 'keep' ? { path: activePath } : { path: activePath, preview: true };
+      const previewAt = tab.preview ? prev.findIndex((x) => x.preview && !x.pinned) : -1;
+      if (previewAt >= 0) return prev.map((x, i) => (i === previewAt ? tab : x));
+      return [...prev, tab];
+    });
+  }, [activePath]);
+
+  // Files deleted or renamed: their tabs go.
+  useEffect(() => {
+    if (!tree.length) return;
+    const present = new Set(tree.filter((item) => item.type === 'file').map((item) => item.path));
+    setOpenTabs((prev) => {
+      const next = prev.filter((tab) => present.has(tab.path));
+      return next.length === prev.length ? prev : next;
+    });
+  }, [tree]);
+
+  const tabFiles = useMemo(() => tree.filter((item) => item.type === 'file' && isTextFile(item.path)).map((item) => item.path), [tree]);
+
+  const keepTab = useCallback((path: string) => {
+    setOpenTabs((prev) => (prev.some((tab) => tab.path === path && tab.preview)
+      ? prev.map((tab) => (tab.path === path ? { ...tab, preview: undefined } : tab)) : prev));
+  }, []);
+  keepTabRef.current = keepTab;
+
+  const openTabFile = (path: string, intent: 'keep' | 'select') => {
+    if (path === activePathRef.current) {
+      if (intent === 'keep') keepTab(path);
+      return;
+    }
+    tabIntentRef.current = intent;
+    openFileRef.current(path).catch((err) => {
+      tabIntentRef.current = 'preview';
+      setStatus(t('Could not open the file: {{error}}', { error: String(err) }));
+    });
+  };
+
+  const canCloseTab = (path: string) => {
+    if (path !== activePathRef.current || !isDirtyRef.current || collabActiveRef.current) return Promise.resolve(true);
+    return new Promise<boolean>((resolve) => setClosePrompt({ path, resolve }));
+  };
+
+  const closeTabs = (paths: string[]) => {
+    const gone = new Set(paths);
+    const prev = openTabsRef.current;
+    setOpenTabs(prev.filter((tab) => !gone.has(tab.path)));
+    const current = activePathRef.current;
+    if (!gone.has(current)) return;
+    // Like a browser: the tab on the right takes over, else the one on the left.
+    const at = prev.findIndex((tab) => tab.path === current);
+    const next = prev.slice(at + 1).find((tab) => !gone.has(tab.path))
+      || prev.slice(0, Math.max(0, at)).reverse().find((tab) => !gone.has(tab.path));
+    if (next) {
+      openTabFile(next.path, 'select');
+      return;
+    }
+    // The last tab: no file open (the editor shows a note until one is picked).
+    flushBeforeSwitch('');
+    setExternalChange(null);
+    setActivePath('');
+    activePathRef.current = '';
+    setIsDirty(false);
+    rememberWrite('lastFile', '');
+    cmViewRef.current?.contentDOM.blur();
+  };
+
+  const togglePinTab = (path: string) => setOpenTabs((prev) => {
+    const tab = prev.find((x) => x.path === path);
+    if (!tab) return prev;
+    const rest = prev.filter((x) => x.path !== path);
+    // Pinned tabs sit together at the start; unpinning puts the tab just after them.
+    const pinnedCount = rest.filter((x) => x.pinned).length;
+    rest.splice(pinnedCount, 0, { path, pinned: tab.pinned ? undefined : true });
+    return rest;
+  });
+
+  const reorderTab = (path: string, before: string | null) => setOpenTabs((prev) => {
+    const moving = prev.find((tab) => tab.path === path);
+    if (!moving) return prev;
+    const rest = prev.filter((tab) => tab.path !== path);
+    const at = before ? rest.findIndex((tab) => tab.path === before) : -1;
+    rest.splice(at < 0 ? rest.length : at, 0, moving);
+    return rest;
+  });
+
+  const duplicateTabFile = async (path: string) => {
+    try {
+      const text = await readProjectText(path);
+      const slash = path.lastIndexOf('/');
+      const dir = path.slice(0, slash + 1);
+      const name = path.slice(slash + 1);
+      const dot = name.lastIndexOf('.');
+      const base = dot > 0 ? name.slice(0, dot) : name;
+      const ext = dot > 0 ? name.slice(dot) : '';
+      const taken = new Set(treeRef.current.map((item) => item.path));
+      let copy = `${dir}${base}-copy${ext}`;
+      for (let n = 2; taken.has(copy); n += 1) copy = `${dir}${base}-copy-${n}${ext}`;
+      await writeFile(projectId, copy, text);
+      await refreshTree();
+      openTabFile(copy, 'keep');
+      setStatus(t('Made a copy: {{path}}', { path: copy }));
+    } catch (err) {
+      setStatus(t('Could not copy the file: {{error}}', { error: String(err) }));
+    }
+  };
+
+  const revealTabFile = (path: string) => {
+    revealProject(projectId, path).catch((err) => setStatus((err as Error).message));
+  };
+
+  const copyTabPath = async (path: string) => {
+    let text = path;
+    if (!isGuest) {
+      try {
+        const location = await getProjectLocation(projectId);
+        if (location?.path) text = `${location.path.replace(/\/+$/, '')}/${path}`;
+      } catch { /* the project-relative path will do */ }
+    }
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      const area = document.createElement('textarea');
+      area.value = text;
+      area.style.position = 'fixed';
+      area.style.opacity = '0';
+      document.body.appendChild(area);
+      area.select();
+      try { document.execCommand('copy'); } finally { area.remove(); }
+    }
+    setStatus(t('Copied {{path}}', { path: text }));
+  };
+
+  const answerClosePrompt = async (choice: 'save' | 'discard' | 'cancel') => {
+    const prompt = closePrompt;
+    if (!prompt) return;
+    setClosePrompt(null);
+    if (choice === 'cancel') { prompt.resolve(false); return; }
+    if (choice === 'save') {
+      await saveActiveFile({ silent: true });
+      prompt.resolve(true);
+      return;
+    }
+    // Don't save: forget the edits; the file opens from disk next time.
+    if (saveTimerRef.current) {
+      window.clearTimeout(saveTimerRef.current);
+      saveTimerRef.current = null;
+    }
+    isDirtyRef.current = false;
+    setIsDirty(false);
+    setFiles((prev) => {
+      const next = { ...prev };
+      delete next[prompt.path];
+      return next;
+    });
+    prompt.resolve(true);
+  };
   /** Puts new text in the editor, changing only the part that differs so the cursor stays where it was. */
   const replaceEditorText = useCallback((next: string) => {
     const view = cmViewRef.current;
@@ -5098,6 +5332,24 @@ export default function EditorPage() {
             <div className="modal-header"><div>{t('Access removed')}</div></div>
             <div className="modal-body">
               <p>{t('The owner removed your access to this project, or stopped sharing it. Changes you make now can’t be saved.')}</p>
+            </div>
+          </div>
+        </div>
+      )}
+      {closePrompt && (
+        <div className="modal-backdrop" onClick={() => { void answerClosePrompt('cancel'); }}>
+          <div className="modal nm-close-prompt" role="alertdialog" aria-modal="true" aria-labelledby="nm-close-prompt-title"
+            onClick={(event) => event.stopPropagation()}
+            onKeyDown={(event) => { if (event.key === 'Escape') void answerClosePrompt('cancel'); }}>
+            <div className="modal-header"><div id="nm-close-prompt-title">{t('Save changes to {{name}}?', { name: closePrompt.path.split('/').pop() })}</div></div>
+            <div className="modal-body">
+              <p>{t('This file has changes that are not saved yet.')}</p>
+              <div className="nm-close-prompt-actions">
+                <button className="btn ghost" onClick={() => { void answerClosePrompt('discard'); }}>{t('Don’t Save')}</button>
+                <div className="nm-spacer" />
+                <button className="btn ghost" onClick={() => { void answerClosePrompt('cancel'); }}>{t('Cancel')}</button>
+                <button className="btn nm-primary" autoFocus onClick={() => { void answerClosePrompt('save'); }}>{t('Save')}</button>
+              </div>
             </div>
           </div>
         </div>
@@ -6580,11 +6832,35 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
             <button className="nm-icon-btn borderless" onClick={() => { const v = cmViewRef.current; if (v) { cmUndo(v); v.focus(); } }} title={t('Undo (Cmd/Ctrl + Z)')} aria-label={t('Undo')}><IconUndo size={16} /></button>
             <button className="nm-icon-btn borderless" onClick={() => { const v = cmViewRef.current; if (v) { cmRedo(v); v.focus(); } }} title={t('Redo (Cmd/Ctrl + Shift + Z)')} aria-label={t('Redo')}><IconRedo size={16} /></button>
           </div>
+          <FileTabBar
+            tabs={openTabs}
+            activePath={activePath}
+            dirty={isDirty}
+            files={tabFiles}
+            canReveal={!isGuest}
+            canDuplicate={!viewOnly}
+            onSelect={(path) => openTabFile(path, 'select')}
+            onOpen={(path) => openTabFile(path, 'keep')}
+            canClose={canCloseTab}
+            onClose={closeTabs}
+            onKeep={keepTab}
+            onTogglePin={togglePinTab}
+            onDuplicate={(path) => { void duplicateTabFile(path); }}
+            onReveal={revealTabFile}
+            onCopyPath={(path) => { void copyTabPath(path); }}
+            onReorder={reorderTab}
+          />
           <div
             className="editor-split"
             ref={editorSplitRef}
           >
             <div className="editor-area" ref={editorAreaRef}>
+              {!activePath && tree.length > 0 && (
+                <div className="nm-no-file">
+                  <div>{t('No file is open.')}</div>
+                  <div className="muted">{t('Pick one in the file list, or press ⌘T to open a file in a tab.')}</div>
+                </div>
+              )}
               {externalChange && externalChange.path === activePath && (
                 <div className="nm-external" role="alert">
                   <span>

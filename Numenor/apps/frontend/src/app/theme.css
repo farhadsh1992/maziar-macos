@@ -2375,8 +2375,9 @@ button.nm-brand-btn:hover { background: var(--nm-hover); }
 .nm-pdf-popped-bar .nm-icon-btn { height: 24px; font-size: 12px; }
 .nm-pdf-window { height: 100vh; display: flex; flex-direction: column; background: var(--nm-pdf-bg); color: var(--nm-text); }
 .nm-pdf-window .nm-pdf-toolbar { background: var(--nm-surface); border-bottom: 1px solid var(--nm-line); flex-wrap: wrap; }
-.nm-pdf-window-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
-.nm-pdf-window-body > * { flex: 1; min-height: 0; }
+.nm-pdf-window-body { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: row; }
+.nm-pdf-window-main { flex: 1; min-width: 0; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.nm-pdf-window-main > .pdf-preview, .nm-pdf-window-main > .pdf-empty-message { flex: 1; min-height: 0; }
 .nm-pdf-window-status { font-size: 12.5px; }
 .nm-pdf-window-orphan { display: flex; align-items: center; gap: 8px; margin: 0; border-radius: 0; }
 
@@ -3882,3 +3883,339 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 @media (prefers-reduced-motion: reduce) {
   .pdf-sync-arrow, .cm-maziar-sync-arrow { animation: none; }
 }
+
+
+/* =====================================================================================================
+   PDF window: outline beside the PDF (PdfOutlinePanel.tsx) — the section being read is highlighted.
+   ===================================================================================================== */
+.nm-icon-btn.active { color: var(--nm-gold-text); background: var(--nm-gold-soft); border-color: var(--nm-gold-line); }
+.nm-pdf-outline { width: 264px; flex: none; display: flex; flex-direction: column; min-height: 0; background: var(--nm-surface); border-right: 1px solid var(--nm-line); }
+.nm-pdf-outline-head { display: flex; align-items: center; justify-content: space-between; padding: 6px 6px 6px 12px; font-size: 12.5px; font-weight: 600; color: var(--nm-text); border-bottom: 1px solid var(--nm-line); }
+.nm-pdf-outline-list { flex: 1; min-height: 0; overflow: auto; padding: 6px 6px 14px; }
+.nm-pdf-outline-item { position: relative; display: flex; align-items: center; border-radius: 7px; }
+.nm-pdf-outline-fold { flex: none; width: 16px; padding: 0; border: 0; background: none; color: var(--nm-muted); font-size: 12px; line-height: 1; cursor: pointer; }
+.nm-pdf-outline-link { flex: 1; min-width: 0; display: flex; align-items: baseline; gap: 8px; padding: 4px 6px; border: 0; border-radius: 7px; background: none; color: var(--nm-text-2); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.nm-pdf-outline-link:hover:not(:disabled) { background: var(--nm-hover); }
+.nm-pdf-outline-link:focus-visible { outline: 2px solid var(--nm-focus); outline-offset: -1px; }
+.nm-pdf-outline-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-pdf-outline-page { flex: none; font-size: 11px; color: var(--nm-muted); font-variant-numeric: tabular-nums; }
+.nm-pdf-outline-item.ancestor .nm-pdf-outline-link { color: var(--nm-text); font-weight: 600; }
+.nm-pdf-outline-item.current { background: var(--nm-gold-soft); }
+.nm-pdf-outline-item.current::before { content: ''; position: absolute; left: 0; top: 4px; bottom: 4px; width: 3px; border-radius: 2px; background: var(--nm-gold); }
+.nm-pdf-outline-item.current .nm-pdf-outline-link { color: var(--nm-gold-text); font-weight: 600; }
+.nm-pdf-outline-empty { padding: 12px; font-size: 12.5px; line-height: 1.5; }
+/* The heading jumped to from the outline, marked for a moment on the page. */
+.pdf-outline-flash { position: absolute; left: 3%; right: 3%; z-index: 3; pointer-events: none; border-radius: 3px; background: rgba(240, 200, 103, 0.28); border-left: 3px solid #e8bb4c; transition: opacity 0.8s ease; }
+.pdf-outline-flash.fade { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .pdf-outline-flash { transition: none; } }
+
+/* =====================================================================================================
+   File tabs (FileTabBar.tsx). Every colour is a --nm-tab-* token ("Midnight Gold" by default); styles are
+   presets on [data-tab-style]. Sizes follow the design spec (points → px).
+   ===================================================================================================== */
+:root {
+  --nm-tab-bar: #f8f9f9;            /* background #EDF1F8 mixed 59% toward panel */
+  --nm-tab-panel: #fffefa;
+  --nm-tab-text: #10203d;
+  --nm-tab-muted: #485772;
+  --nm-tab-accent: #835709;
+  --nm-tab-edge: #c5cedd;
+  --nm-tab-selected-top: #f8f5ee;
+  --nm-tab-selected-bottom: #f2ece1; /* panel mixed 10.5% toward accent */
+  --nm-tab-rim-top: rgba(255, 255, 255, 0.97);
+  --nm-tab-rim-bottom: rgba(0, 0, 0, 0.1);
+  --nm-tab-shadow: rgba(0, 0, 0, 0.13);
+  --nm-tab-groove-top: color-mix(in srgb, var(--nm-tab-bar), #000 5%);
+  --nm-tab-groove-bottom: color-mix(in srgb, var(--nm-tab-bar), #000 2%);
+  --nm-tab-groove-rim: linear-gradient(to bottom, rgba(0, 0, 0, 0.42), rgba(0, 0, 0, 0.08) 55%, #fff);
+  --nm-tab-groove-inner: rgba(0, 0, 0, 0.2);
+  --nm-tab-accent-light: color-mix(in srgb, var(--nm-tab-accent) 45%, #fff);
+  --nm-tab-accent-dark: color-mix(in srgb, var(--nm-tab-accent) 80%, #000);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --nm-tab-bar: #0c1e39;
+    --nm-tab-panel: #102542;
+    --nm-tab-text: #fff9ed;
+    --nm-tab-muted: #c3cde0;
+    --nm-tab-accent: #f5c865;
+    --nm-tab-edge: #344964;
+    --nm-tab-selected-top: #2e3a46;
+    --nm-tab-selected-bottom: #0f2340;
+    --nm-tab-rim-top: rgba(255, 255, 255, 0.23);
+    --nm-tab-rim-bottom: rgba(0, 0, 0, 0.18);
+    --nm-tab-shadow: rgba(0, 0, 0, 0.36);
+    --nm-tab-groove-top: color-mix(in srgb, var(--nm-tab-bar), #000 38%);
+    --nm-tab-groove-bottom: color-mix(in srgb, var(--nm-tab-bar), #000 18%);
+    --nm-tab-groove-rim: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.05) 55%, rgba(255, 255, 255, 0.22));
+    --nm-tab-groove-inner: rgba(0, 0, 0, 0.35);
+  }
+}
+:root[data-theme="dark"] {
+  --nm-tab-bar: #0c1e39;
+  --nm-tab-panel: #102542;
+  --nm-tab-text: #fff9ed;
+  --nm-tab-muted: #c3cde0;
+  --nm-tab-accent: #f5c865;
+  --nm-tab-edge: #344964;
+  --nm-tab-selected-top: #2e3a46;
+  --nm-tab-selected-bottom: #0f2340;
+  --nm-tab-rim-top: rgba(255, 255, 255, 0.23);
+  --nm-tab-rim-bottom: rgba(0, 0, 0, 0.18);
+  --nm-tab-shadow: rgba(0, 0, 0, 0.36);
+  --nm-tab-groove-top: color-mix(in srgb, var(--nm-tab-bar), #000 38%);
+  --nm-tab-groove-bottom: color-mix(in srgb, var(--nm-tab-bar), #000 18%);
+  --nm-tab-groove-rim: linear-gradient(to bottom, rgba(0, 0, 0, 0.7), rgba(0, 0, 0, 0.05) 55%, rgba(255, 255, 255, 0.22));
+  --nm-tab-groove-inner: rgba(0, 0, 0, 0.35);
+}
+/* The Green and Blue looks: the same tab tokens, taken from that style's own colours. */
+html:root:is([data-style="green"], [data-style="blue"]) {
+  --nm-tab-bar: color-mix(in srgb, var(--nm-bg) 41%, var(--nm-surface));
+  --nm-tab-panel: var(--nm-surface);
+  --nm-tab-text: var(--nm-text);
+  --nm-tab-muted: var(--nm-muted);
+  --nm-tab-accent: var(--nm-gold-text);
+  --nm-tab-edge: var(--nm-line-strong);
+  --nm-tab-selected-top: color-mix(in srgb, var(--nm-surface) 90%, var(--nm-gold));
+  --nm-tab-selected-bottom: color-mix(in srgb, var(--nm-surface) 84%, var(--nm-gold));
+}
+
+.nm-tabbar {
+  position: relative;
+  flex: none;
+  height: 38px;
+  background: var(--nm-tab-bar);
+  border-bottom: 1px solid color-mix(in srgb, var(--nm-tab-edge) 60%, transparent);
+  font-family: var(--nm-tab-font);
+  user-select: none;
+  -webkit-user-select: none;
+}
+.nm-tabbar.compact { height: 36px; }
+.nm-tabbar-scroll { height: 100%; overflow-x: auto; overflow-y: hidden; scrollbar-width: none; }
+.nm-tabbar-scroll::-webkit-scrollbar { display: none; }
+.nm-tabbar-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  box-sizing: border-box;
+  width: max-content;
+  min-width: 100%;
+  height: 100%;
+  padding: 0 10px;
+}
+.nm-tabbar.hidden-mode .nm-tabbar-row { justify-content: center; }
+
+/* The raised, lit pill behind the current tab — one element that slides from tab to tab. */
+.nm-tab-pill {
+  position: absolute;
+  left: 0;
+  top: 50%;
+  z-index: 0;
+  height: 30px;
+  margin-top: -15px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: var(--nm-tab-radius);
+  background:
+    linear-gradient(to bottom, var(--nm-tab-selected-top), var(--nm-tab-selected-bottom)) padding-box,
+    linear-gradient(to bottom, var(--nm-tab-rim-top), var(--nm-tab-rim-bottom)) border-box;
+  box-shadow: 0 1.4px 3.2px var(--nm-tab-shadow);
+  opacity: var(--nm-tab-surface-opacity);
+  pointer-events: none;
+  transition: transform 0.3s cubic-bezier(0.3, 1.25, 0.5, 1), width 0.3s cubic-bezier(0.3, 1.25, 0.5, 1);
+}
+.nm-tabbar.compact .nm-tab-pill { height: 28px; margin-top: -14px; }
+.nm-tabbar[data-tab-style="flat"] .nm-tab-pill { background: var(--nm-tab-panel); border-color: transparent; box-shadow: none; }
+.nm-tabbar[data-tab-style="minimal"] .nm-tab-pill { box-shadow: none; }
+.nm-tabbar[data-tab-style="glass"] .nm-tab-pill { -webkit-backdrop-filter: blur(14px) saturate(1.5); backdrop-filter: blur(14px) saturate(1.5); }
+
+.nm-tab {
+  position: relative;
+  flex: none;
+  display: flex;
+  align-items: center;
+  height: 30px;
+  box-sizing: border-box;
+  padding: 0 14px 0 8px;
+  border-radius: var(--nm-tab-radius);
+  color: var(--nm-tab-muted);
+  animation: nm-tab-in 0.22s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+.nm-tabbar.compact .nm-tab { height: 28px; }
+.nm-tab:hover:not(.current):not(.chip) { color: var(--nm-tab-text); }
+.nm-tab.current { color: var(--nm-tab-text); }
+.nm-tab.closing { animation: nm-tab-out 0.15s ease-in forwards; pointer-events: none; }
+@keyframes nm-tab-in { from { opacity: 0; transform: scale(0.88); } }
+@keyframes nm-tab-out { to { opacity: 0; transform: scale(0.88); } }
+.nm-tab.drag-over::before { content: ''; position: absolute; left: -3px; top: 6px; bottom: 6px; width: 2px; border-radius: 1px; background: var(--nm-tab-accent); }
+
+.nm-tab-close {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 5px;
+  background: none;
+  color: inherit;
+  opacity: 0.7;
+  cursor: pointer;
+}
+.nm-tab-close:hover { opacity: 1; background: color-mix(in srgb, var(--nm-tab-text) 12%, transparent); }
+/* Unsaved changes: a dot in place of the ×; hovering it shows the × again. */
+.nm-tab-dot { position: absolute; left: 4px; top: 6px; width: 8px; height: 8px; border-radius: 50%; background: var(--nm-tab-accent); }
+.nm-tab.dirty .nm-tab-close { opacity: 1; }
+.nm-tab.dirty .nm-tab-x { opacity: 0; }
+.nm-tab.dirty .nm-tab-close:hover .nm-tab-x { opacity: 1; }
+.nm-tab.dirty .nm-tab-close:hover .nm-tab-dot { opacity: 0; }
+
+.nm-tab-label {
+  display: flex;
+  align-items: center;
+  gap: var(--nm-tab-gap);
+  min-width: 0;
+  height: 100%;
+  padding: 0 0 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  cursor: default;
+}
+.nm-tab-title { display: block; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.nm-tab.preview .nm-tab-title { font-style: italic; }
+.nm-tab-icon { flex: none; }
+.nm-tab-icon.kind-tex, .nm-tab-icon.pinned { color: var(--nm-tab-accent); }
+.nm-tab-icon.kind-bib { color: color-mix(in srgb, #3fa36b 80%, var(--nm-tab-text)); }
+.nm-tab-icon.kind-sty { color: color-mix(in srgb, #8a6bd6 80%, var(--nm-tab-text)); }
+.nm-tab-label:focus-visible, .nm-tab-close:focus-visible, .nm-tab-new:focus-visible, .nm-tab-counter:focus-visible {
+  outline: 2px solid var(--nm-focus);
+  outline-offset: 1px;
+}
+
+/* Stacked mode: the other tabs become overlapping icon chips. */
+.nm-tab.chip {
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--nm-tab-edge);
+  border-radius: calc(var(--nm-tab-radius) * 0.6);
+  background: var(--nm-tab-panel);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  transition: transform 0.15s ease;
+}
+.nm-tab.chip .nm-tab-label { justify-content: center; width: 100%; padding: 0; cursor: pointer; }
+.nm-tab.chip:hover { z-index: 999 !important; transform: translateY(-2px); }
+.nm-tab-bubble {
+  position: fixed;
+  z-index: 3000;
+  max-width: 380px;
+  overflow: hidden;
+  padding: 6px 11px;
+  border: 1px solid color-mix(in srgb, var(--nm-tab-edge) 70%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--nm-tab-panel) 72%, transparent);
+  -webkit-backdrop-filter: blur(18px) saturate(1.6);
+  backdrop-filter: blur(18px) saturate(1.6);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  color: var(--nm-tab-text);
+  font-size: 12px;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transform: translateX(-50%);
+  transform-origin: top center;
+  animation: nm-tab-bubble-in 0.26s cubic-bezier(0.3, 1.3, 0.5, 1);
+}
+@keyframes nm-tab-bubble-in { from { opacity: 0; transform: translateX(-50%) translateY(-8px) scale(0.5); } }
+
+/* "Only the current tab" mode: ‹ 3  [tab]  5 › */
+.nm-tab-counter {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  padding: 0 8px;
+  border: 0.6px solid color-mix(in srgb, var(--nm-tab-edge) 70%, transparent);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--nm-tab-panel) 90%, transparent);
+  color: var(--nm-tab-accent);
+  font: 600 12px var(--nm-tab-font);
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+}
+.nm-tab-counter.empty { background: color-mix(in srgb, var(--nm-tab-panel) 40%, transparent); color: var(--nm-tab-muted); cursor: default; }
+.nm-tab-chevron { font-size: 10px; font-weight: 800; }
+
+/* The New Tab groove: a capsule carved into the bar, with a gold glint travelling round its rim. */
+.nm-tab-new {
+  --nm-tab-sheen: color-mix(in srgb, var(--nm-tab-accent) 8%, transparent);
+  --nm-tab-glow: color-mix(in srgb, var(--nm-tab-accent) 45%, transparent);
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 62px;
+  height: 26px;
+  margin: 0 6px;
+  padding: 0;
+  box-sizing: border-box;
+  border: 1.4px solid transparent;
+  border-radius: 999px;
+  background:
+    linear-gradient(to bottom, transparent 25%, var(--nm-tab-sheen)) padding-box,
+    linear-gradient(to bottom, var(--nm-tab-groove-top), var(--nm-tab-groove-bottom)) padding-box,
+    var(--nm-tab-groove-rim) border-box;
+  box-shadow: inset 0 1.5px 1.8px 1px var(--nm-tab-groove-inner);
+  cursor: pointer;
+  transition: transform 0.25s cubic-bezier(0.3, 1.4, 0.5, 1);
+}
+.nm-tab-new:hover { --nm-tab-sheen: color-mix(in srgb, var(--nm-tab-accent) 16%, transparent); --nm-tab-glow: color-mix(in srgb, var(--nm-tab-accent) 80%, transparent); }
+.nm-tab-new:active { transform: scale(0.95); }
+.nm-tab-new-plus { filter: drop-shadow(0 0 2.5px var(--nm-tab-glow)) drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45)); transition: filter 0.2s ease; }
+.nm-tab-new:hover .nm-tab-new-plus { filter: drop-shadow(0 0 4px var(--nm-tab-glow)) drop-shadow(0 1px 0 rgba(0, 0, 0, 0.45)); }
+.nm-tab-new-glint { position: absolute; left: -1.4px; top: -1.4px; overflow: visible; pointer-events: none; }
+.nm-tab-new-glint rect {
+  fill: none;
+  stroke: color-mix(in srgb, var(--nm-tab-accent) 55%, #fff);
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-dasharray: 12 88;
+  filter: drop-shadow(0 0 3px var(--nm-tab-accent));
+  animation: nm-tab-glint 3.2s linear infinite;
+}
+@keyframes nm-tab-glint { from { stroke-dashoffset: 0; } to { stroke-dashoffset: -100; } }
+
+/* Reduce Motion: no sliding, popping or travelling glint (it rests 62% of the way round). */
+.nm-tabbar.reduce-motion .nm-tab-pill, .nm-tabbar.reduce-motion .nm-tab, .nm-tabbar.reduce-motion .nm-tab-new { transition: none; animation: none; }
+.nm-tabbar.reduce-motion .nm-tab-new-glint rect { animation: none; stroke-dashoffset: -62; }
+@media (prefers-reduced-motion: reduce) { .nm-tab-bubble { animation: none; } }
+
+.ctx-menu-sep { height: 1px; margin: 4px 6px; background: var(--nm-line); }
+.nm-tab-menu { min-width: 210px; }
+.nm-tab-menu-mark { display: inline-block; width: 16px; color: var(--nm-gold-text); }
+
+/* ⌘T quick open. */
+.nm-quickopen-backdrop { position: fixed; inset: 0; z-index: 2500; display: flex; align-items: flex-start; justify-content: center; padding-top: 12vh; background: rgba(0, 0, 0, 0.18); }
+.nm-quickopen { display: flex; flex-direction: column; width: min(560px, 92vw); max-height: 60vh; overflow: hidden; border: 1px solid var(--nm-line-strong); border-radius: 12px; background: var(--nm-elevated); box-shadow: var(--nm-shadow); }
+.nm-quickopen-input { height: 34px; margin: 10px; font-size: 14px; }
+.nm-quickopen-list { overflow: auto; padding: 0 6px 6px; }
+.nm-quickopen-item { display: flex; align-items: center; gap: 8px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: var(--nm-text); font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.nm-quickopen-item .nm-tab-icon { color: var(--nm-muted); }
+.nm-quickopen-item.active { background: var(--nm-gold-soft); }
+.nm-quickopen-name { flex: none; }
+.nm-quickopen-path { flex: 1; min-width: 0; overflow: hidden; font-size: 12px; white-space: nowrap; text-overflow: ellipsis; }
+.nm-quickopen-open { flex: none; font-size: 11px; color: var(--nm-gold-text); }
+.nm-quickopen-empty { padding: 10px; font-size: 13px; }
+
+/* No file open (the last tab was closed). */
+.nm-no-file { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--nm-pane); color: var(--nm-text); font-size: 14px; text-align: center; padding: 20px; }
+.nm-close-prompt { max-width: 440px; }
+.nm-close-prompt-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }

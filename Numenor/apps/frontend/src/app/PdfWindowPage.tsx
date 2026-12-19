@@ -6,8 +6,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
-import PdfViewer, { type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
-import { IconChevronLeft, IconChevronRight, IconDownload, IconMinus, IconPlus, IconPopIn, IconSync } from './icons';
+import PdfViewer, { type PdfOutlineItem, type PdfViewerHandle, type PdfZoomMode } from './PdfViewer';
+import PdfOutlinePanel from './PdfOutlinePanel';
+import PdfFindBar, { type PdfFindBarHandle } from './PdfFindBar';
+import { IconChevronLeft, IconChevronRight, IconDownload, IconMinus, IconOutline, IconPlus, IconPopIn, IconSearch, IconSync } from './icons';
 import { savePdf } from './savePdf';
 import { useCloseWithOpener } from './closeWithOpener';
 
@@ -23,6 +25,8 @@ export type PdfWindowMessage =
   | { type: 'nm-pdf:closed' }
   | { type: 'nm-pdf:editor-closed' };
 
+const OUTLINE_KEY = 'numenor-pdf-window-outline';
+
 export default function PdfWindowPage() {
   const { projectId = '' } = useParams();
   const { t } = useTranslation();
@@ -33,7 +37,32 @@ export default function PdfWindowPage() {
   const [page, setPage] = useState({ page: 0, total: 0 });
   const [zoom, setZoom] = useState<{ scale: number; mode: PdfZoomMode }>({ scale: 1, mode: 'fitWidth' });
   const [orphan, setOrphan] = useState(false);
+  const [outline, setOutline] = useState<PdfOutlineItem[]>([]);
+  const [position, setPosition] = useState<{ page: number; top: number } | null>(null);
+  const [outlineOpen, setOutlineOpen] = useState(() => {
+    try { return localStorage.getItem(OUTLINE_KEY) === '1'; } catch { return false; }
+  });
   const viewerRef = useRef<PdfViewerHandle | null>(null);
+  const findRef = useRef<PdfFindBarHandle | null>(null);
+  const toggleOutline = useCallback(() => {
+    setOutlineOpen((open) => {
+      try { localStorage.setItem(OUTLINE_KEY, open ? '0' : '1'); } catch { /* ignore */ }
+      return !open;
+    });
+  }, []);
+  const openFind = useCallback(() => findRef.current?.open(viewerRef.current?.selectedText() || ''), []);
+
+  // Cmd/Ctrl + F searches the PDF (this window has nothing else to search).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.metaKey || e.ctrlKey) || e.altKey || e.shiftKey || e.key.toLowerCase() !== 'f') return;
+      e.preventDefault();
+      e.stopPropagation();
+      openFind();
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [openFind]);
   const urlRef = useRef('');
   const pendingReveal = useRef<PdfWindowMessage | null>(null);
   // The editor went away: close with it (the note below stays only if the browser refuses).
@@ -119,6 +148,13 @@ export default function PdfWindowPage() {
           <IconSync size={15} /> {t('Source')}
         </button>
         <PdfDimmingControl {...pdfDimming} disabled={!pdfUrl} />
+        <button className={`nm-icon-btn${outlineOpen ? ' active' : ''}`} onClick={toggleOutline} aria-pressed={outlineOpen}
+          title={t('Show or hide the PDF outline')}>
+          <IconOutline size={15} /> {t('Outline')}
+        </button>
+        <button className="nm-icon-btn" disabled={!pdfUrl} onClick={openFind} title={t('Search in the PDF (Cmd/Ctrl + F)')} aria-label={t('Search in the PDF')}>
+          <IconSearch size={15} />
+        </button>
         <div className="nm-spacer" />
         {compiling && <span className="muted nm-pdf-window-status">{t('编译中...')}</span>}
         <button className="nm-icon-btn" disabled={!pdfUrl} onClick={() => { void savePdf(pdfUrl, title || projectId); }}
@@ -133,7 +169,13 @@ export default function PdfWindowPage() {
           {t('The editor this preview belongs to was closed.')} <button className="btn ghost" onClick={() => window.close()}>{t('Close')}</button>
         </div>
       )}
-      <div className="nm-pdf-window-body">
+      <div className={`nm-pdf-window-body${outlineOpen ? ' with-outline' : ''}`}>
+        {outlineOpen && (
+          <PdfOutlinePanel items={outline} position={position} onClose={toggleOutline}
+            onPick={(item) => { if (item.page) viewerRef.current?.scrollToPoint(item.page, item.top, true); }} />
+        )}
+        <div className="nm-pdf-window-main">
+        <PdfFindBar ref={findRef} viewerRef={viewerRef} pdfUrl={pdfUrl} />
         {pdfUrl ? (
           <PdfViewer
             ref={viewerRef}
@@ -142,6 +184,8 @@ export default function PdfWindowPage() {
             dimming={pdfDimming.value}
             annotations={[]}
             annotateMode={false}
+            onOutline={setOutline}
+            onViewPosition={setPosition}
             onZoomChange={setZoom}
             onPageChange={(p, total) => setPage({ page: p, total })}
             rememberKey={`maziar.numenor.${projectId}.pdfPos`}
@@ -150,6 +194,7 @@ export default function PdfWindowPage() {
         ) : (
           <div className="muted pdf-empty-message">{compiling ? t('编译中...') : t('尚未生成 PDF')}</div>
         )}
+        </div>
       </div>
     </div>
   );

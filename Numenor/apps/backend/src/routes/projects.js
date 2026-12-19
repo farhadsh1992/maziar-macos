@@ -439,10 +439,21 @@ export function registerProjectRoutes(fastify) {
   fastify.post('/api/projects/:id/reveal', async (req, reply) => {
     if (!isLocalRequest(req)) return reply.code(403).send({ ok: false, error: 'Only on the computer running Numenor.' });
     const projectRoot = await getProjectRoot(req.params.id);
+    // With `file` (the editor's tab menu › Reveal in Finder): select that file instead of opening the folder.
+    const file = typeof req.body?.file === 'string' && req.body.file ? req.body.file : '';
+    let target = '';
+    if (file) {
+      try {
+        target = safeJoin(projectRoot, file);
+        await fs.access(target);
+      } catch {
+        return reply.code(404).send({ ok: false, error: 'That file is not in the project any more.' });
+      }
+    }
     const { spawn } = await import('child_process');
-    const [cmd, args] = process.platform === 'darwin' ? ['open', [projectRoot]]
-      : process.platform === 'win32' ? ['explorer', [projectRoot]]
-        : ['xdg-open', [projectRoot]];
+    const [cmd, args] = process.platform === 'darwin' ? ['open', target ? ['-R', target] : [projectRoot]]
+      : process.platform === 'win32' ? ['explorer', [target ? `/select,${target}` : projectRoot]]
+        : ['xdg-open', [target ? path.dirname(target) : projectRoot]];
     try {
       const child = spawn(cmd, args, { detached: true, stdio: 'ignore' });
       child.on('error', () => {});
