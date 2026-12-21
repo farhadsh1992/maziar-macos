@@ -33,6 +33,7 @@ import remarkGfm from 'remark-gfm';
 import { basicSetup } from 'codemirror';
 import { latex, strongComments } from '../latex/lang';
 import { selectionMark } from '../latex/selectionMark';
+import { autoIndent, latexIndentation, shiftTabKey, tabKey } from '../latex/indent';
 import { autoLabels } from '../latex/autoLabels';
 import {
   defaultLatexOptions, latexConfiguration, latexOptions, latexStructure, openLatexPreview,
@@ -1775,11 +1776,13 @@ export default function EditorPage() {
       },
       {
         key: 'Tab',
-        run: () => {
-          if (!inlineSuggestionRef.current) return false;
+        run: (view) => {
+          // An AI suggestion on screen takes the Tab; otherwise indent (selection) or insert a tab (cursor).
+          if (!inlineSuggestionRef.current) return tabKey(view);
           acceptSuggestionRef.current();
           return true;
-        }
+        },
+        shift: shiftTabKey
       },
       {
         key: 'Escape',
@@ -1802,6 +1805,7 @@ export default function EditorPage() {
         envDepthField,
         scopeGutter,
         indentOnInput(),
+        latexIndentation(() => activePathRef.current),
         foldService.of(latexFoldService),
         EditorView.domEventHandlers({
           contextmenu(event, view) {
@@ -2629,7 +2633,9 @@ export default function EditorPage() {
     }
     view.dispatch({
       changes: { from: sel.from, to: sel.to, insert },
-      selection: { anchor: sel.from + insert.length }
+      selection: { anchor: sel.from + insert.length },
+      // Snippets (figure, table, list …) come out indented to their place, like Overleaf.
+      annotations: autoIndent.of(true)
     });
   };
 
@@ -4977,6 +4983,9 @@ export default function EditorPage() {
     const filesNote = attachmentSummary(sentFiles);
     const userMsg: Message = { role: 'user', content: [message, filesNote].filter(Boolean).join('\n\n') || t('(empty)') };
     if (sentFiles.length) { setChatFiles([]); setChatFilesError(''); }
+    // The question moves into the conversation, so the ask box empties for the next one.
+    if (isChat) setChatPrompt('');
+    else setPrompt('');
     const setHistory = isChat ? setChatMessages : setAgentMessages;
     const history = isChat ? chatMessages : agentMessages;
     const nextHistory = [...history, userMsg];

@@ -51,21 +51,28 @@ export async function buildProjectOutline(options: {
       if (target) includes.push({ pos: match.index, file: target });
     }
     includeCommand.lastIndex = 0;
+    const appendixAt = source.search(/\\appendix(?![a-zA-Z@])/);
     const events = [
-      ...headings.map((heading) => ({ pos: heading.pos, heading, include: '' })),
-      ...includes.map((include) => ({ pos: include.pos, heading: undefined, include: include.file }))
+      ...headings.map((heading) => ({ pos: heading.pos, heading, include: '', appendix: false })),
+      ...includes.map((include) => ({ pos: include.pos, heading: undefined, include: include.file, appendix: false })),
+      // \appendix letters the headings after it, including those of files \input after it.
+      ...(appendixAt >= 0 ? [{ pos: appendixAt, heading: undefined, include: '', appendix: true }] : [])
     ].sort((a, b) => a.pos - b.pos);
     for (const event of events) {
-      if (event.heading) {
+      if (event.appendix) {
+        inAppendix = true;
+      } else if (event.heading) {
         const start = lineStarts[event.heading.line - 1] ?? 0;
-        items.push({ ...event.heading, file, column: event.heading.pos - start });
+        items.push({ ...event.heading, ...(inAppendix ? { appendix: true } : {}), file, column: event.heading.pos - start });
       } else {
         await walk(event.include, depth + 1);
       }
     }
   }
 
+  let inAppendix = false;
   if (options.root) await walk(options.root, 0);
+  inAppendix = false;
   // Files nothing includes (or no main file): after the main document, by path.
   for (const file of options.files.filter(isTex).sort((a, b) => a.localeCompare(b))) await walk(file, 0);
   return items;

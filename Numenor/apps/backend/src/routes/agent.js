@@ -4,6 +4,7 @@ import { callOpenAICompatible } from '../services/llmService.js';
 import { runToolAgent } from '../services/agentService.js';
 import { taskProvider } from '../services/ai/providers.js';
 import { getLang, t } from '../i18n/index.js';
+import { BIBTEX_STYLE_RULE, formatBibtexInText } from '../utils/bibFormat.js';
 
 // Files attached in the chat / agent panel. The browser has already turned them into what a model can read:
 // pictures (and frames taken from a video) as image data URLs, and text, tables, code and PDF text as text.
@@ -68,7 +69,8 @@ export function registerAgentRoutes(fastify) {
       const system = [
         'You are a helpful academic writing assistant.',
         'This is chat-only mode: do not propose edits, patches, or JSON.',
-        'Respond concisely and helpfully.'
+        'Respond concisely and helpfully.',
+        BIBTEX_STYLE_RULE
       ].join(' ');
       const user = [
         prompt ? `User Prompt: ${prompt}` : '',
@@ -89,14 +91,15 @@ export function registerAgentRoutes(fastify) {
         };
       }
 
-      return { ok: true, reply: result.content || '', suggestion: '' };
+      return { ok: true, reply: formatBibtexInText(result.content || ''), suggestion: '' };
     }
 
     // A command-line tool (Claude Code, Codex, Gemini CLI, Muse Code) can't make the agent's tool calls: answer directly instead.
     const cliAssistant = ['claude', 'codex', 'gemini-cli', 'muse-code'].includes(await taskProvider('assistant'));
     if (mode === 'tools' && !cliAssistant && !['polish', 'debug_compile', 'explain_equation'].includes(task)) {
       const withFiles = [prompt, ...attached.texts].filter(Boolean).join('\n\n');
-      return runToolAgent({ projectId, activePath, task, prompt: withFiles, selection, compileLog, lang });
+      const toolResult = await runToolAgent({ projectId, activePath, task, prompt: withFiles, selection, compileLog, lang });
+      return toolResult && typeof toolResult.reply === 'string' ? { ...toolResult, reply: formatBibtexInText(toolResult.reply) } : toolResult;
     }
 
     const system =
@@ -112,7 +115,8 @@ export function registerAgentRoutes(fastify) {
         : [
             'You are a LaTeX writing assistant for academic papers.',
             'Return a concise response and a suggested rewrite for the selection or full content.',
-            'Output in JSON with keys: reply, suggestion.'
+            'Output in JSON with keys: reply, suggestion.',
+            BIBTEX_STYLE_RULE
           ].join(' ');
 
     const user = [
@@ -153,6 +157,6 @@ export function registerAgentRoutes(fastify) {
       reply = result.content;
     }
 
-    return { ok: true, reply, suggestion };
+    return { ok: true, reply: formatBibtexInText(reply), suggestion };
   });
 }

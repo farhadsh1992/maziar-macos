@@ -4219,3 +4219,31 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-no-file { position: absolute; inset: 0; z-index: 6; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px; background: var(--nm-pane); color: var(--nm-text); font-size: 14px; text-align: center; padding: 20px; }
 .nm-close-prompt { max-width: 440px; }
 .nm-close-prompt-actions { display: flex; align-items: center; gap: 8px; margin-top: 14px; }
+
+/* =====================================================================================================
+   Outline numbers and chapter lines (OutlineWindow.tsx OutlineList, PdfOutlinePanel.tsx; latex/outlineNumbers.ts).
+   ===================================================================================================== */
+.nm-outline-number {
+  flex: none;
+  min-width: 1.6em;
+  color: var(--nm-gold-text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.outline-item .nm-outline-number + .outline-title { margin-left: -2px; }
+/* A gold line between chapters (between sections in a document without chapters). */
+.nm-outline-divider {
+  height: 1px;
+  margin: 6px 8px;
+  background: linear-gradient(90deg, transparent, var(--nm-gold-line) 12%, var(--nm-gold-line) 88%, transparent);
+  opacity: 0.85;
+}
+.nm-pdf-outline-item.nm-outline-chapter-start {
+  margin-top: 6px;
+  padding-top: 6px;
+  border-top: 1px solid var(--nm-gold-line);
+}
+
+/* Tabs in code the AI writes (BibTeX entries are indented with a tab). */
+.markdown-body pre { tab-size: 4; }
+.cm-content { tab-size: 4; }

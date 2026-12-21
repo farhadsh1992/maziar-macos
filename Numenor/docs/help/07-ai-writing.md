@@ -30,7 +30,11 @@ Click the glowing star in the editor toolbar. **Chat** answers questions about y
 file or the selection). **Agent** has tasks — Polish, Rewrite, Structure, Translate (the selection, the file or the whole
 project), Search arXiv (papers with BibTeX entries) and Custom — and proposes edits as a diff you accept or reject. In
 tools mode it can work across the project's files (and add a figure you attach). The model in use is shown above the message box and
-can be changed there (the same choice as AI & Models → AI chat & agent).
+can be changed there (the same choice as AI & Models → AI chat & agent). Sending a message empties the message box,
+ready for the next one.
+
+BibTeX in an answer (ask the chat for a citation, or use Search arXiv) is always shown clean: each entry in a code
+block, one field per line, every field indented with a tab — ready to copy into your `.bib` file.
 
 ## Attaching files in chat and agent
 

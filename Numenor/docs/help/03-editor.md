@@ -1,6 +1,6 @@
 # Writing in the editor
 
-Keywords: editor, tabs, tab bar, open files, several files, preview tab, pin, close tab, quick open, new tab, typing, highlight, fold, autocomplete, suggestions, cite, ref, comment, search, find, replace, zoom, font, select, table, insert, txt, LaTeX mode, notes
+Keywords: editor, indent, indentation, Tab key, Shift+Tab, auto-indent, reindent, tabs, tab bar, open files, several files, preview tab, pin, close tab, quick open, new tab, typing, highlight, fold, autocomplete, suggestions, cite, ref, comment, search, find, replace, zoom, font, select, table, insert, txt, LaTeX mode, notes
 
 ## Tabs: several files open at once
 
@@ -76,6 +76,19 @@ Cmd/Ctrl + / comments or uncomments the selected lines. A line starting with `%%
 Comment headings such as `%%h1/g> Experiments` make a coloured heading inside the source: sizes `h1` to `h5`, colours
 `g` green, `r` red, `b` blue, `p` purple, `o` orange; `%%h2/>` uses the normal text colour. **Settings → Comments**
 lists these rules. Cmd/Ctrl + . starts a `%%` comment and shows the rules.
+
+## Indentation (Tab and automatic indent)
+
+Like Overleaf, the content of every environment — `figure`, `table`, `tabular`, `itemize`, `enumerate`, … — sits
+one tab further in than its `\begin`, and the `\end` lines up with the `\begin`. `\begin{document}` adds no indent.
+In a `.bib` file, the fields of each entry are indented and the closing brace lines up with the `@`.
+
+- **Enter** starts the new line at the right depth. Typing `\end{…}` moves that line back out.
+- Figures, tables and lists you insert (Insert menu, completions such as `\begin{figure}`) come out indented.
+- **Tab** inserts a tab at the cursor; with text selected it indents the selected lines. **Shift+Tab** moves
+  them back out. When an AI suggestion is showing, Tab still accepts it.
+- **Cmd+Option+\\** (Ctrl+Alt+\\ on Windows/Linux) re-indents the selected lines — select all first to tidy a whole
+  file that was written without indentation.
 
 ## Inserting tables
 

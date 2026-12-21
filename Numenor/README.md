@@ -75,7 +75,8 @@ but it runs perfectly well on its own.
   Names are kept unique in the project; starred headings and `\nonumber` equations are skipped. Undo removes one;
   Settings → Editor → Automatic labels turns it off.
 - **Chat & agent panel** — the model in use is shown above the message box and can be changed there (the same
-  choice as AI & Models → AI chat & agent). **📎 Attach** (or drop / paste into the box) adds pictures, videos (sent as
+  choice as AI & Models → AI chat & agent). Sending empties the message box. BibTeX in an answer is always shown clean — one field
+  per line, indented with a tab, in a code block. **📎 Attach** (or drop / paste into the box) adds pictures, videos (sent as
   6 still frames), PDFs (their text), tables (CSV/TSV) and text or code files; pictures need a model that can see.
 - **Help** — **Settings → Help** (in the editor, and in the Projects page settings) has a page for every part of
   Numenor, a search field and an **Ask about Numenor** box: hybrid search (SQLite full-text BM25 + vector similarity)
@@ -132,7 +133,11 @@ but it runs perfectly well on its own.
   highlights the section the cursor is in. Clicking a section in another file opens that file there. Clicking a
   section shows it in both the editor and the compiled PDF (clicking a PDF
   bookmark also moves the editor); the **↑ / ↓** buttons in the Outline header go to the previous / next
-  section. Drag the divider above Outline to resize it, or open it in a floating window in Maziar. TXT files use LaTeX syntax colors and tools by default. The **LaTeX mode** button beside a TXT tab toggles extra heading, note, equation, table, and figure highlighting.
+  section. Headings are numbered like LaTeX numbers them (starred ones not, letters after `\appendix`), with a
+  gold line between chapters — in the PDF window's outline too. Drag the divider above Outline to resize it, or open it in a floating window in Maziar.
+- **Indentation** — Overleaf-style: environment content (figure, table, lists, …) and `.bib` entry fields are
+  indented automatically on Enter, in inserted snippets and completions, and `\end{…}` moves back out as you type
+  it. Tab / Shift+Tab indent and outdent; Cmd/Ctrl+Alt+\\ re-indents the selection. TXT files use LaTeX syntax colors and tools by default. The **LaTeX mode** button beside a TXT tab toggles extra heading, note, equation, table, and figure highlighting.
   Display equations and tables have gutter folds and right-click previews. **View in PDF** uses the
   last compiled PDF for project macros and complex table formatting. Use **Insert → Insert Table**
   to choose the number of data rows and columns and add an optional header. **Insert → Longtable group row + end**

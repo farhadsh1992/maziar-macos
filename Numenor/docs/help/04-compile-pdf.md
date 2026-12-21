@@ -35,8 +35,9 @@ Compile, SyncTeX, Download and "Back to editor" work from both windows.
 
 **Outline** in that window's toolbar shows the PDF's outline beside it (open or closed is remembered). Click a
 heading to go to it in the PDF; while you read, the section you are in is highlighted (its parent headings in
-bold) and stays in view in the list. The ▾ arrows fold sub-headings. The outline comes from the PDF's bookmarks,
-so the document needs `\usepackage{hyperref}`.
+bold) and stays in view in the list. The ▾ arrows fold sub-headings. Headings are numbered (1, 1.1, …) and a gold line
+separates the chapters; headings such as Abstract or References get no number. The outline comes from the PDF's
+bookmarks, so the document needs `\usepackage{hyperref}`.
 
 Cmd/Ctrl + F (or the magnifier button) searches the PDF in that window: every match is highlighted, Enter /
 Shift + Enter moves between them, Esc closes the search.

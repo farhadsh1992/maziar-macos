@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import type { PdfOutlineItem } from './PdfViewer';
+import { pdfOutlineNumbers } from '../latex/outlineNumbers';
 
 type Props = {
   items: PdfOutlineItem[];
@@ -39,6 +40,8 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
     });
     return { parents: parentsOut, hasChildren: children };
   }, [items]);
+
+  const { numbers, top } = useMemo(() => pdfOutlineNumbers(items), [items]);
 
   // The current section: the last heading that starts at or before the reading line.
   const current = useMemo(() => {
@@ -93,15 +96,18 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
             if (hidden(idx)) return null;
             const isCurrent = idx === shownCurrent;
             const open = !folded.has(idx);
+            // A gold line between chapters (top-level headings).
+            const divider = idx > 0 && item.level <= top;
             return (
               <div key={`${idx}-${item.title}`} role="treeitem" aria-selected={isCurrent} aria-expanded={hasChildren.has(idx) ? open : undefined}
-                className={`nm-pdf-outline-item${isCurrent ? ' current' : ''}${ancestors.has(idx) ? ' ancestor' : ''}`}
+                className={`nm-pdf-outline-item${isCurrent ? ' current' : ''}${ancestors.has(idx) ? ' ancestor' : ''}${divider ? ' nm-outline-chapter-start' : ''}`}
                 data-outline-index={idx} style={{ paddingLeft: 6 + (item.level - 1) * 14 }}>
                 {hasChildren.has(idx) ? (
                   <button type="button" className="nm-pdf-outline-fold" onClick={() => toggle(idx)}
                     aria-label={open ? t('Fold') : t('Unfold')}>{open ? '▾' : '▸'}</button>
                 ) : <span className="nm-pdf-outline-fold" aria-hidden="true" />}
                 <button type="button" className="nm-pdf-outline-link" disabled={!item.page} onClick={() => onPick(item)} title={item.title}>
+                  {numbers[idx] && <span className="nm-outline-number">{numbers[idx]}</span>}
                   <span className="nm-pdf-outline-title">{item.title}</span>
                   {item.page && <span className="nm-pdf-outline-page">{item.page}</span>}
                 </button>

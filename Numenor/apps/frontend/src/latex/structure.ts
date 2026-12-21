@@ -11,6 +11,10 @@ const headingLevels: Record<string, number> = { chapter: 0, section: 1, subsecti
 export type LatexHeading = {
   title: string; level: number; command: string; pos: number; line: number;
   titleFrom: number; titleTo: number;
+  /** \section* and friends: LaTeX gives them no number. */
+  starred?: boolean;
+  /** After \appendix: chapters (or sections) are lettered A, B, … */
+  appendix?: boolean;
 };
 type LatexNote = { from: number; to: number; level: string; color: string };
 type Environment = { name: string; from: number; bodyFrom: number; bodyTo: number; to: number };
@@ -126,6 +130,7 @@ function metadata(source: string, env: Environment) {
 export function parseLatexStructure(text: string): LatexStructure {
   const { source, notes } = tokenize(text);
   const headings: LatexHeading[] = [];
+  let inAppendix = false;
   const blocks: LatexBlock[] = [];
   const figures: Environment[] = [];
   const environments: { name: string; from: number; bodyFrom: number; tabular?: Environment }[] = [];
@@ -136,6 +141,10 @@ export function parseLatexStructure(text: string): LatexStructure {
     const [command] = match;
     const from = match.index;
     const heading = Object.prototype.hasOwnProperty.call(headingLevels, command.slice(1)) ? headingLevels[command.slice(1)] : -1;
+    if (command === '\\appendix') {
+      inAppendix = true;
+      continue;
+    }
     if (heading >= 0) {
       const commandEnd = skipSpace(source, commands.lastIndex);
       const after = source[commandEnd] === '*' ? commandEnd + 1 : commandEnd;
@@ -148,7 +157,8 @@ export function parseLatexStructure(text: string): LatexStructure {
         }
         headings.push({
           title: titleText(title.text) || '(untitled)', level: heading, command: command.slice(1),
-          pos: from, line, titleFrom: title.from, titleTo: title.to
+          pos: from, line, titleFrom: title.from, titleTo: title.to,
+          ...(after !== commandEnd ? { starred: true } : {}), ...(inAppendix ? { appendix: true } : {})
         });
         commands.lastIndex = title.end;
       }

@@ -58,7 +58,10 @@ export default function ChatWindow() {
         </div>
         <form className="chat-controls" onSubmit={(event) => {
           event.preventDefault();
-          if (!snapshot.off && !snapshot.busy && draft?.trim()) send('nm-chat:send', draft);
+          if (!snapshot.off && !snapshot.busy && draft?.trim()) {
+            send('nm-chat:send', draft);
+            setDraft('');
+          }
         }}>
           <textarea autoFocus className="chat-input" aria-label={t('Chat message')} value={draft ?? ''}
             onChange={(event) => { setDraft(event.target.value); send('nm-chat:draft', event.target.value); }}

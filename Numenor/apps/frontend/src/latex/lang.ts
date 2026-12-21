@@ -51,7 +51,10 @@ export function latex() {
   return StreamLanguage.define({
     ...latexMode,
     languageData: {
-      commentTokens: { line: '%' }
+      commentTokens: { line: '%' },
+      // Typing the end of an environment (or a BibTeX entry's closing brace) moves the line back out
+      // to line up with its start (latex/indent.ts).
+      indentOnInput: /^\s*(?:\\end\s*\{[^}]*\}|\})$/
     }
   });
 }
