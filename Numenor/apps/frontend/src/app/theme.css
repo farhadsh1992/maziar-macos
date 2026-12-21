@@ -4346,3 +4346,73 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   color: var(--nm-gold-text); font-weight: 700;
 }
 .btn.nm-ask-ai-apply-btn:not(:disabled):hover { box-shadow: 0 0 12px color-mix(in srgb, #e3b23c 55%, transparent); }
+
+/* =====================================================================================================
+   Tags (Tags.tsx): chips on Outline headings and TXT files, the tag menu, Settings → Tags.
+   ===================================================================================================== */
+.nm-tag-gold { --nm-tag: #d9a53a; }
+.nm-tag-red { --nm-tag: #d9534f; }
+.nm-tag-orange { --nm-tag: #e8883a; }
+.nm-tag-green { --nm-tag: #3fa66a; }
+.nm-tag-teal { --nm-tag: #2aa3a0; }
+.nm-tag-blue { --nm-tag: #3d7fd9; }
+.nm-tag-purple { --nm-tag: #8a5cd6; }
+.nm-tag-pink { --nm-tag: #d65c9e; }
+.nm-tag-gray { --nm-tag: #8a94a6; }
+.nm-tag-chips { display: inline-flex; flex-wrap: wrap; gap: 3px; margin-left: 6px; vertical-align: 1px; }
+.nm-tag-chip {
+  display: inline-block; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  padding: 0 6px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 16px;
+  background: color-mix(in srgb, var(--nm-tag) 18%, transparent);
+  border: 1px solid color-mix(in srgb, var(--nm-tag) 45%, transparent);
+  color: color-mix(in srgb, var(--nm-tag) 70%, var(--nm-text));
+}
+.nm-tag-chip[role="button"] { cursor: pointer; }
+.nm-tag-chip[role="button"]:hover, .nm-tag-chip.active {
+  background: color-mix(in srgb, var(--nm-tag) 34%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--nm-tag) 60%, transparent);
+}
+.nm-tag-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; background: var(--nm-tag); flex: none; }
+.nm-pdf-outline-link .nm-tag-chips { flex: none; margin-left: 0; }
+.nm-outline-filter {
+  display: flex; align-items: center; gap: 4px; margin: 2px 4px 6px; padding: 3px 4px 3px 8px;
+  border-radius: 8px; background: var(--nm-gold-soft); font-size: 11.5px; color: var(--nm-text-2);
+}
+.nm-outline-filter .nm-tag-chips { margin-left: 2px; }
+.nm-outline-filter button { margin-left: auto; }
+
+.nm-tag-menu {
+  position: fixed; z-index: 3100; min-width: 220px; max-width: 340px; max-height: 70vh; overflow: auto;
+  padding: 5px; border: 1px solid var(--nm-line); border-radius: 10px;
+  background: var(--nm-surface); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.25); font-size: 12.5px;
+}
+.nm-tag-menu-title { padding: 4px 8px 6px; color: var(--nm-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nm-tag-menu-empty { padding: 4px 8px 8px; color: var(--nm-muted); }
+.nm-tag-menu-item {
+  display: grid; grid-template-columns: 14px 10px 1fr; align-items: center; column-gap: 8px; width: 100%;
+  padding: 5px 8px; border: 0; border-radius: 7px; background: none; color: var(--nm-text);
+  font: inherit; text-align: left; cursor: pointer;
+}
+.nm-tag-menu-item:hover:not(:disabled) { background: var(--nm-hover); }
+.nm-tag-menu-item:disabled { cursor: default; opacity: 0.7; }
+.nm-tag-menu-check { color: var(--nm-gold-text); font-weight: 700; text-align: center; }
+.nm-tag-menu-item:last-child:not([role]) { grid-template-columns: 14px 1fr; }
+.nm-tag-menu-name { font-weight: 600; }
+.nm-tag-menu-desc { grid-column: 3; color: var(--nm-muted); font-size: 11.5px; }
+.nm-tag-menu-sep { height: 1px; margin: 4px 6px; background: var(--nm-line); }
+.nm-tag-menu-error { padding: 4px 8px; color: #d9534f; font-size: 11.5px; }
+
+.nm-file-tags { display: inline-flex; align-items: center; gap: 2px; min-width: 0; }
+.nm-file-tags .nm-tag-chips { margin-left: 0; flex-wrap: nowrap; overflow: hidden; }
+.nm-file-tag-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 6px; background: none; color: var(--nm-muted); cursor: pointer; opacity: 0.55;
+}
+.nm-file-tag-btn:hover, .nm-file-tag-btn:focus-visible { opacity: 1; background: var(--nm-hover); color: var(--nm-gold-text); }
+
+.nm-tag-library { display: flex; flex-direction: column; gap: 8px; }
+.nm-tag-row { display: grid; grid-template-columns: auto minmax(110px, 0.8fr) 2fr auto; gap: 8px; align-items: center; }
+.nm-tag-colors { display: flex; gap: 4px; }
+.nm-tag-colors .nm-tag-dot { width: 14px; height: 14px; padding: 0; border: 2px solid transparent; cursor: pointer; }
+.nm-tag-colors .nm-tag-dot.chosen { border-color: var(--nm-text); box-shadow: 0 0 0 1px var(--nm-surface) inset; }
+.nm-tag-library > .btn { align-self: flex-start; }

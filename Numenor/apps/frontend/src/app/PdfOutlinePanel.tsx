@@ -6,6 +6,8 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { PdfOutlineItem } from './PdfViewer';
 import { pdfOutlineNumbers } from '../latex/outlineNumbers';
+import type { ProjectTags } from '../api/client';
+import { TagChips, TagMenu, pdfTagIds, tagsByTitle } from './Tags';
 
 type Props = {
   items: PdfOutlineItem[];
@@ -13,6 +15,11 @@ type Props = {
   position: { page: number; top: number } | null;
   onPick: (item: PdfOutlineItem) => void;
   onClose: () => void;
+  /** Section tags (Settings → Tags), matched to the bookmarks by title; right-click a heading to change them. */
+  tags?: ProjectTags;
+  canTag?: boolean;
+  onTags?: (title: string, ids: string[]) => void;
+  onManageTags?: () => void;
 };
 
 // The panel's width: drag its right edge (double-click resets). Remembered on this computer (synced pref).
@@ -36,7 +43,7 @@ function startsBefore(item: PdfOutlineItem, p: { page: number; top: number }) {
   return (item.top ?? 0) <= p.top + 1;
 }
 
-export default function PdfOutlinePanel({ items, position, onPick, onClose }: Props) {
+export default function PdfOutlinePanel({ items, position, onPick, onClose, tags, canTag, onTags, onManageTags }: Props) {
   const { t } = useTranslation();
   const [folded, setFolded] = useState<Set<number>>(() => new Set());
   const listRef = useRef<HTMLDivElement | null>(null);
@@ -106,6 +113,8 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
   }, [items]);
 
   const { numbers, top } = useMemo(() => pdfOutlineNumbers(items), [items]);
+  const byTitle = useMemo(() => tagsByTitle(tags ?? { library: [], sectionTags: {}, fileTags: {} }), [tags]);
+  const [tagMenu, setTagMenu] = useState<{ x: number; y: number; title: string } | null>(null);
 
   // The current section: the last heading that starts at or before the reading line.
   const current = useMemo(() => {
@@ -173,9 +182,16 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
                 <button type="button" className="nm-pdf-outline-link" disabled={!item.page}
                   onClick={() => { hideBubble(); onPick(item); }}
                   onMouseEnter={(event) => showBubbleSoon(event.currentTarget, `${numbers[idx] ? `${numbers[idx]}  ` : ''}${item.title}`)}
-                  onMouseLeave={hideBubble}>
+                  onMouseLeave={hideBubble}
+                  onContextMenu={(event) => {
+                    if (!tags || !onTags) return;
+                    event.preventDefault();
+                    hideBubble();
+                    setTagMenu({ x: event.clientX, y: event.clientY, title: item.title });
+                  }}>
                   {numbers[idx] && <span className="nm-outline-number">{numbers[idx]}</span>}
                   <span className="nm-pdf-outline-title">{item.title}</span>
+                  {tags && tags.library.length > 0 && <TagChips ids={pdfTagIds(byTitle, item.title)} library={tags.library} />}
                   {item.page && <span className="nm-pdf-outline-page">{item.page}</span>}
                 </button>
               </div>
@@ -194,6 +210,11 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
             saveWidth(width + (event.key === 'ArrowRight' ? 16 : -16));
           }
         }} />
+      {tagMenu && tags && onTags && (
+        <TagMenu x={tagMenu.x} y={tagMenu.y} title={tagMenu.title} library={tags.library}
+          selected={pdfTagIds(byTitle, tagMenu.title)} readOnly={!canTag}
+          onChange={(ids) => onTags(tagMenu.title, ids)} onManage={onManageTags} onClose={() => setTagMenu(null)} />
+      )}
       {bubble && createPortal(
         <div key={bubble.key} className="nm-pdf-outline-bubble" role="tooltip"
           style={{ left: bubble.left, top: bubble.top, minHeight: bubble.height }}>{bubble.text}</div>,

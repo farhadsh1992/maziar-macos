@@ -69,3 +69,58 @@ export function remapSourceComments(meta, from, to) {
       : to ? [{ ...comment, file: to + comment.file.slice(from.length) }] : [])
   };
 }
+
+// Tags (Settings → Tags): the project's own list of tags — a name, a colour and a description each — put on
+// sections (both Outlines) and on TXT files (Project Files). All kept in project.json, so they travel with the
+// project: `tagLibrary`, `sectionTags` { file: { heading title: [tag id] } } and `fileTags` { file: [tag id] }.
+export const TAG_COLORS = ['gold', 'red', 'orange', 'green', 'teal', 'blue', 'purple', 'pink', 'gray'];
+
+export function tagLibrary(value) {
+  if (!Array.isArray(value)) return [];
+  const seen = new Set();
+  return value.flatMap((tag) => {
+    if (!tag || typeof tag.id !== 'string' || !/^[\w-]{1,40}$/.test(tag.id) || seen.has(tag.id)) return [];
+    const name = typeof tag.name === 'string' ? tag.name.trim().slice(0, 40) : '';
+    if (!name) return [];
+    seen.add(tag.id);
+    return [{
+      id: tag.id, name,
+      color: TAG_COLORS.includes(tag.color) ? tag.color : 'gold',
+      description: typeof tag.description === 'string' ? tag.description.trim().slice(0, 400) : ''
+    }];
+  }).slice(0, 60);
+}
+
+/** Tag ids that exist in the library, without repeats. */
+export function tagIds(value, library) {
+  const known = new Set(library.map((tag) => tag.id));
+  return Array.isArray(value) ? [...new Set(value.filter((id) => typeof id === 'string' && known.has(id)))] : [];
+}
+
+/** The stored tags with anything malformed or no longer in the library left out. */
+export function projectTags(meta) {
+  const library = tagLibrary(meta?.tagLibrary);
+  const sectionTags = {};
+  for (const [file, headings] of Object.entries(meta?.sectionTags ?? {})) {
+    if (!headings || typeof headings !== 'object') continue;
+    for (const [title, ids] of Object.entries(headings)) {
+      const clean = tagIds(ids, library);
+      if (clean.length) (sectionTags[file] ??= {})[title] = clean;
+    }
+  }
+  const fileTags = {};
+  for (const [file, ids] of Object.entries(meta?.fileTags ?? {})) {
+    const clean = tagIds(ids, library);
+    if (clean.length) fileTags[file] = clean;
+  }
+  return { library, sectionTags, fileTags };
+}
+
+/** Section and file tags follow a renamed or moved file (or folder), and go with a deleted one. */
+export function remapTags(meta, from, to) {
+  const matches = (file) => file === from || file.startsWith(from + '/');
+  const move = (record) => Object.fromEntries(Object.entries(record ?? {}).flatMap(([file, value]) =>
+    !matches(file) ? [[file, value]] : to ? [[to + file.slice(from.length), value]] : []));
+  const touched = Object.keys(meta.sectionTags ?? {}).some(matches) || Object.keys(meta.fileTags ?? {}).some(matches);
+  return touched ? { ...meta, sectionTags: move(meta.sectionTags), fileTags: move(meta.fileTags) } : meta;
+}

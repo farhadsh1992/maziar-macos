@@ -202,7 +202,20 @@ export function addSourceComment(id: string, anchor: CommentAnchor, note: string
 }
 
 export function getProjectTree(id: string) {
-  return request<{ items: FileItem[]; sourceComments?: SourceComment[]; fileOrder?: FileOrderMap; mainFile?: string; mainFiles?: string[] }>(`/api/projects/${id}/tree`);
+  return request<{ items: FileItem[]; sourceComments?: SourceComment[]; fileOrder?: FileOrderMap; mainFile?: string; mainFiles?: string[]; tags?: ProjectTags }>(`/api/projects/${id}/tree`);
+}
+
+/** Settings → Tags: the project's tag list, and the tags on sections (by file and heading title) and TXT files. */
+export type TagColor = 'gold' | 'red' | 'orange' | 'green' | 'teal' | 'blue' | 'purple' | 'pink' | 'gray';
+export type TagDef = { id: string; name: string; color: TagColor; description: string };
+export type ProjectTags = {
+  library: TagDef[];
+  sectionTags: Record<string, Record<string, string[]>>;
+  fileTags: Record<string, string[]>;
+};
+
+export function saveProjectTags(id: string, body: { library: TagDef[] } | { file: string; heading?: string; tags: string[] }) {
+  return request<{ ok: true; tags: ProjectTags }>(`/api/projects/${id}/tags`, { method: 'PUT', body: JSON.stringify(body) });
 }
 
 /** Saves which file the project compiles (kept in project.json, so it's the same for everyone). */

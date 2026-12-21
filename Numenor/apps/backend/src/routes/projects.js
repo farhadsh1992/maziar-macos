@@ -1,4 +1,4 @@
-import { updateProjectMetadata, writingStatus, remapWritingStatuses, remapSourceComments, validSourceComment } from '../services/projectMetadata.js';
+import { updateProjectMetadata, writingStatus, remapWritingStatuses, remapSourceComments, validSourceComment, projectTags, remapTags, tagLibrary, tagIds } from '../services/projectMetadata.js';
 import { projectChanged } from '../services/projectEvents.js';
 import path from 'path';
 import { promises as fs, createWriteStream } from 'fs';
@@ -383,8 +383,10 @@ export function registerProjectRoutes(fastify) {
     let statuses = {};
     let sourceComments = [];
     let mainFile = '';
+    let tags = projectTags({});
     try {
       const meta = await readJson(path.join(projectRoot, 'project.json'));
+      tags = projectTags(meta);
       fileOrder = meta?.fileOrder || {};
       statuses = meta?.writingStatuses || {};
       if (Array.isArray(meta?.sourceComments)) sourceComments = meta.sourceComments.filter(validSourceComment);
@@ -397,7 +399,7 @@ export function registerProjectRoutes(fastify) {
       const saved = writingStatus(statuses[item.path]);
       if (saved) item.writingStatus = saved;
     }
-    return { items, fileOrder, sourceComments, mainFile, mainFiles: await mainFileCandidates(projectRoot, items) };
+    return { items, fileOrder, sourceComments, mainFile, mainFiles: await mainFileCandidates(projectRoot, items), tags };
   });
 
   // A cheap fingerprint of every file (modified time + size), polled by the open editor so changes made
@@ -488,6 +490,42 @@ export function registerProjectRoutes(fastify) {
     if (!exists) return reply.code(404).send({ ok: false, error: 'The file no longer exists.' });
     projectChanged(root);
     return { ok: true, comment };
+  });
+
+  // Tags: { library } replaces the project's tag list (tags taken out of it come off everything); { file, tags }
+  // sets a TXT file's tags; { file, heading, tags } sets a section's tags (heading = its title in that file).
+  fastify.put('/api/projects/:id/tags', async (req, reply) => {
+    const body = req.body || {};
+    const root = await getProjectRoot(req.params.id);
+    let problem = '';
+    const meta = await updateProjectMetadata(root, async (current) => {
+      if (Array.isArray(body.library)) {
+        const library = tagLibrary(body.library);
+        const { sectionTags, fileTags } = projectTags({ ...current, tagLibrary: library });
+        return { ...current, tagLibrary: library, sectionTags, fileTags };
+      }
+      if (typeof body.file !== 'string' || !body.file || body.file.length > 1000) { problem = 'Choose a file.'; return current; }
+      const abs = safeJoin(root, body.file);
+      const key = path.relative(root, abs).split(path.sep).join('/');
+      if (!(await fs.lstat(abs).catch(() => null))?.isFile()) { problem = 'The file no longer exists.'; return current; }
+      const ids = tagIds(body.tags, tagLibrary(current.tagLibrary));
+      if (typeof body.heading === 'string') {
+        const heading = body.heading.trim().slice(0, 500);
+        if (!heading) { problem = 'Choose a section.'; return current; }
+        const sectionTags = { ...current.sectionTags };
+        const headings = { ...sectionTags[key] };
+        if (ids.length) headings[heading] = ids; else delete headings[heading];
+        if (Object.keys(headings).length) sectionTags[key] = headings; else delete sectionTags[key];
+        return { ...current, sectionTags };
+      }
+      if (!/\.txt$/i.test(key)) { problem = 'Only TXT files take tags.'; return current; }
+      const fileTags = { ...current.fileTags };
+      if (ids.length) fileTags[key] = ids; else delete fileTags[key];
+      return { ...current, fileTags };
+    });
+    if (problem) return reply.code(400).send({ ok: false, error: problem });
+    projectChanged(root);
+    return { ok: true, tags: projectTags(meta) };
   });
 
   fastify.put('/api/projects/:id/writing-status', async (req, reply) => {
@@ -766,7 +804,7 @@ export function registerProjectRoutes(fastify) {
           return meta;
         }
       }
-      const next = remapSourceComments(remapWritingStatuses(meta, keyFrom, keyTo), keyFrom, keyTo);
+      const next = remapTags(remapSourceComments(remapWritingStatuses(meta, keyFrom, keyTo), keyFrom, keyTo), keyFrom, keyTo);
       await ensureDir(path.dirname(absTo));
       await fs.rename(absFrom, absTo);
       return next;
@@ -787,7 +825,7 @@ export function registerProjectRoutes(fastify) {
       await updateProjectMetadata(projectRoot, async (meta) => {
         const stat = await fs.stat(abs);
         await fs.rm(abs, { recursive: stat.isDirectory() });
-        return remapSourceComments(remapWritingStatuses(meta, key), key);
+        return remapTags(remapSourceComments(remapWritingStatuses(meta, key), key), key);
       });
     } catch (err) {
       if (err.code === 'ENOENT') {

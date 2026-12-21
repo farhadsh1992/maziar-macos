@@ -7,7 +7,8 @@ import { buildProjectOutline, type ProjectOutlineItem } from '../latex/projectOu
 import { displayComments, jumpToComment, resolveComment, sourceCommentsExtension } from '../latex/sourceComments';
 import { addSourceComment, type CommentAnchor, type SourceComment } from '../api/client';
 import WritingStatus from './WritingStatus';
-import { setFileWritingStatus, type FileItem } from '../api/client';
+import { TagChips, TagLibraryEditor, TagMenu, emptyTags, normalTitle } from './Tags';
+import { setFileWritingStatus, saveProjectTags, type FileItem, type ProjectTags } from '../api/client';
 import { aiTaskOff, inlineChatAsk, suggestLabelName } from '../api/client';
 import {
   ERROR_MARKER, answerLines, chatContext, chatQuestion, chatTranscript, editChanges, findPending, inlineChatExtension, newPendingId,
@@ -1116,11 +1117,12 @@ function startCommentLine(view: EditorView, text: string, complete: boolean) {
   return true;
 }
 
-type SettingsTab = 'general' | 'editor' | 'comments' | 'shortcuts' | 'ai' | 'chat' | 'sync' | 'help';
+type SettingsTab = 'general' | 'editor' | 'comments' | 'tags' | 'shortcuts' | 'ai' | 'chat' | 'sync' | 'help';
 const settingsTabs: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = [
   { id: 'general', label: 'General' },
   { id: 'editor', label: 'Editor & LaTeX' },
   { id: 'comments', label: 'Comments' },
+  { id: 'tags', label: 'Tags' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'ai', label: 'AI & Models', ownerOnly: true },
   { id: 'chat', label: 'Inline chat', ownerOnly: true },
@@ -1136,11 +1138,11 @@ export default function EditorPage() {
   const projectId = routeProjectId || '';
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const openMCPSettings = useOpenMCPSettings();
-  const [settingsOpen, setSettingsOpen] = useState<false | 'general' | 'ai'>(false);
+  const [settingsOpen, setSettingsOpen] = useState<false | 'general' | 'ai' | 'tags'>(false);
   // Settings is split into pages (tabs along the top) so it doesn't become one long scroll.
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   useEffect(() => {
-    if (settingsOpen) setSettingsTab(settingsOpen === 'ai' ? 'ai' : 'general');
+    if (settingsOpen) setSettingsTab(settingsOpen === 'ai' || settingsOpen === 'tags' ? settingsOpen : 'general');
   }, [settingsOpen]);
   // A file changed on disk by something else (Google Drive from another computer…) while it had unsaved edits here.
   const [externalChange, setExternalChange] = useState<{ path: string; content: string } | null>(null);
@@ -1369,6 +1371,9 @@ export default function EditorPage() {
   const outlineWindow = useRef<Window | null>(null);
   const outlinePanel = useRef<HTMLDivElement>(null);
   const [comments, setComments] = useState<SourceComment[]>([]);
+  // Settings → Tags: the project's tags and where they are (sections, TXT files) — from project.json via the tree.
+  const [projectTags, setProjectTags] = useState<ProjectTags>(emptyTags);
+  const [fileTagMenu, setFileTagMenu] = useState<{ x: number; y: number; path: string } | null>(null);
   const [commentsOpen, setCommentsOpen] = useState(false);
   const [commentDraft, setCommentDraft] = useState<CommentAnchor>();
   const [selectedComment, setSelectedComment] = useState<SourceComment>();
@@ -1662,6 +1667,7 @@ export default function EditorPage() {
     const res = await getProjectTree(projectId);
     setTree(res.items);
     setComments(res.sourceComments ?? []);
+    setProjectTags(res.tags ?? emptyTags);
     setFileOrder(res.fileOrder || {});
     setMainFiles(res.mainFiles || []);
     setProjectMainFileState(res.mainFile || '');
@@ -2056,8 +2062,17 @@ export default function EditorPage() {
     file: activePath,
     items: projectOutline,
     current: currentHeading ? { file: activePath, pos: currentHeading.pos } : undefined,
-    project: projectName
+    project: projectName,
+    tags: projectTags,
+    canTag: !viewOnly
   };
+  const saveTags = async (body: Parameters<typeof saveProjectTags>[1]) => {
+    if (!projectId) return;
+    const result = await saveProjectTags(projectId, body);
+    setProjectTags(result.tags);
+  };
+  const saveTagsRef = useRef(saveTags);
+  saveTagsRef.current = saveTags;
   const outlineSnapshotRef = useRef(outlineSnapshot);
   outlineSnapshotRef.current = outlineSnapshot;
   /** Outline click: go to that heading — in the open file, or open its file first. */
@@ -2104,7 +2119,7 @@ export default function EditorPage() {
       }, window.location.origin);
     }
   }, []);
-  useEffect(() => { publishOutline(); }, [activePath, projectOutline, currentHeading, projectName, publishOutline]);
+  useEffect(() => { publishOutline(); }, [activePath, projectOutline, currentHeading, projectName, projectTags, viewOnly, publishOutline]);
   const jumpToOutlineItemRef = useRef(jumpToOutlineItem);
   jumpToOutlineItemRef.current = jumpToOutlineItem;
   useEffect(() => {
@@ -2115,6 +2130,11 @@ export default function EditorPage() {
         const item = outlineSnapshotRef.current.items.find(({ file, pos }) => file === event.data.file && pos === event.data.position);
         if (item) void jumpToOutlineItemRef.current(item);
       }
+      if (event.data?.type === 'nm-outline:tags' && typeof event.data.file === 'string' && typeof event.data.title === 'string') {
+        void saveTagsRef.current({ file: event.data.file, heading: event.data.title, tags: Array.isArray(event.data.ids) ? event.data.ids : [] })
+          .catch((error) => setStatus(String((error as Error).message || error)));
+      }
+      if (event.data?.type === 'nm-outline:manage-tags') { window.focus(); setSettingsOpen('tags'); }
     };
     const observer = new MutationObserver(publishOutline);
     observer.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
@@ -3879,6 +3899,18 @@ export default function EditorPage() {
               {node.path.endsWith('.bib') && <span className="tree-tag">BIB</span>}
             </button>
           )}
+          {/\.txt$/i.test(node.path) && (projectTags.fileTags[node.path]?.length || !viewOnly) && (
+            <span className="nm-file-tags">
+              <TagChips ids={projectTags.fileTags[node.path] ?? []} library={projectTags.library} />
+              {!viewOnly && <button type="button" className="nm-file-tag-btn" aria-label={t('Tags for {{name}}', { name: node.name })}
+                title={t('Tags')} onClick={(event) => {
+                  const box = event.currentTarget.getBoundingClientRect();
+                  setFileTagMenu({ x: box.left, y: box.bottom + 4, path: node.path });
+                }}>
+                <svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="M3 3h7l7 7-7 7-7-7z" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" /><circle cx="7" cy="7" r="1.4" fill="currentColor" /></svg>
+              </button>}
+            </span>
+          )}
           {/\.txt$/i.test(node.path) && (
             <WritingStatus name={node.name} tag={writingStatuses.get(node.path)} readOnly={viewOnly}
               save={async (tag) => {
@@ -4156,6 +4188,9 @@ export default function EditorPage() {
   useEffect(() => {
     if (pdfPopped) postToPdfWindow({ type: 'nm-pdf:status', compiling: isCompiling, title: projectName });
   }, [isCompiling, pdfPopped, projectName, postToPdfWindow]);
+  useEffect(() => {
+    if (pdfPopped) postToPdfWindow({ type: 'nm-pdf:tags', tags: projectTags, canTag: !viewOnly });
+  }, [pdfPopped, projectTags, viewOnly, postToPdfWindow]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
@@ -4165,6 +4200,19 @@ export default function EditorPage() {
       if (msg.type === 'nm-pdf:hello') {
         sendPdfToWindowRef.current().catch(() => {});
         postToPdfWindow({ type: 'nm-pdf:status', compiling: false, title: projectName });
+        postToPdfWindow({ type: 'nm-pdf:tags', tags: outlineSnapshotRef.current.tags ?? emptyTags, canTag: Boolean(outlineSnapshotRef.current.canTag) });
+      } else if (msg.type === 'nm-pdf:set-tags') {
+        // The PDF knows the heading's title only: tag the first section of the project's Outline with that title.
+        const key = normalTitle(msg.title);
+        const plain = normalTitle(msg.title.replace(/^\s*\d+(?:\.\d+)*\.?\s+/, ''));
+        const item = outlineSnapshotRef.current.items.find((entry) => normalTitle(entry.title) === key)
+          ?? outlineSnapshotRef.current.items.find((entry) => normalTitle(entry.title) === plain);
+        if (!item) setStatus(t('“{{title}}” isn’t in the project’s Outline, so it can’t be tagged.', { title: msg.title }));
+        else void saveTagsRef.current({ file: item.file, heading: item.title, tags: msg.ids })
+          .catch((error) => setStatus(String((error as Error).message || error)));
+      } else if (msg.type === 'nm-pdf:manage-tags') {
+        window.focus();
+        setSettingsOpen('tags');
       } else if (msg.type === 'nm-pdf:reverse') {
         reverseSyncRef.current(msg.page, msg.x, msg.y).catch(() => {});
         window.focus();
@@ -5739,7 +5787,9 @@ export default function EditorPage() {
                           outlineWindow.current = window.open(`/outline-window/${encodeURIComponent(projectId || '')}`, '_blank', 'popup,width=380,height=460');
                         }}><IconPopOut size={14} /></button>
                     </div>
-                    {!outlineCollapsed && <OutlineList snapshot={outlineSnapshot} jump={(item) => { void jumpToOutlineItem(item); }} />}
+                    {!outlineCollapsed && <OutlineList snapshot={outlineSnapshot} jump={(item) => { void jumpToOutlineItem(item); }}
+                      onTags={(item, ids) => saveTags({ file: item.file, heading: item.title, tags: ids })}
+                      onManageTags={() => setSettingsOpen('tags')} />}
                   </div>
                 )}
               </>
@@ -7733,6 +7783,12 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
           files={askAIFiles} onApply={(order, rewritten, signal) => applyAskAI(askAI, order, rewritten, signal)}
           onClose={() => { setAskAI(null); cmViewRef.current?.focus(); }} />
       )}
+      {fileTagMenu && (
+        <TagMenu x={fileTagMenu.x} y={fileTagMenu.y} title={fileTagMenu.path.split('/').pop() || fileTagMenu.path}
+          library={projectTags.library} selected={projectTags.fileTags[fileTagMenu.path] ?? []} readOnly={viewOnly}
+          onChange={(ids) => saveTags({ file: fileTagMenu.path, tags: ids })}
+          onManage={() => setSettingsOpen('tags')} onClose={() => setFileTagMenu(null)} />
+      )}
       {tableInsertPath && tableInsertPath === activePath && !viewOnly && (
         <div className="modal-backdrop" onClick={() => setTableInsertPath('')}>
           <form className="modal nm-settings-modal" aria-label={t('Insert Table')}
@@ -7937,6 +7993,8 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               <CompilerSetup />
               </>}
               {settingsTab === 'comments' && <CommentSettings />}
+              {settingsTab === 'tags' && <TagLibraryEditor library={projectTags.library} readOnly={viewOnly}
+                save={(library) => saveTags({ library })} />}
               {settingsTab === 'shortcuts' && <ShortcutSettings shortcuts={shortcuts} onChange={updateShortcuts} />}
               {settingsTab === 'ai' && !isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
               {settingsTab === 'chat' && !isGuest && <InlineChatSettings />}

@@ -11,6 +11,7 @@ Open **Settings** in the editor's top bar. The tabs are:
 - **Editor & LaTeX** — editor appearance (font, size, colour, bold), PDF dimming, automatic labels, and the LaTeX
   highlighting / folding / preview / Outline switches.
 - **Comments** — the inline chat commands and the comment heading rules.
+- **Tags** — this project's tags: a name, a colour and a description each (see Outline → Tags).
 - **Shortcuts** — change the keyboard shortcuts.
 - **AI & Models** — providers, models, the model for each task and the Ask AI instructions (owner only).
 - **Inline chat** — set up Claude Code, Codex, the Gemini CLI and Muse Code (owner only).

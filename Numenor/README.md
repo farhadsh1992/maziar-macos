@@ -129,6 +129,9 @@ but it runs perfectly well on its own.
   Switching files saves the file you leave at once.
 - **Editor** — LaTeX highlighting (`\chapter` headings get their own orange band, above the section colours), folding, autocompletion, Cmd/Ctrl + / to comment lines, `%%%` notes
   shown in bold green, zoom with Cmd/Ctrl + scroll or Cmd/Ctrl + = / −.
+- **Tags** — Settings → Tags holds the project's tags (name, colour, description). Right-click a heading in either
+  Outline to tag the section, or use the tag button next to a TXT file in Project Files; tags show as coloured chips,
+  their description on hover, and clicking one in the Outline filters it. Saved in project.json.
 - **Writing status** — use the trailing button on a TXT file in Project Files to mark it To do, In progress, or Done. The optional note and date live in project metadata and follow in-project renames and moves.
 - **Source comments** — select text and choose **Add Comment** from the editor menu. The bottom-bar **Comments** button shows this file or the whole project, and note rows and gutter bubbles jump back to the passage. Comments live in project metadata.
 - **LaTeX structure** — the file sidebar's **Outline** lists the whole project in reading order: the main file

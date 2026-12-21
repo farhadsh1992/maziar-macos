@@ -12,6 +12,7 @@ import PdfFindBar, { type PdfFindBarHandle } from './PdfFindBar';
 import { IconChevronLeft, IconChevronRight, IconDownload, IconMinus, IconOutline, IconPlus, IconPopIn, IconSearch, IconSync } from './icons';
 import { savePdf } from './savePdf';
 import { useCloseWithOpener } from './closeWithOpener';
+import type { ProjectTags } from '../api/client';
 
 export type PdfWindowMessage =
   | { type: 'nm-pdf:hello' }
@@ -23,11 +24,16 @@ export type PdfWindowMessage =
   | { type: 'nm-pdf:compile' }
   | { type: 'nm-pdf:dock' }
   | { type: 'nm-pdf:closed' }
-  | { type: 'nm-pdf:editor-closed' };
+  | { type: 'nm-pdf:editor-closed' }
+  // Tags on sections (Settings → Tags): the editor sends them; the PDF window asks it to change them.
+  | { type: 'nm-pdf:tags'; tags: ProjectTags; canTag: boolean }
+  | { type: 'nm-pdf:set-tags'; title: string; ids: string[] }
+  | { type: 'nm-pdf:manage-tags' };
 
 const OUTLINE_KEY = 'numenor-pdf-window-outline';
 
 export default function PdfWindowPage() {
+  const [tags, setTags] = useState<{ tags: ProjectTags; canTag: boolean } | null>(null);
   const { projectId = '' } = useParams();
   const { t } = useTranslation();
   const pdfDimming = usePdfDimming();
@@ -102,6 +108,8 @@ export default function PdfWindowPage() {
         if (point) send({ type: 'nm-pdf:reverse', ...point });
       } else if (msg.type === 'nm-pdf:editor-closed') {
         window.close();
+      } else if (msg.type === 'nm-pdf:tags') {
+        setTags({ tags: msg.tags, canTag: msg.canTag });
       }
     };
     window.addEventListener('message', onMessage);
@@ -172,6 +180,9 @@ export default function PdfWindowPage() {
       <div className={`nm-pdf-window-body${outlineOpen ? ' with-outline' : ''}`}>
         {outlineOpen && (
           <PdfOutlinePanel items={outline} position={position} onClose={toggleOutline}
+            tags={tags?.tags} canTag={tags?.canTag}
+            onTags={(title, ids) => send({ type: 'nm-pdf:set-tags', title, ids })}
+            onManageTags={() => send({ type: 'nm-pdf:manage-tags' })}
             onPick={(item) => { if (item.page) viewerRef.current?.scrollToPoint(item.page, item.top, true); }} />
         )}
         <div className="nm-pdf-window-main">
