@@ -37,7 +37,9 @@ Compile, SyncTeX, Download and "Back to editor" work from both windows.
 heading to go to it in the PDF; while you read, the section you are in is highlighted (its parent headings in
 bold) and stays in view in the list. The ▾ arrows fold sub-headings. Headings are numbered (1, 1.1, …) and a gold line
 separates the chapters; headings such as Abstract or References get no number. The outline comes from the PDF's
-bookmarks, so the document needs `\usepackage{hyperref}`.
+bookmarks, so the document needs `\usepackage{hyperref}`. Drag the outline's right edge to make it wider or
+narrower (double-click the edge for the default width). Rest the pointer on a heading whose title is cut off and its
+full title floats out in a glass bubble.
 
 Cmd/Ctrl + F (or the magnifier button) searches the PDF in that window: every match is highlighted, Enter /
 Shift + Enter moves between them, Esc closes the search.
@@ -56,6 +58,7 @@ In the PDF's ⋯ menu and in **Settings → Editor & LaTeX**: **−** and **+** 
 
 - **→** (or Cmd/Ctrl + Shift + J, or right-click → **Show in PDF**) shows the cursor's text in the PDF.
 - **←**, right-click in the PDF → **Show in editor**, or Cmd/Ctrl-click in the PDF jumps to the right file and line.
+  In both right-click menus these items carry a gold **→** badge.
 - A flashing gold **➜** marks the spot for a few seconds: in front of the found line in the PDF (Show in PDF), and at
   the start of the line in the editor (Show in editor).
 Selecting text in the PDF never moves the editor by itself.

@@ -51,7 +51,8 @@ but it runs perfectly well on its own.
   around the pointer; fit width / fit page; Space + drag to pan. **Download PDF** asks where to save the
   file (a save dialog in Maziar and in Chrome/Edge; other browsers use their own download setting). It is also in
   the toolbar of the PDF opened in a separate window, which also has an **Outline** of the PDF (click a heading to
-  go there; the section you are reading is highlighted; needs `hyperref`) and its own Cmd/Ctrl + F search.
+  go there; the section you are reading is highlighted; drag its edge to resize; cut-off titles show in full in a
+  glass bubble on hover; needs `hyperref`) and its own Cmd/Ctrl + F search.
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
   PDF; **←** (or right-click the PDF → **Show in editor**, or Cmd/Ctrl-click) jumps from the PDF back to the right
   `.tex` file and line. Selecting text in the PDF never moves the editor by itself.
@@ -89,7 +90,9 @@ but it runs perfectly well on its own.
   Cmd/Ctrl + Shift + I). The box under Ask AI in the menu takes a sentence for the AI ("add these points
   into it", "make it shorter"…); press Enter and the window opens with the AI following it.
   The top of the window shows the model in use; pick another there and it runs again with that model (the same
-  choice as Settings → AI & Models → Ask AI, also used by Check Spelling).
+  choice as Settings → AI & Models → Ask AI, also used by Check Spelling). The window's **Apply box** (closed by
+  default) takes an order for changing a project file — "add this citation to refs.bib"; type `file` + Tab to pick a
+  file — and **Apply** turns it into small edits that open in the review view to accept or discard.
   A window shows the AI's rewrite, which you can edit, then **Copy**, **Replace text** (puts it in place of the
   selection) or **Rewrite** (again, optionally with an extra instruction such as "shorter"). The model and the
   instructions (default: a clear, professional academic style that keeps LaTeX commands, citations and math)

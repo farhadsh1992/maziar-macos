@@ -3,7 +3,7 @@ import { cancelInstall, discardInterruptedInstall, installModel, removeModel, st
 import {
   cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, setTaskProvider, testRemote, uninstall
 } from '../services/ai/providers.js';
-import { cliModels, getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings, setupTool } from '../services/ai/inlineChat.js';
+import { applyOrder, cliModels, getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings, setupTool } from '../services/ai/inlineChat.js';
 import { suggestLabel } from '../services/ai/labels.js';
 import { getProjectRoot } from '../services/projectService.js';
 import { isLocalRequest } from '../utils/authUtils.js';
@@ -96,6 +96,17 @@ export function registerAIModelRoutes(fastify) {
     reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
     try {
       return await rewriteSelection({ text, spelling: req.body?.spelling === true, instruction, file: typeof file === 'string' ? file.slice(0, 300) : '', before, after }, controller.signal);
+    } catch (error) {
+      return reply.code(400).send({ error: error.message });
+    }
+  });
+  // "Apply" in the Ask AI window: an order carried out as edits to chosen files, returned for review (not written).
+  fastify.post('/api/ai/apply', { bodyLimit: 4 * 1024 * 1024 }, async (req, reply) => {
+    const { order, selection, rewritten, sourceFile, files } = req.body || {};
+    const controller = new AbortController();
+    reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
+    try {
+      return await applyOrder({ order, selection, rewritten, sourceFile, files }, controller.signal);
     } catch (error) {
       return reply.code(400).send({ error: error.message });
     }

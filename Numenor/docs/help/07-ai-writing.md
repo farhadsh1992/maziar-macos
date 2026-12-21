@@ -1,6 +1,6 @@
 # AI writing tools
 
-Keywords: Ask AI, instruction, tell the AI, prompt, add to text, extend, rewrite, improve, polish, paraphrase, replace, spelling, check spelling, synonym, alternative word, chat, agent, attach, image, video, PDF, table, CSV, file, upload, automatic labels, label name
+Keywords: Ask AI, Apply, Apply box, change a file, add citation to bib file, instruction, tell the AI, prompt, add to text, extend, rewrite, improve, polish, paraphrase, replace, spelling, check spelling, synonym, alternative word, chat, agent, attach, image, video, PDF, table, CSV, file, upload, automatic labels, label name
 
 ## Ask AI on selected text
 
@@ -18,6 +18,21 @@ points into it: …", "make it shorter", "turn it into a list" or "translate to 
 Right-clicking **Ask AI** itself also jumps to that box. The Ask AI window opens with your sentence, the AI follows
 it (it takes priority over the default instructions), and you can edit the sentence there and press **Rewrite** to
 try again. Clicking **Ask AI** with an empty box gives the normal rewrite.
+
+## Apply: changing a file from the Ask AI window
+
+The **Apply box** sits under "Your instruction for the AI" in the Ask AI window (closed at first — click it to open).
+Write an order for a change to a file of the project, for example "add this citation in BibTeX format to refs.bib"
+or "put the rewritten text after the introduction in main.tex", then press **Apply** (next to Rewrite) or Cmd/Ctrl +
+Enter in the box.
+
+- Type **file** and press **Tab** to pick a file from a list of the project's text files (typing more letters after
+  "file" narrows it; arrow keys and Enter or Tab choose). The file's path takes the place of the word "file".
+- Without a file named, the file the selection came from is changed. Up to four named files can be changed at once.
+- "The selected text" and "the rewritten text" in your order mean the selection and the text in the window.
+- The AI answers with small edits (add at the end, insert next to a passage, replace a passage), so long files are
+  safe. They open in the review view, where you accept or discard them — nothing is saved before that.
+- The model is the Ask AI model shown at the top of the window.
 
 ## Check Spelling (one word, with the AI)
 

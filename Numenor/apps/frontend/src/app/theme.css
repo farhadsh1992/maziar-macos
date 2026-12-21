@@ -4247,3 +4247,102 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 /* Tabs in code the AI writes (BibTeX entries are indented with a tab). */
 .markdown-body pre { tab-size: 4; }
 .cm-content { tab-size: 4; }
+
+/* =====================================================================================================
+   PDF window outline: resizable width and the full-title glass bubble (PdfOutlinePanel.tsx).
+   ===================================================================================================== */
+.nm-pdf-outline { position: relative; max-width: 70vw; }
+.nm-pdf-outline.resizing { user-select: none; -webkit-user-select: none; }
+.nm-pdf-outline-resize {
+  position: absolute; top: 0; bottom: 0; right: -4px; z-index: 4; width: 8px;
+  cursor: col-resize; touch-action: none;
+}
+.nm-pdf-outline-resize::after {
+  content: ''; position: absolute; top: 0; bottom: 0; left: 3px; width: 2px; border-radius: 1px;
+  background: var(--nm-gold); opacity: 0; transition: opacity 0.15s ease;
+}
+.nm-pdf-outline-resize:hover::after, .nm-pdf-outline.resizing .nm-pdf-outline-resize::after,
+.nm-pdf-outline-resize:focus-visible::after { opacity: 0.9; }
+.nm-pdf-outline-resize:focus-visible { outline: none; }
+
+/* Liquid glass that flows out of the cut-off title with a jelly wobble. */
+.nm-pdf-outline-bubble {
+  position: fixed; z-index: 3000; box-sizing: border-box;
+  display: flex; align-items: center;
+  max-width: min(560px, 72vw);
+  padding: 5px 12px 5px 9px;
+  border-radius: 12px;
+  border: 1px solid color-mix(in srgb, var(--nm-gold-line) 55%, transparent);
+  background:
+    linear-gradient(180deg, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0.04) 55%, transparent),
+    color-mix(in srgb, var(--nm-surface) 68%, transparent);
+  -webkit-backdrop-filter: blur(16px) saturate(1.7);
+  backdrop-filter: blur(16px) saturate(1.7);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.35),
+    inset 0 -1px 0 rgba(0, 0, 0, 0.08),
+    0 10px 28px rgba(0, 0, 0, 0.22),
+    0 0 14px color-mix(in srgb, var(--nm-gold) 22%, transparent);
+  color: var(--nm-text);
+  font-size: 12.5px; line-height: 1.35;
+  white-space: normal; overflow-wrap: anywhere;
+  pointer-events: none;
+  transform-origin: 12px 50%;
+  animation: nm-outline-jelly 0.62s cubic-bezier(0.25, 1, 0.3, 1) both;
+}
+@keyframes nm-outline-jelly {
+  0%   { opacity: 0; transform: scale(0.55, 0.8); border-radius: 18px; }
+  35%  { opacity: 1; transform: scale(1.06, 0.93); }
+  55%  { transform: scale(0.97, 1.05); }
+  75%  { transform: scale(1.015, 0.985); }
+  100% { opacity: 1; transform: scale(1, 1); border-radius: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .nm-pdf-outline-bubble { animation: nm-outline-fade 0.15s ease both; }
+  @keyframes nm-outline-fade { from { opacity: 0; } }
+}
+
+/* "Show in PDF" / "Show in editor" in the right-click menus: a gold arrow badge. */
+.nm-ctx-jump-arrow {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 20px; height: 18px; margin-right: 8px; vertical-align: -3px;
+  border-radius: 6px;
+  background: linear-gradient(180deg, #f6d684, #e3b23c 55%, #c8932a);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 0 6px color-mix(in srgb, #e3b23c 45%, transparent);
+  color: #3b2a05; font-size: 13px; font-weight: 800; line-height: 1;
+}
+
+/* =====================================================================================================
+   Ask AI window: the Apply box and its file picker (AskAIWindow.tsx).
+   ===================================================================================================== */
+.nm-ask-ai-apply { position: relative; margin-top: 4px; border: 1px solid var(--nm-line); border-radius: 10px; }
+.nm-ask-ai-apply.open { border-color: color-mix(in srgb, var(--nm-gold-line) 60%, var(--nm-line)); }
+.nm-ask-ai-apply-toggle {
+  display: flex; align-items: baseline; gap: 8px; width: 100%;
+  padding: 7px 10px; border: 0; background: none; border-radius: 10px;
+  color: var(--nm-text); font: inherit; font-size: 13px; font-weight: 600; text-align: left; cursor: pointer;
+}
+.nm-ask-ai-apply-toggle:hover { background: var(--nm-hover); }
+.nm-ask-ai-apply-toggle small { color: var(--nm-muted); font-weight: 400; }
+.nm-ask-ai-apply-chevron { display: inline-block; color: var(--nm-gold-text); transition: transform 0.18s ease; }
+.nm-ask-ai-apply.open .nm-ask-ai-apply-chevron { transform: rotate(90deg); }
+.nm-ask-ai-apply-body { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 0 10px 10px; }
+.nm-ask-ai-order-wrap { position: relative; }
+.nm-ask-ai .nm-ask-ai-order { width: 100%; resize: vertical; font: inherit; font-size: 13px; }
+.nm-ask-ai-file-picker {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 20;
+  max-height: 220px; overflow: auto; margin: 0; padding: 4px; list-style: none;
+  border: 1px solid var(--nm-line); border-radius: 10px;
+  background: var(--nm-surface); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.22);
+}
+.nm-ask-ai-file-picker li { display: flex; align-items: baseline; gap: 8px; padding: 5px 8px; border-radius: 7px; font-size: 12.5px; cursor: pointer; }
+.nm-ask-ai-file-picker li.active, .nm-ask-ai-file-picker li:hover { background: var(--nm-gold-soft); }
+.nm-ask-ai-file-picker li.muted { cursor: default; background: none; }
+.nm-ask-ai-file-name { color: var(--nm-text); font-weight: 600; }
+.nm-ask-ai-file-dir { color: var(--nm-muted); font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.btn.nm-ask-ai-apply-btn {
+  border: 1px solid #c8932a;
+  background: linear-gradient(180deg, color-mix(in srgb, #e3b23c 30%, var(--nm-surface)), color-mix(in srgb, #c8932a 22%, var(--nm-surface)));
+  color: var(--nm-gold-text); font-weight: 700;
+}
+.btn.nm-ask-ai-apply-btn:not(:disabled):hover { box-shadow: 0 0 12px color-mix(in srgb, #e3b23c 55%, transparent); }

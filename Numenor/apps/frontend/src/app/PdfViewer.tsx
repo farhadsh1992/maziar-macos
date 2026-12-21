@@ -1105,7 +1105,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
                 setMenu(null);
                 if (point) callbacksRef.current.onReverseSync?.(point.page, point.x, point.y);
               }}>
-              {t('Show in editor')}
+              <span className="nm-ctx-jump-arrow" aria-hidden="true">→</span>{t('Show in editor')}
             </button>
           </div>
         </div>,

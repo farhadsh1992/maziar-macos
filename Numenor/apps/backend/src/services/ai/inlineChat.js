@@ -666,3 +666,119 @@ export async function rewriteSelection({ text, spelling = false, instruction, fi
     running--;
   }
 }
+
+// "Apply" in the Ask AI window: the author writes an order ("add this citation to refs.bib") and the AI answers
+// with small edits — append, insert next to an exact passage, or replace one — rather than whole files, so a long
+// .bib or .tex file can't be cut short. The edits are applied here and come back as proposals; the editor shows
+// them in its diff view, and nothing is written until the author accepts.
+const APPLY_ACTIONS = new Set(['append', 'prepend', 'insert_after', 'insert_before', 'replace']);
+
+function readApplyJson(answer) {
+  let clean = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
+  const fenced = clean.match(/```(?:json)?\s*([\s\S]*?)```/);
+  if (fenced) clean = fenced[1].trim();
+  const start = clean.indexOf('{');
+  const end = clean.lastIndexOf('}');
+  if (start < 0 || end < start) throw new Error('The AI did not answer with edits. Try again, or say more precisely what to change.');
+  return JSON.parse(clean.slice(start, end + 1));
+}
+
+/** Applies one edit to `content`; returns the new text, or throws with a reason. */
+export function applyEdit(content, edit) {
+  const text = typeof edit.text === 'string' ? edit.text : '';
+  if (edit.action === 'append') {
+    const sep = !content || content.endsWith('\n\n') ? '' : content.endsWith('\n') ? '\n' : '\n\n';
+    return `${content}${sep}${text}${text.endsWith('\n') ? '' : '\n'}`;
+  }
+  if (edit.action === 'prepend') return `${text}${text.endsWith('\n') ? '' : '\n'}${content}`;
+  const find = typeof edit.find === 'string' ? edit.find : '';
+  if (!find) throw new Error('an edit did not say where to change the file');
+  let at = content.indexOf(find);
+  let length = find.length;
+  if (at < 0) {
+    // Models often change spaces or indentation in the quoted passage: match ignoring runs of white space.
+    const pattern = new RegExp(find.trim().split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'));
+    const match = pattern.exec(content);
+    if (!match) throw new Error(`couldn't find the passage "${find.trim().slice(0, 60)}"`);
+    at = match.index;
+    length = match[0].length;
+  }
+  if (edit.action === 'replace') return content.slice(0, at) + text + content.slice(at + length);
+  if (edit.action === 'insert_before') return content.slice(0, at) + text + (text.endsWith('\n') ? '' : '\n') + content.slice(at);
+  // insert_after: after the end of the line the passage ends on.
+  const lineEnd = content.indexOf('\n', at + length);
+  const cut = lineEnd < 0 ? content.length : lineEnd + 1;
+  const lead = lineEnd < 0 ? '\n' : '';
+  return content.slice(0, cut) + lead + text + (text.endsWith('\n') ? '' : '\n') + content.slice(cut);
+}
+
+export async function applyOrder({ order, selection, rewritten, sourceFile, files }, signal) {
+  const task = typeof order === 'string' ? order.trim().slice(0, 4000) : '';
+  if (!task) throw new Error('Write what to change in the Apply box first.');
+  const targets = (Array.isArray(files) ? files : [])
+    .filter((file) => file && typeof file.path === 'string' && typeof file.content === 'string')
+    .slice(0, 4);
+  if (!targets.length) throw new Error('No file to change.');
+  let budget = 160_000;
+  const fileBlocks = targets.map(({ path, content }) => {
+    const shown = content.length > budget ? `${content.slice(0, Math.max(0, budget - 20_000))}\n…\n${content.slice(-20_000)}` : content;
+    budget = Math.max(20_000, budget - shown.length);
+    return `File "${path}":\n<<<\n${shown}\n>>>`;
+  });
+  const system = [
+    'You change files of a LaTeX project for its author, inside the Numenor LaTeX editor.',
+    'Carry out the author\'s order using small, exact edits. Reply with JSON only, no other text:',
+    '{"summary":"<one short sentence>","edits":[{"file":"<path>","action":"append|prepend|insert_after|insert_before|replace","find":"<passage copied exactly from the file>","text":"<new text>"}]}',
+    '- append / prepend add text at the end / start of the file (no "find").',
+    '- insert_after / insert_before put text on its own lines after / before the line holding "find"; replace swaps "find" for "text".',
+    '- "find" must be copied character for character from the file and occur once; keep it to one or a few lines.',
+    '- Only change the files listed. Keep LaTeX and BibTeX valid. Don\'t add an entry or definition the file already has.',
+    '- Write BibTeX entries with one field per line, each field indented with a tab.',
+    '- "The selected text" and "the rewritten text" in the order mean the passages given below.'
+  ].join('\n');
+  const user = [
+    `Order: ${task}`,
+    typeof selection === 'string' && selection.trim() ? `The selected text${sourceFile ? ` (from "${String(sourceFile).slice(0, 300)}")` : ''}:\n<<<\n${selection.slice(0, 20_000)}\n>>>` : '',
+    typeof rewritten === 'string' && rewritten.trim() ? `The rewritten text:\n<<<\n${rewritten.slice(0, 20_000)}\n>>>` : '',
+    ...fileBlocks
+  ].filter(Boolean).join('\n\n');
+  const provider = await taskProvider('askAI');
+  running++;
+  try {
+    let answer;
+    if (cliProviders.includes(provider)) {
+      const folder = await workFolder('', false);
+      try {
+        answer = await askCli(provider, `${system}\n\n${user}`, { cwd: folder.cwd, signal });
+      } finally {
+        await folder.cleanup();
+      }
+    } else {
+      const result = await providerCompletion({
+        messages: [{ role: 'system', content: system }, { role: 'user', content: user }], temperature: 0.2
+      }, signal, 'askAI');
+      answer = result.choices?.[0]?.message?.content;
+    }
+    if (typeof answer !== 'string' || !answer.trim()) throw new Error('The AI provider did not return an answer.');
+    const parsed = readApplyJson(answer);
+    const edits = Array.isArray(parsed.edits) ? parsed.edits : [];
+    const proposed = new Map(targets.map(({ path, content }) => [path, content]));
+    const problems = [];
+    for (const edit of edits) {
+      if (!edit || !APPLY_ACTIONS.has(edit.action)) { problems.push('an edit had an unknown action'); continue; }
+      const path = proposed.has(edit.file) ? edit.file
+        : targets.length === 1 ? targets[0].path : targets.find((file) => file.path.endsWith(`/${edit.file}`))?.path;
+      if (!path) { problems.push(`"${edit.file}" isn't one of the chosen files`); continue; }
+      try { proposed.set(path, applyEdit(proposed.get(path), edit)); } catch (error) { problems.push(error.message); }
+    }
+    const changes = targets
+      .filter(({ path, content }) => proposed.get(path) !== content)
+      .map(({ path, content }) => ({ path, original: content, proposed: proposed.get(path) }));
+    if (!changes.length) {
+      throw new Error(problems.length ? `Nothing could be applied: ${problems.join('; ')}.` : (parsed.summary || 'The AI made no change.'));
+    }
+    return { provider, summary: typeof parsed.summary === 'string' ? parsed.summary.slice(0, 500) : '', changes, problems };
+  } finally {
+    running--;
+  }
+}

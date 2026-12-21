@@ -1106,6 +1106,14 @@ export function askAIRewrite(body: { text: string; instruction?: string; file?: 
   return request<{ text: string; provider: string }>('/api/ai/rewrite', { method: 'POST', body: JSON.stringify(body), signal });
 }
 
+/** "Apply" in the Ask AI window: edits to the given files, proposed for review (nothing is written). */
+export function askAIApply(body: {
+  order: string; selection?: string; rewritten?: string; sourceFile?: string; files: { path: string; content: string }[];
+}, signal?: AbortSignal) {
+  return request<{ provider: string; summary: string; changes: { path: string; original: string; proposed: string }[]; problems: string[] }>(
+    '/api/ai/apply', { method: 'POST', body: JSON.stringify(body), signal });
+}
+
 export function inlineChatAsk(body: {
   messages: { role: 'user' | 'assistant'; content: string }[]; file?: string; context?: string; projectId?: string;
   provider?: 'ai' | 'claude' | 'codex';

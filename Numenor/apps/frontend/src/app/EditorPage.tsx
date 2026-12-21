@@ -78,6 +78,7 @@ import {
   compileProject,
   getCollabServer,
   getFile,
+  askAIApply,
   getProjectTree,
   getCollabToken,
   getCollabInviteToken,
@@ -2398,6 +2399,47 @@ export default function EditorPage() {
     askAI: (view) => { openAskAI(view); return true; }
   };
   /** Ask AI → Replace text: puts the rewritten text where the selection was (if that text is still there). */
+  /** The project's text files, for the Ask AI window's Apply box. */
+  const askAIFiles = useMemo(() => tree.filter((item) => item.type === 'file' && isTextPath(item.path)).map((item) => item.path), [tree]);
+
+  /** "Apply" in the Ask AI window: the order is carried out as edits to the files it names (or the open file),
+   *  which open in the review (diff) view; nothing is saved until they are accepted there. */
+  const applyAskAI = async (request: AskAIRequest, order: string, rewritten: string, signal: AbortSignal) => {
+    if (viewOnly) return t('This file can’t be changed here.');
+    if (pendingChanges.length) return t('Accept or discard the changes waiting for review first.');
+    const lower = order.toLowerCase();
+    const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const mentions = (name: string) => new RegExp(`(^|[^\\w./-])${escape(name)}($|[^\\w/-])`).test(lower);
+    const exact = askAIFiles.filter((path) => mentions(path.toLowerCase()));
+    const byName = askAIFiles.filter((path) => !exact.includes(path) && mentions(path.split('/').pop()!.toLowerCase()));
+    const named = [...exact, ...byName];
+    const targets = (named.length ? named : [request.file]).filter(Boolean).slice(0, 4);
+    if (!targets.length) return t('Name the file to change in the Apply box.');
+    const loaded = await Promise.all(targets.map(async (path) => {
+      const { content: disk } = await getFile(projectId, path, true);
+      return { path, disk, content: activePathRef.current === path ? cmViewRef.current?.state.doc.toString() ?? disk : disk };
+    }));
+    const answer = await askAIApply({
+      order, selection: request.text, rewritten, sourceFile: request.file,
+      files: loaded.map(({ path, content }) => ({ path, content }))
+    }, signal);
+    if (signal.aborted) return '';
+    const changes: PendingChange[] = answer.changes.flatMap((change) => {
+      const file = loaded.find((item) => item.path === change.path);
+      return file ? [{
+        filePath: file.path, original: file.content, proposed: change.proposed, diskOriginal: file.disk,
+        diff: createTwoFilesPatch(file.path, file.path, file.content, change.proposed, 'current', 'proposed')
+      }] : [];
+    });
+    if (!changes.length) return t('The AI made no change.');
+    setPendingChanges(changes);
+    setRightView('diff');
+    const note = answer.problems.length ? ` (${t('some edits were skipped')}: ${answer.problems.join('; ')})` : '';
+    setStatus(`${answer.summary || t('Review the proposed change, then accept or discard it.')}${note}`);
+    setAskAI(null);
+    return '';
+  };
+
   const replaceAskAI = (request: AskAIRequest, text: string) => {
     const view = cmViewRef.current;
     if (!view || (activePathRef.current || '') !== request.file) return t('Another file is open now. Copy the text instead.');
@@ -7670,7 +7712,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               const line = previewMenu.pdfLine;
               setPreviewMenu(null);
               if (line) forwardSyncLineRef.current(line);
-            }}>{t('Show in PDF')}</button>}
+            }}><span className="nm-ctx-jump-arrow" aria-hidden="true">→</span>{t('Show in PDF')}</button>}
             {previewMenu.select?.map((item, index) => (
               <button key={item.label} autoFocus={index === 0 && !previewMenu.askAI && !previewMenu.comment && !previewMenu.kind && !previewMenu.pdfLine}
                 type="button" className="ctx-menu-item" onClick={() => {
@@ -7688,6 +7730,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
       {askAI && (
         <AskAIWindow request={askAI} canReplace={!viewOnly} aiStatus={aiStatus} onAIStatus={setAIStatus}
           onReplace={(text) => replaceAskAI(askAI, text)}
+          files={askAIFiles} onApply={(order, rewritten, signal) => applyAskAI(askAI, order, rewritten, signal)}
           onClose={() => { setAskAI(null); cmViewRef.current?.focus(); }} />
       )}
       {tableInsertPath && tableInsertPath === activePath && !viewOnly && (

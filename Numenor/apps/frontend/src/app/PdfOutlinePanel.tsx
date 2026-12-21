@@ -1,7 +1,8 @@
 // The compiled PDF's own outline (its bookmarks, from \section… via hyperref), shown beside the PDF in the PDF
 // window. Clicking a heading scrolls the PDF there; while reading, the section you are in is highlighted (and
 // its parents marked), and the list keeps it in view. Headings with sub-headings fold open and closed.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
+import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { PdfOutlineItem } from './PdfViewer';
 import { pdfOutlineNumbers } from '../latex/outlineNumbers';
@@ -14,6 +15,20 @@ type Props = {
   onClose: () => void;
 };
 
+// The panel's width: drag its right edge (double-click resets). Remembered on this computer (synced pref).
+const WIDTH_KEY = 'numenor-pdf-outline-width';
+const DEFAULT_WIDTH = 264;
+const clampWidth = (value: number) => Math.round(Math.min(Math.max(value, 180), Math.min(640, window.innerWidth - 240)));
+function storedWidth() {
+  try {
+    const value = Number(localStorage.getItem(WIDTH_KEY));
+    return Number.isFinite(value) && value > 0 ? clampWidth(value) : DEFAULT_WIDTH;
+  } catch { return DEFAULT_WIDTH; }
+}
+
+/** The full title of a cut-off heading, floating over the list in a glass bubble while the pointer rests on it. */
+type Bubble = { text: string; left: number; top: number; height: number; key: number };
+
 /** Whether heading `a` starts at or before the reading position `p`. Headings without a height count as the top. */
 function startsBefore(item: PdfOutlineItem, p: { page: number; top: number }) {
   if (!item.page) return false;
@@ -25,6 +40,55 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
   const { t } = useTranslation();
   const [folded, setFolded] = useState<Set<number>>(() => new Set());
   const listRef = useRef<HTMLDivElement | null>(null);
+  const [width, setWidth] = useState(storedWidth);
+  const [resizing, setResizing] = useState(false);
+  const [bubble, setBubble] = useState<Bubble | null>(null);
+  const bubbleTimer = useRef<number | undefined>(undefined);
+
+  const saveWidth = useCallback((value: number) => {
+    const next = clampWidth(value);
+    setWidth(next);
+    try { localStorage.setItem(WIDTH_KEY, String(next)); } catch { /* ignore */ }
+  }, []);
+
+  const startResize = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    const startX = event.clientX;
+    const startWidth = width;
+    const handle = event.currentTarget;
+    handle.setPointerCapture(event.pointerId);
+    setResizing(true);
+    setBubble(null);
+    const move = (moveEvent: PointerEvent) => setWidth(clampWidth(startWidth + moveEvent.clientX - startX));
+    const end = (endEvent: PointerEvent) => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      setResizing(false);
+      saveWidth(startWidth + endEvent.clientX - startX);
+    };
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  };
+
+  const hideBubble = useCallback(() => {
+    window.clearTimeout(bubbleTimer.current);
+    setBubble(null);
+  }, []);
+  // Rest the pointer on a heading whose title is cut off: after a moment its full title flows out of it.
+  const showBubbleSoon = (target: HTMLElement, text: string) => {
+    window.clearTimeout(bubbleTimer.current);
+    if (resizing) return;
+    const title = target.querySelector<HTMLElement>('.nm-pdf-outline-title');
+    if (!title || title.scrollWidth <= title.clientWidth + 1) { setBubble(null); return; }
+    bubbleTimer.current = window.setTimeout(() => {
+      const rect = title.getBoundingClientRect();
+      setBubble({ text, left: rect.left - 9, top: rect.top - 5, height: rect.height + 10, key: Date.now() });
+    }, 450);
+  };
+  useEffect(() => () => window.clearTimeout(bubbleTimer.current), []);
 
   // Index of each item's parent (the closest earlier item one level up), and which items have children.
   const { parents, hasChildren } = useMemo(() => {
@@ -81,7 +145,7 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
   });
 
   return (
-    <aside className="nm-pdf-outline" aria-label={t('PDF outline')}>
+    <aside className={`nm-pdf-outline${resizing ? ' resizing' : ''}`} aria-label={t('PDF outline')} style={{ width }}>
       <div className="nm-pdf-outline-head">
         <span>{t('Outline')}</span>
         <button type="button" className="nm-icon-btn borderless" onClick={onClose} title={t('Hide the outline')} aria-label={t('Hide the outline')}>×</button>
@@ -91,7 +155,7 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
           {t('This PDF has no outline. Load the hyperref package (\\usepackage{hyperref}) to get one from your sections.')}
         </div>
       ) : (
-        <div className="nm-pdf-outline-list" ref={listRef} role="tree">
+        <div className="nm-pdf-outline-list" ref={listRef} role="tree" onScroll={hideBubble} onMouseLeave={hideBubble}>
           {items.map((item, idx) => {
             if (hidden(idx)) return null;
             const isCurrent = idx === shownCurrent;
@@ -106,7 +170,10 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
                   <button type="button" className="nm-pdf-outline-fold" onClick={() => toggle(idx)}
                     aria-label={open ? t('Fold') : t('Unfold')}>{open ? '▾' : '▸'}</button>
                 ) : <span className="nm-pdf-outline-fold" aria-hidden="true" />}
-                <button type="button" className="nm-pdf-outline-link" disabled={!item.page} onClick={() => onPick(item)} title={item.title}>
+                <button type="button" className="nm-pdf-outline-link" disabled={!item.page}
+                  onClick={() => { hideBubble(); onPick(item); }}
+                  onMouseEnter={(event) => showBubbleSoon(event.currentTarget, `${numbers[idx] ? `${numbers[idx]}  ` : ''}${item.title}`)}
+                  onMouseLeave={hideBubble}>
                   {numbers[idx] && <span className="nm-outline-number">{numbers[idx]}</span>}
                   <span className="nm-pdf-outline-title">{item.title}</span>
                   {item.page && <span className="nm-pdf-outline-page">{item.page}</span>}
@@ -115,6 +182,22 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose }: Pr
             );
           })}
         </div>
+      )}
+      <div className="nm-pdf-outline-resize" role="separator" aria-orientation="vertical" aria-label={t('Outline width')}
+        aria-valuenow={width} aria-valuemin={180} aria-valuemax={640} tabIndex={0}
+        title={t('Drag to change the width — double-click for the default')}
+        onPointerDown={startResize}
+        onDoubleClick={() => saveWidth(DEFAULT_WIDTH)}
+        onKeyDown={(event) => {
+          if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
+            event.preventDefault();
+            saveWidth(width + (event.key === 'ArrowRight' ? 16 : -16));
+          }
+        }} />
+      {bubble && createPortal(
+        <div key={bubble.key} className="nm-pdf-outline-bubble" role="tooltip"
+          style={{ left: bubble.left, top: bubble.top, minHeight: bubble.height }}>{bubble.text}</div>,
+        document.body
       )}
     </aside>
   );
