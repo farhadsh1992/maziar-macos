@@ -483,8 +483,13 @@ final class NumenorServer: ObservableObject {
             }
             stopRequested = false
             process.terminationHandler = { [weak self] proc in
-                pipe.fileHandleForReading.readabilityHandler = nil
-                Task { @MainActor in self?.processEnded(proc) }
+                // Node prints a crash's stack trace as it dies; give the pipe a moment to deliver it
+                // before letting go, or the log loses exactly the lines that say why it stopped.
+                Task { @MainActor [weak self] in
+                    try? await Task.sleep(nanoseconds: 500_000_000)
+                    pipe.fileHandleForReading.readabilityHandler = nil
+                    self?.processEnded(proc)
+                }
             }
             try process.run()
             self.process = process

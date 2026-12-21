@@ -66,6 +66,12 @@ function ensureHelper() {
   };
   child.on('exit', () => fail('spell helper exited'));
   child.on('error', (err) => fail(err.message));
+  // Writing to a helper that has died raises EPIPE on stdin. Unhandled, that 'error' event takes the
+  // whole server down (exit code 1), so treat it like the helper exiting.
+  child.stdin.on('error', (err) => {
+    fail(`spell helper: ${err.message}`);
+    try { child.kill(); } catch { /* already gone */ }
+  });
   helper = child;
   return child;
 }
@@ -78,8 +84,18 @@ function ask(payload, timeoutMs = 15000) {
     const timer = setTimeout(() => {
       pending.delete(id);
       reject(new Error('spell helper timed out'));
+      // A helper that stopped answering would make every later check time out too: replace it.
+      if (helper === child) helper = null;
+      try { child.kill(); } catch { /* already gone */ }
     }, timeoutMs);
     pending.set(id, { resolve, reject, timer });
+    if (!child.stdin.writable) {
+      clearTimeout(timer);
+      pending.delete(id);
+      if (helper === child) helper = null;
+      reject(new Error('spell helper is not running'));
+      return;
+    }
     child.stdin.write(`${JSON.stringify({ ...payload, id })}\n`);
   });
 }
