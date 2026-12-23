@@ -57,7 +57,7 @@ but it runs perfectly well on its own.
   PDF; **←** (or right-click the PDF → **Show in editor**, or Cmd/Ctrl-click) jumps from the PDF back to the right
   `.tex` file and line. Selecting text in the PDF never moves the editor by itself.
 - **PDF right-click menu** — **Translate** (the selected text, with the AI model from Settings → AI & Models;
-  pick the language in the popup, remembered), **Copy**, **Show in editor**.
+  pick the language in the popup, remembered), **Copy**, **Show in editor**, and the **OO-shee** actions (below).
   Select some text and right-click → **Show in PDF** to scroll the PDF to that part.
 - **Inline chat (`%%?:`, `%%ai:`, `%%gpt:`)** — on a line of a `.tex` file type a command and your
   question, then press Enter. The command says who answers: `%%?:` the chatbot (the model set for it in AI &
@@ -70,6 +70,40 @@ but it runs perfectly well on its own.
   makes a normal new line. **Settings → Comments** changes the commands (each starts with `%%` and ends with a
   colon); the older `%%%chat:`, `%%%ai:`, `%%%chatgpt:` keep working. Settings → **Inline chat** shows whether
   Claude Code and Codex are installed and signed in. Only on the computer that owns the project.
+  While OO-shee is on, these three go to OO-shee (each can be sent back to the inline chat in Settings → OO-shee →
+  Commands).
+- **OO-shee, the AI assistant** — a floating animated icon (Orbit Ring around the Númenor star, Sun, or a still
+  Star; size, speed, glow, opacity, position and animations in **Settings → OO-shee → Appearance**) in the editor and
+  in the PDF window opens a chat panel that knows the project. The two windows share the conversation. The panel can
+  be dragged, resized and minimised, and keeps past conversations. Answers use Markdown, KaTeX maths and highlighted
+  LaTeX/BibTeX, with Copy / Insert / Replace on each code block.
+  - **Providers:** the logo left of the ask box chooses the provider (two-finger scroll, Alt+↑/↓, click or the list):
+    Apple Intelligence, Claude (Claude Code), OpenAI Codex, the Claude API (key in the macOS Keychain), the AI & Models
+    providers (OpenAI-compatible, Gemini, Ollama, the built-in model, Gemini CLI) and custom OpenAI-compatible servers
+    (LM Studio, llama.cpp, MLX …).
+  - **Commands in the source:** `%%fix:`, `%%rewrite:`, `%%cite:`, `%%math:`, `%%latex:`, `%%explain:`,
+    `%%translate:`, `%%summarize:`, `%%review:`, `%%search:`, `%%compile:`, `%%project:`, `%%claude:`, `%%codex:`,
+    `%%gpt:`, `%%apple:`. They are LaTeX comments and run only on Enter, ⌘↩ (Settings → Shortcuts) or **▶ Run**.
+    LaTeX answers come in a box with Insert below / Replace the text / Open in OO-shee.
+  - **Suggestions while typing:** `%%` command menu, tasks that fit the cursor's place, and ghost text (Tab).
+  - **Project knowledge:** hybrid retrieval over the project (BM25 + local vectors + exact LaTeX/label/citation
+    matches + structure, optional embeddings), updated incrementally and kept on this computer. A LaTeX knowledge
+    base (Wikibooks LaTeX/Mathematics, Overleaf's 30-minute guide, CTAN pages you add) is fetched only where
+    robots.txt allows and is cited with its licence.
+  - **Search:** academic search in arXiv, Crossref, OpenAlex, Semantic Scholar, PubMed and CTAN. Web search goes
+    through SerpApi, Brave or Tavily with your key. BibTeX is only built from registry records (doi.org, arXiv) and
+    never written by a model.
+  - **PDF right-click → OO-shee:** Ask, Explain, Rewrite, Check grammar, Explain the equation, Find references,
+    Improve the caption, Locate the source, Suggest corrections. SyncTeX maps the selection to its source.
+  - **Approval:** every change is a diff to **Approve** / **Reject** / **Edit**. Applying saves a checkpoint first,
+    and **Undo** restores it. Permissions (read, edit, create, compile, external queries) and privacy (local only,
+    context limit, what was sent, prompt-injection guard) are in Settings → OO-shee.
+  - **Project is Done** (✓ in the OO-shee header): a whole-project review covering compile log, references,
+    citations, figures, captions, labels, TODOs, acronyms, terminology, notation, duplicated paragraphs,
+    typography, spelling, grammar and an optional AI pass over the prose. The report has filters and approval one
+    by one or in bulk, and exports to Markdown or JSON. Applying it saves a checkpoint, applies only the approved
+    corrections, recompiles, names any new error next to the change that caused it, and can revert a file or
+    everything.
 - **Automatic labels** — finish a `\section{…}` line (also `\chapter`, `\subsection`, `\subsubsection`) or an
   `equation` / `multline` and Numenor adds `\label{sec:…}` / `\label{eq:…}` with a name the AI picks (model: AI & Models →
   Model for each task → **Automatic labels**; without AI, headings are named from their title and equations `eq:1`, …).
@@ -278,6 +312,12 @@ Set these as environment variables before `npm start` (all optional):
 | `NUMENOR_UPDATE_REPO` | GitHub repository updates come from (default `farhadsh1992/numenor`) |
 | `NUMENOR_CLAUDE_CLI`, `NUMENOR_CODEX_CLI`, `NUMENOR_GEMINI_CLI`, `NUMENOR_MUSE_CLI` | Paths to the `claude` / `codex` / `gemini` / `muse` command-line tools for inline chat, Ask AI and any task set to them (default: found automatically) |
 | `NUMENOR_SUPERVISED` | `1` = after an update, exit with code 75 and let the app running Numenor (Maziar) restart it |
+
+OO-shee needs no environment variables. Its settings (Settings → OO-shee) are kept per computer in
+`ooshee-settings.json` next to the other AI settings. Its API keys (Claude API, web search, custom endpoints,
+embeddings) go into the macOS Keychain (on other systems they are kept only in memory, until the server
+stops). Conversations, checkpoints, reviews and the knowledge-base cache are kept per
+computer in `<NUMENOR_STATE_DIR>/ooshee/`, never inside a project.
 
 The AI endpoint, key and model can also be entered in the Settings panel in the browser. Older
 `OPENPRISM_*` variable names still work.

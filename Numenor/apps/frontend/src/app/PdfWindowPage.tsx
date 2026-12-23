@@ -2,7 +2,7 @@
 // the whole width. The editor stays in charge: it sends every new PDF here, and forward sync (source → PDF)
 // lands here; right-click › Show in editor or "← Source" here jumps the editor to the spot. Talks to the editor that
 // opened it through window.opener / postMessage.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import { PdfDimmingControl, usePdfDimming } from './PdfDimming';
@@ -13,6 +13,10 @@ import { IconChevronLeft, IconChevronRight, IconDownload, IconMinus, IconOutline
 import { savePdf } from './savePdf';
 import { useCloseWithOpener } from './closeWithOpener';
 import type { ProjectTags } from '../api/client';
+import OOshee from './ooshee/OOshee';
+import { remoteBridge, type EditorBridge } from './ooshee/bridge';
+import { askAboutPdf } from './ooshee/pdfActions';
+import { ooshee } from './ooshee/api';
 
 export type PdfWindowMessage =
   | { type: 'nm-pdf:hello' }
@@ -49,6 +53,16 @@ export default function PdfWindowPage() {
     try { return localStorage.getItem(OUTLINE_KEY) === '1'; } catch { return false; }
   });
   const viewerRef = useRef<PdfViewerHandle | null>(null);
+  // OO-shee here shares the editor's conversation; editor actions (insert, open a file, reload) go to the editor window.
+  const oosheeBridge = useMemo<EditorBridge>(() => ({
+    ...remoteBridge(projectId),
+    showPdfPage: async (p: number) => { viewerRef.current?.scrollToPage(p); }
+  }), [projectId]);
+  // OO-shee is the owner's (its routes answer only on this computer): an invited person doesn't get its menu items.
+  const [oosheeReady, setOosheeReady] = useState(false);
+  useEffect(() => {
+    ooshee.settings().then(({ settings }) => setOosheeReady(Boolean(settings?.general?.enabled))).catch(() => setOosheeReady(false));
+  }, []);
   const findRef = useRef<PdfFindBarHandle | null>(null);
   const toggleOutline = useCallback(() => {
     setOutlineOpen((open) => {
@@ -201,12 +215,14 @@ export default function PdfWindowPage() {
             onPageChange={(p, total) => setPage({ page: p, total })}
             rememberKey={`maziar.numenor.${projectId}.pdfPos`}
             onReverseSync={(p, x, y) => send({ type: 'nm-pdf:reverse', page: p, x, y })}
+            onOOshee={oosheeReady ? (action, text, point) => { void askAboutPdf(projectId, action, text, point); } : undefined}
           />
         ) : (
           <div className="muted pdf-empty-message">{compiling ? t('编译中...') : t('尚未生成 PDF')}</div>
         )}
         </div>
       </div>
+      {projectId && oosheeReady && <OOshee projectId={projectId} bridge={oosheeBridge} place="pdf" enabled={!orphan} />}
     </div>
   );
 }

@@ -204,10 +204,11 @@ export function cancelGeneration() {
   activeRequest?.controller.abort();
 }
 
-export async function providerCompletion(payload, externalSignal, task) {
+export async function providerCompletion(payload, externalSignal, task, override) {
   // A task set to a command-line tool (Claude Code, Codex, Gemini CLI) runs it; those don't share the one-at-a-time
-  // slot of the model providers below.
-  const chosen = task ? (await settings()).tasks?.[task] : '';
+  // slot of the model providers below. `override` (OO-shee's provider wheel) names the provider directly.
+  if (override && !taskProviders.includes(override)) throw new Error('Unknown AI provider.');
+  const chosen = override || (task ? (await settings()).tasks?.[task] : '');
   if (cliTools.includes(chosen)) {
     const { cliCompletion } = await import('./inlineChat.js');
     const signal = AbortSignal.any([AbortSignal.timeout(300000), ...(externalSignal ? [externalSignal] : [])]);
@@ -221,7 +222,7 @@ export async function providerCompletion(payload, externalSignal, task) {
   let provider;
   try {
     const config = await settings();
-    provider = (task && config.tasks?.[task]) || config.active;
+    provider = override || (task && config.tasks?.[task]) || config.active;
     if (cliTools.includes(provider)) throw new Error('This task is set to a command-line tool in Settings → AI & Models.');
     const messages = payload.messages;
     if (!Array.isArray(messages) || !messages.length) throw new Error('Provide messages for the AI request.');

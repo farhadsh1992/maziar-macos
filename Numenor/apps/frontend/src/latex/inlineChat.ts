@@ -25,8 +25,16 @@ export const triggerProvider: Record<ChatTrigger, InlineChatProvider> = { chat: 
 /** The answer marker for errors from Numenor itself. */
 export const ERROR_MARKER = '%%%numenor>';
 const pendingMark = /…thinking \(#([a-z0-9]{6})\)/;
-const isQuestion = (text: string) => chatPatterns().question.test(text);
-const isAnswer = (text: string) => chatPatterns().answer.test(text);
+// OO-shee's inline commands (oosheeInline.ts: %%fix:, %%cite:, …) and their answer lines count as conversation
+// lines too, so a Yes / No proposal removes the whole command block and never edits inside it.
+let extraQuestion: (text: string) => boolean = () => false;
+let extraAnswer: (text: string) => boolean = () => false;
+export function setExtraChatLines(question: (text: string) => boolean, answer: (text: string) => boolean) {
+  extraQuestion = question;
+  extraAnswer = answer;
+}
+const isQuestion = (text: string) => chatPatterns().question.test(text) || extraQuestion(text);
+const isAnswer = (text: string) => chatPatterns().answer.test(text) || extraAnswer(text);
 
 /** The question on this line, who it is for and how its answer lines start, if it is a question line with text. */
 export function chatQuestion(text: string) {

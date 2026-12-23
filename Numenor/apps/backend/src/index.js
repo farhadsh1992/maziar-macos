@@ -34,6 +34,7 @@ import { registerUpdateRoutes } from './routes/update.js';
 import { registerUISettingsRoutes } from './routes/uiSettings.js';
 import { getShareSettings, setSharePort, startSharing } from './services/shareService.js';
 import { registerAgenticRoutes } from './routes/agentic.js';
+import { registerOOsheeRoutes } from './routes/ooshee.js';
 import { requireAuthIfRemote, remoteRequestAllowed } from './utils/authUtils.js';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -69,6 +70,7 @@ fastify.addHook('preHandler', async (req, reply) => {
 });
 
 registerAIModelRoutes(fastify);
+registerOOsheeRoutes(fastify);
 registerHelpRoutes(fastify);
 for (const signal of ['SIGTERM', 'SIGINT']) {
   process.once(signal, async () => {

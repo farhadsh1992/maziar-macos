@@ -10,7 +10,8 @@ const SYNCED = new Set([
   // would put an older choice back.
   'numenor-settings-v1', 'numenor-pdf-dimming', 'numenor-shortcuts-v1', 'numenor-chat-prefixes-v1',
   'numenor-lang', 'numenor-outline-height', 'numenor.pdfTranslate.target', 'maziar.editor.fontSize',
-  'maziar.spell.enabled', 'maziar.spell.language', 'numenor-pdf-window-outline', 'numenor-tabs-v1', 'numenor-pdf-outline-width'
+  'maziar.spell.enabled', 'maziar.spell.language', 'numenor-pdf-window-outline', 'numenor-tabs-v1', 'numenor-pdf-outline-width',
+  'numenor-ooshee-panel-v1', 'numenor-ooshee-history-v1'
 ]);
 
 let enabled = false;

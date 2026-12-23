@@ -15,6 +15,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { callLLM } from '../api/client';
 import { getDocument, renderTextLayer, type PDFDocumentProxy, type PDFPageProxy } from 'pdfjs-dist';
+import { PDF_ACTIONS, type PdfAskAction } from './ooshee/pdfActions';
 
 export type PdfZoomMode = 'fitWidth' | 'fitPage' | 'custom';
 
@@ -103,6 +104,8 @@ type Props = {
   /** Page at the top of the view and the page count, whenever either changes. */
   onPageChange?: (page: number, total: number) => void;
   containerRef?: RefObject<HTMLDivElement>;
+  /** OO-shee items in the right-click menu (Ask, Explain, Rewrite, …) for the selected text; omitted = not shown. */
+  onOOshee?: (action: PdfAskAction, text: string, point: { page: number; x: number; y: number } | null) => void;
 };
 
 type PageSlot = {
@@ -141,7 +144,7 @@ function loadZoom(): { mode: PdfZoomMode; scale: number } {
 }
 
 const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
-  { pdfUrl, spread, dimming, annotations, annotateMode, onAddAnnotation, onOutline, onViewPosition, onZoomChange, onReverseSync, rememberKey, onPageChange, containerRef: externalRef },
+  { pdfUrl, spread, dimming, annotations, annotateMode, onAddAnnotation, onOutline, onViewPosition, onZoomChange, onReverseSync, rememberKey, onPageChange, containerRef: externalRef, onOOshee },
   ref
 ) {
   const { t } = useTranslation();
@@ -1107,6 +1110,22 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
               }}>
               <span className="nm-ctx-jump-arrow" aria-hidden="true">→</span>{t('Show in editor')}
             </button>
+            {onOOshee && <>
+              <div className="ctx-menu-sep" role="separator" />
+              <div className="ctx-menu-label">OO-shee</div>
+              {PDF_ACTIONS.map((item) => (
+                <button key={item.id} type="button" className="ctx-menu-item" role="menuitem"
+                  disabled={item.id !== 'ask' && !menu.text}
+                  title={item.id !== 'ask' && !menu.text ? t('Select some text in the PDF first.') : undefined}
+                  onClick={() => {
+                    const { text, point } = menu;
+                    setMenu(null);
+                    onOOshee(item.id, text, point);
+                  }}>
+                  {t(item.label)}
+                </button>
+              ))}
+            </>}
           </div>
         </div>,
         document.body

@@ -10,6 +10,7 @@
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import { chatPrefixes } from './chatPrefixes';
+import { commandOptions, inlineConfig } from './oosheeInline';
 
 export interface ProjectCompletionData {
   /** Files and folders of the project (paths relative to the project root). */
@@ -68,6 +69,16 @@ function commentMarkers(context: CompletionContext): CompletionResult | null {
     { label: '%%%', detail: 'note, shown bold green', apply: '%%% ', type: 'text', boost: 2,
       info: 'A note that stands out: everything from %%% to the end of the line is shown in bold green. Can go anywhere on a line.' }
   ];
+  // OO-shee's commands (%%fix:, %%cite:, …) when OO-shee is on; the three chat prefixes above may go to OO-shee too.
+  const commands = commandOptions().filter((option) => !options.some((existing) => existing.label === option.label));
+  options.push(...commands);
+  if (commands.length) {
+    const route = inlineConfig();
+    for (const option of options.slice(0, 3)) {
+      const routed = option.label === prefixes.ai ? route.routeAi : option.label === prefixes.chat ? route.routeChat : route.routeGpt;
+      if (routed) option.detail = `OO-shee · ${option.label === prefixes.chatgpt ? 'GPT (Codex without an API key)' : 'the active provider'}`;
+    }
+  }
   for (const size of HEADING_SIZES) {
     for (const [code, name] of COLORS) {
       const marker = `%%h${size}/${code}>`;

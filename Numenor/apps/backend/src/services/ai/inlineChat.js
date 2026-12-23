@@ -564,7 +564,7 @@ export async function cliCompletion(tool, payload, signal) {
       const role = message.role === 'system' ? 'Instructions' : message.role === 'assistant' ? 'Assistant' : 'User';
       lines.push(`${role}:\n${text.join('\n')}`);
     }
-    const prompt = `${lines.join('\n\n')}\n\nReply to the last User message, following the Instructions exactly (keep any required output format). Do not edit any files.`;
+    const prompt = `${lines.join('\n\n')}\n\nReply to the last User message, following the Instructions exactly (keep any required output format). Do not use your own file tools to edit files: answer in text only (any changes go in the reply, in the format the Instructions give).`;
     const answer = await askCli(tool, prompt, { cwd: folder.cwd, signal, images });
     const content = answer.replace(/<think>[\s\S]*?<\/think>/g, '').trim();
     return { choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] };

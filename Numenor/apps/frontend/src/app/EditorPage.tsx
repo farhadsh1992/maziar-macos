@@ -18,13 +18,23 @@ import { chatPrefixes, onChatPrefixesChange, type ChatTrigger } from '../latex/c
 import CommentSettings from './CommentSettings';
 import ShortcutSettings from './ShortcutSettings';
 import AskAIWindow, { type AskAIRequest } from './AskAIWindow';
-import { loadShortcuts, saveShortcuts, type ShortcutId, type Shortcuts } from './shortcuts';
+import { formatKey, loadShortcuts, saveShortcuts, type ShortcutId, type Shortcuts } from './shortcuts';
 import AIModels, { AIIndicator, TaskModelPicker, useAIStatus } from './AIModels';
 import HelpCenter from './HelpCenter';
 import { ATTACH_ACCEPT, AttachmentError, attachmentParts, attachmentSummary, readAttachment, type ChatAttachment } from './chatAttachments';
 import InlineChatSettings from './InlineChatSettings';
 import GitSyncInfo from './GitSyncInfo';
 import CompilerSetup from './CompilerSetup';
+import OOshee from './ooshee/OOshee';
+import OOsheeSettings from './ooshee/OOsheeSettings';
+import { ooshee as oosheeApi, type AskResult } from './ooshee/api';
+import { openOOshee, reportActivity, serveBridge, type EditorBridge, type InsertWhere } from './ooshee/bridge';
+import { rememberInstruction } from './ooshee/suggestions';
+import { askAboutPdf } from './ooshee/pdfActions';
+import {
+  commandBlock, commandTarget, forgetResult, inlineConfig, oosheeCommand, oosheeInlineExtension, resolveResult, resultMarker, runCommandAtCursor,
+  setCompileErrorsKnown, setInlineConfig, setRunKeyLabel, showResult, taskCompletions as oosheeTaskCompletions, type ResultAction
+} from '../latex/oosheeInline';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties, Dispatch, MouseEvent, SetStateAction, RefObject, DragEvent } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -1117,7 +1127,7 @@ function startCommentLine(view: EditorView, text: string, complete: boolean) {
   return true;
 }
 
-type SettingsTab = 'general' | 'editor' | 'comments' | 'tags' | 'shortcuts' | 'ai' | 'chat' | 'sync' | 'help';
+type SettingsTab = 'general' | 'editor' | 'comments' | 'tags' | 'shortcuts' | 'ai' | 'ooshee' | 'chat' | 'sync' | 'help';
 const settingsTabs: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = [
   { id: 'general', label: 'General' },
   { id: 'editor', label: 'Editor & LaTeX' },
@@ -1125,6 +1135,7 @@ const settingsTabs: { id: SettingsTab; label: string; ownerOnly?: boolean }[] = 
   { id: 'tags', label: 'Tags' },
   { id: 'shortcuts', label: 'Shortcuts' },
   { id: 'ai', label: 'AI & Models', ownerOnly: true },
+  { id: 'ooshee', label: 'OO-shee', ownerOnly: true },
   { id: 'chat', label: 'Inline chat', ownerOnly: true },
   { id: 'sync', label: 'Overleaf & GitHub', ownerOnly: true },
   { id: 'help', label: 'Help' }
@@ -1138,11 +1149,11 @@ export default function EditorPage() {
   const projectId = routeProjectId || '';
   const [settings, setSettings] = useState<AppSettings>(() => loadSettings());
   const openMCPSettings = useOpenMCPSettings();
-  const [settingsOpen, setSettingsOpen] = useState<false | 'general' | 'ai' | 'tags'>(false);
+  const [settingsOpen, setSettingsOpen] = useState<false | 'general' | 'ai' | 'tags' | 'ooshee'>(false);
   // Settings is split into pages (tabs along the top) so it doesn't become one long scroll.
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('general');
   useEffect(() => {
-    if (settingsOpen) setSettingsTab(settingsOpen === 'ai' || settingsOpen === 'tags' ? settingsOpen : 'general');
+    if (settingsOpen) setSettingsTab(settingsOpen === 'ai' || settingsOpen === 'tags' || settingsOpen === 'ooshee' ? settingsOpen : 'general');
   }, [settingsOpen]);
   // A file changed on disk by something else (Google Drive from another computer…) while it had unsaved edits here.
   const [externalChange, setExternalChange] = useState<{ path: string; content: string } | null>(null);
@@ -1481,6 +1492,9 @@ export default function EditorPage() {
   // Inline chat lines ("%%ai: …") — Enter sends the question (latex/inlineChat.ts).
   const inlineChatRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
   const inlineChatDecideRef = useRef<(view: EditorView, id: string, apply: boolean) => void>(() => {});
+  // OO-shee inline commands ("%%fix: …") — latex/oosheeInline.ts; set up with the OO-shee bridge further down.
+  const runOOsheeInlineRef = useRef<(view: EditorView, lineNumber: number) => boolean>(() => false);
+  const decideOOsheeResultRef = useRef<(view: EditorView, id: string, action: ResultAction) => void>(() => {});
   const askAIAllowedRef = useRef(false);
   const openAskAIRef = useRef<(view: EditorView, spelling?: boolean, instruction?: string) => void>(() => {});
   const [askAIInstruction, setAskAIInstruction] = useState('');
@@ -1866,13 +1880,17 @@ export default function EditorPage() {
         }),
         spellCompartment.of([]),
         search(),
-        autocompletion({ override: [latexCompletionSource, projectCompletions] }),
+        autocompletion({ override: [latexCompletionSource, oosheeTaskCompletions, projectCompletions] }),
         updateListener,
         keymapExtension,
         shortcutCompartment.of(shortcutKeymap(loadShortcuts(), shortcutActionsRef)),
         inlineChatExtension(
           (view, lineNumber) => inlineChatRef.current(view, lineNumber),
           (view, id, apply) => inlineChatDecideRef.current(view, id, apply)
+        ),
+        oosheeInlineExtension(
+          (view, lineNumber) => runOOsheeInlineRef.current(view, lineNumber),
+          (view, id, action) => decideOOsheeResultRef.current(view, id, action)
         )
       ]
     });
@@ -2416,7 +2434,9 @@ export default function EditorPage() {
     askAgent: (view) => chatShortcut(view, 'ai'),
     askChat: (view) => chatShortcut(view, 'chat'),
     askGpt: (view) => chatShortcut(view, 'chatgpt'),
-    askAI: (view) => { openAskAI(view); return true; }
+    askAI: (view) => { openAskAI(view); return true; },
+    oosheeRun: (view) => runCommandAtCursor(view, (v, n) => runOOsheeInlineRef.current(v, n)),
+    oosheeOpen: () => { openOOshee({ text: '' }); return true; }
   };
   /** Ask AI → Replace text: puts the rewritten text where the selection was (if that text is still there). */
   /** The project's text files, for the Ask AI window's Apply box. */
@@ -2495,6 +2515,8 @@ export default function EditorPage() {
       setStatus(t('Inline chat works on the computer that owns this project.'));
       return false;
     }
+    // %%ai: / %%?: / %%gpt: go to OO-shee unless that is turned off (Settings → OO-shee → Commands).
+    if (oosheeCommand(view.state.doc.line(lineNumber).text)) return runOOsheeInlineRef.current(view, lineNumber);
     const line = view.state.doc.line(lineNumber);
     const { messages, firstLine } = chatTranscript(view.state, lineNumber);
     if (!messages.length) return false;
@@ -4463,6 +4485,201 @@ export default function EditorPage() {
       setIsDirty(false);
     }
   }, [replaceEditorText]);
+
+  // ---------- OO-shee (app/ooshee/, latex/oosheeInline.ts) ----------
+  // The bridge gives OO-shee the open file, the selection, the cursor and the compile log, and lets it insert text,
+  // open files, compile and reload files it changed (after you approved). The PDF window's OO-shee reaches it over a
+  // BroadcastChannel (serveBridge). Only the owner gets OO-shee: its routes are local-only.
+  const oosheeOn = !isGuest && !viewOnly;
+  const compileLogRef = useRef(compileLog);
+  compileLogRef.current = compileLog;
+  const mainFileRef = useRef(mainFile);
+  mainFileRef.current = mainFile;
+  const compileEngineRef = useRef(compileEngine);
+  compileEngineRef.current = compileEngine;
+  const loadExternalVersionRef = useRef(loadExternalVersion);
+  loadExternalVersionRef.current = loadExternalVersion;
+  useEffect(() => { setCompileErrorsKnown(diagnosticCounts.error > 0); }, [diagnosticCounts.error]);
+  useEffect(() => { setRunKeyLabel(shortcuts.oosheeRun ? formatKey(shortcuts.oosheeRun) : ''); cmViewRef.current?.dispatch({}); }, [shortcuts.oosheeRun]);
+
+  // Settings → OO-shee → Commands / Intelligent Autocomplete drive the inline commands.
+  useEffect(() => {
+    if (!oosheeOn) { setInlineConfig({ enabled: false, routeAi: false, routeChat: false, routeGpt: false, disabled: [], insertMode: 'ask', autocomplete: { commands: false, tasks: false, contextual: false, ghost: false, history: false, delay: 120, max: 8 } }); return; }
+    const load = () => oosheeApi.settings().then(({ settings: s }) => {
+      setInlineConfig({
+        enabled: Boolean(s.general?.enabled && s.commands?.enabled),
+        routeAi: Boolean(s.commands?.routeAi), routeChat: Boolean(s.commands?.routeChat), routeGpt: Boolean(s.commands?.routeGpt),
+        disabled: s.commands?.disabled || [], insertMode: s.commands?.insertMode || 'ask',
+        autocomplete: { ...s.autocomplete }
+      });
+      cmViewRef.current?.dispatch({});
+    }).catch(() => {});
+    void load();
+    window.addEventListener('numenor-ooshee-settings', load);
+    return () => window.removeEventListener('numenor-ooshee-settings', load);
+  }, [oosheeOn]);
+
+  const oosheeBridge = useMemo<EditorBridge>(() => ({
+    context: async () => {
+      const view = cmViewRef.current;
+      const path = activePathRef.current || '';
+      const base = { compileLog: compileLogRef.current.slice(-60000), mainFile: mainFileRef.current, engine: compileEngineRef.current };
+      if (!view || !path || !isTextPath(path)) return base;
+      const doc = view.state.doc;
+      const sel = view.state.selection.main;
+      const head = doc.lineAt(sel.head);
+      return {
+        ...base, file: path, fileText: doc.toString(),
+        selection: sel.empty ? null : { text: view.state.sliceDoc(sel.from, sel.to), fromLine: doc.lineAt(sel.from).number, toLine: doc.lineAt(sel.to).number },
+        cursor: { line: head.number, column: sel.head - head.from }
+      };
+    },
+    insert: async (text: string, where: InsertWhere) => {
+      const view = cmViewRef.current;
+      if (!view || view.state.readOnly || !isTextPath(activePathRef.current || '')) return false;
+      const doc = view.state.doc;
+      const sel = view.state.selection.main;
+      let change: { from: number; to?: number; insert: string };
+      if (where === 'replace-selection') {
+        if (sel.empty) return false;
+        change = { from: sel.from, to: sel.to, insert: text };
+      } else if (where === 'cursor') change = { from: sel.head, insert: text };
+      else if (where === 'below-selection') change = { from: doc.lineAt(sel.to).to, insert: `\n${text}` };
+      else if ('afterLine' in where) change = { from: doc.line(Math.min(doc.lines, Math.max(1, where.afterLine))).to, insert: `\n${text}` };
+      else {
+        const from = doc.line(Math.min(doc.lines, Math.max(1, where.replaceLines.from))).from;
+        const to = doc.line(Math.min(doc.lines, Math.max(1, where.replaceLines.to))).to;
+        change = { from, to, insert: text };
+      }
+      view.dispatch({ changes: change, selection: { anchor: change.from + change.insert.length }, scrollIntoView: true, userEvent: 'input.ooshee' });
+      view.focus();
+      return true;
+    },
+    openFile: async (path: string, line?: number) => { await goToSourceRef.current(path, line || 1); },
+    showPdfPage: async (page: number) => {
+      if (pdfPoppedRef.current && pdfWinRef.current && !pdfWinRef.current.closed) return;
+      pdfViewerRef.current?.scrollToPage(page);
+    },
+    save: async () => { await saveActiveFileSilentRef.current(); await saveChainRef.current; },
+    reload: async (paths?: string[]) => {
+      // Live editing: the server reloads its shared document from the disk itself.
+      if (collabActiveRef.current) return;
+      const list = paths?.length ? paths : Object.keys(filesRef.current);
+      let created = false;
+      for (const path of list) {
+        if (!isTextPath(path)) continue;
+        const known = path === activePathRef.current || Object.prototype.hasOwnProperty.call(filesRef.current, path);
+        if (!known) { created = true; continue; }
+        try {
+          const { content } = await getFile(projectId, path);
+          loadExternalVersionRef.current(path, content);
+        } catch { created = true; }
+      }
+      if (created) await refreshTreeRef.current().catch(() => {});
+    },
+    compile: async () => {
+      await saveActiveFileSilentRef.current();
+      const result = await compileRef.current();
+      return { ok: Boolean(result && (result as { ok?: boolean }).ok), log: (result as { log?: string })?.log || compileLogRef.current };
+    },
+    available: async () => true
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }), [projectId]);
+  useEffect(() => (projectId && oosheeOn ? serveBridge(projectId, oosheeBridge) : undefined), [projectId, oosheeOn, oosheeBridge]);
+
+  // Answers of inline commands, for "Open in OO-shee" (kept until the page closes).
+  const inlineResultsRef = useRef(new Map<string, { text: string; command: string; result: AskResult }>());
+  /** Runs the OO-shee command on this line: the answer comes back below it as comment lines. */
+  runOOsheeInlineRef.current = (view, lineNumber) => {
+    if (!oosheeOn) { setStatus(t('OO-shee works on the computer that owns this project.')); return false; }
+    const line = view.state.doc.line(lineNumber);
+    const cmd = oosheeCommand(line.text);
+    if (!cmd || !cmd.text) return false;
+    const block = commandBlock(view.state, lineNumber);
+    const target = commandTarget(view.state, lineNumber, cmd.command, cmd.text);
+    const selection = view.state.selection.main;
+    const doc = view.state.doc;
+    const id = newPendingId();
+    const fileText = doc.toString();
+    view.dispatch({
+      changes: { from: doc.line(block.last).to, insert: `\n${cmd.indent}${pendingLine(cmd.marker, id)}` },
+      selection: { anchor: line.to },
+      userEvent: 'input.chat'
+    });
+    rememberInstruction(cmd.text);
+    reportActivity(projectId, 'thinking');
+    const file = activePathRef.current || '';
+    const request = {
+      projectId, message: cmd.text, command: cmd.command, origin: 'inline' as const,
+      context: {
+        file, fileText, cursor: { line: lineNumber, column: 0 },
+        selection: !selection.empty && target && target.from === selection.from ? { text: target.text, fromLine: target.fromLine, toLine: target.toLine } : null,
+        target: target ? { text: target.text, fromLine: target.fromLine, toLine: target.toLine } : null,
+        compileLog: compileLogRef.current.slice(-60000), mainFile: mainFileRef.current, engine: compileEngineRef.current
+      }
+    };
+    const finish = (result: AskResult | null, failure = '') => {
+      const current = cmViewRef.current;
+      const pending = current && findPending(current.state, id);
+      if (!current || !pending) {
+        setStatus(t('The OO-shee answer arrived after its line was removed or another file was opened.'));
+        if (result) openOOshee({ text: cmd.text, command: cmd.command, result });
+        return;
+      }
+      if (!result) {
+        current.dispatch({ changes: { from: pending.from, to: pending.to, insert: answerLines(ERROR_MARKER, `⚠ ${failure}`, pending.indent) }, userEvent: 'input.chat' });
+        reportActivity(projectId, 'error');
+        return;
+      }
+      inlineResultsRef.current.set(id, { text: cmd.text, command: cmd.command, result });
+      const code = (result.code || '').trim();
+      // The code is in the box below (or in the change offered), so the comment lines keep only the words.
+      const words = (code ? result.answer.replace(/```[\s\S]*?```/g, '(LaTeX below)') : result.answer).trim();
+      const notes: string[] = [];
+      let effects;
+      let reply = words;
+      let insertNow = false;
+      const mode = inlineConfig().insertMode;
+      if (result.edits?.length) {
+        const usable = result.edits.filter((edit) => editChanges(current.state, [edit], pending).usable > 0);
+        if (usable.length) {
+          reply = `${words || t('Proposed change:')}\n${t('Apply? Choose Yes or No below.')} ${proposalMarker(id)}`;
+          effects = proposeEdits(id, usable);
+        } else notes.push(t('(The proposed change did not match the text in this file, so there is nothing to apply.)'));
+      } else if (code && mode !== 'panel') {
+        reply = `${words}\n${resultMarker(id)}`;
+        effects = showResult({ id, code, replaceText: target?.text, note: target ? t('OO-shee’s LaTeX (Replace swaps it for the text the command was about):') : t('OO-shee’s LaTeX:') });
+        insertNow = mode === 'below';
+      }
+      if (result.proposals?.length) notes.push(t('{{count}} proposed change(s) to {{files}} — review them in OO-shee.', { count: result.proposals.length, files: [...new Set(result.proposals.map((p) => p.path))].join(', ') }));
+      if (result.status === 'approval') notes.push(t('OO-shee needs your approval to go on — see the OO-shee panel.'));
+      for (const warning of result.warnings || []) notes.push(`⚠ ${warning}`);
+      if (result.disclosure) notes.push(t('Sent to {{to}}: {{what}}.', { to: result.disclosure.to, what: result.disclosure.sent.join(', ') }));
+      const text = [reply, ...notes].filter(Boolean).join('\n');
+      current.dispatch({ changes: { from: pending.from, to: pending.to, insert: answerLines(cmd.marker, text || t('(no answer)'), pending.indent) }, effects, userEvent: 'input.chat' });
+      if (insertNow) resolveResult(current, id, 'insert');
+      if (result.proposals?.length || result.status === 'approval' || (code && mode === 'panel') || result.actions?.some((action) => action.type === 'review')) {
+        openOOshee({ text: cmd.text, command: cmd.command, result });
+      }
+      reportActivity(projectId, result.status === 'approval' ? 'approval' : 'done');
+    };
+    oosheeApi.ask(request, (event) => reportActivity(projectId, event.stage === 'searching' ? 'searching' : event.stage === 'retrieving' ? 'retrieving' : event.stage === 'editing' ? 'editing' : event.stage === 'compiling' ? 'compiling' : 'thinking', event.detail))
+      .then((result) => finish(result))
+      .catch((error) => finish(null, error instanceof Error ? error.message : String(error)));
+    return true;
+  };
+  decideOOsheeResultRef.current = (view, id, action) => {
+    if (action === 'panel') {
+      const kept = inlineResultsRef.current.get(id);
+      if (kept) openOOshee(kept);
+      else openOOshee({ text: '' });
+      return;
+    }
+    const ok = resolveResult(view, id, action);
+    if (!ok && action === 'replace') setStatus(t('The text to replace is no longer in the file.'));
+    if (!ok) view.dispatch({ effects: forgetResult(id) });
+    view.focus();
+  };
   useEffect(() => {
     if (!projectId) return;
     statRef.current = null;
@@ -7243,6 +7460,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                       annotateMode={pdfAnnotateMode}
                       onAddAnnotation={addPdfAnnotation}
                       containerRef={pdfContainerRef}
+                      onOOshee={oosheeOn ? (action, text, point) => { void askAboutPdf(projectId, action, text, point); } : undefined}
                     />
                   ) : (
                     <div className="muted pdf-empty-message">{t('尚未生成 PDF')}</div>
@@ -7777,6 +7995,9 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
           </div>
         </div>
       )}
+      {projectId && oosheeOn && (
+        <OOshee projectId={projectId} bridge={oosheeBridge} place="editor" enabled={oosheeOn} onOpenSettings={() => setSettingsOpen('ooshee')} />
+      )}
       {askAI && (
         <AskAIWindow request={askAI} canReplace={!viewOnly} aiStatus={aiStatus} onAIStatus={setAIStatus}
           onReplace={(text) => replaceAskAI(askAI, text)}
@@ -7819,7 +8040,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
             projectId={isGuest ? '' : projectId || ''}
             onLoad={(loc) => { setProjectLocation(loc); setLocationNote(''); }}
           />}
-          <div className={`modal nm-settings-modal${settingsTab === 'help' ? ' nm-settings-help' : ''}`} onClick={(event) => event.stopPropagation()}>
+          <div className={`modal nm-settings-modal${settingsTab === 'help' ? ' nm-settings-help' : settingsTab === 'ooshee' ? ' nm-settings-ooshee' : ''}`} onClick={(event) => event.stopPropagation()}>
             <div className="modal-header">
               <div>{t('Numenor Settings')}</div>
               <button className="icon-btn" onClick={() => setSettingsOpen(false)}>✕</button>
@@ -7998,6 +8219,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
               {settingsTab === 'shortcuts' && <ShortcutSettings shortcuts={shortcuts} onChange={updateShortcuts} />}
               {settingsTab === 'ai' && !isGuest && <AIModels status={aiStatus} onUpdate={setAIStatus} />}
               {settingsTab === 'chat' && !isGuest && <InlineChatSettings />}
+              {settingsTab === 'ooshee' && !isGuest && <OOsheeSettings />}
               {settingsTab === 'sync' && !isGuest && <GitSyncInfo />}
               {settingsTab === 'help' && <HelpCenter canAsk={!isGuest} aiStatus={isGuest ? undefined : aiStatus} onAIStatus={setAIStatus} />}
             </div>

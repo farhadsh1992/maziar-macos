@@ -176,6 +176,70 @@ scripts/bump-version.mjs
   `PdfViewer.onViewPosition` + `scrollToPoint` drive the current-section highlight and jumps) and `PdfFindBar`
   (its own Cmd/Ctrl+F). The docked PDF's find bar still lives in EditorPage.
 
+## OO-shee (the AI assistant)
+
+User docs: `docs/help/16-ooshee.md`.
+
+**Backend: `services/ooshee/`.** Each file starts with a header comment; read it first.
+
+| File | Role |
+|---|---|
+| `settings.js` | `ooshee-settings.json` in the AI directory; every field is validated and falls back to its default |
+| `credentials.js` | Keychain through `nativeAI`, provider 'openai' + a SHA-256 scope; no new helper actions, because Maziar's bundled helper lags behind |
+| `providers.js` | one adapter per provider; adding a provider = adding an adapter |
+| `agent.js` | intent → router → retrieval/tools → synthesis → validation, plus the JSON step-protocol agent |
+| `tools.js` | zod schemas, permission levels |
+| `changes.js` | proposals, checkpoints, apply, undo |
+| `review.js` | Project is Done |
+| `project.js` / `retrieval.js` | incremental index, hybrid search |
+| `knowledge.js` | documentation cache, robots.txt |
+| `research.js` | web and academic search; BibTeX only from registries |
+
+Routes are in `routes/ooshee.js`:
+
+- Every route is owner-only (`isLocalRequest`) and sits outside `/api/projects/`, so guests never reach it.
+- `ask`, `continue` and `review` stream NDJSON (`stage` / `result` / `error` lines).
+
+Per-computer state is in `STATE_DIR/ooshee/`: `conversations/`, `checkpoints/`, `reviews/`, `knowledge/`.
+
+**Rules that keep it honest:**
+
+- Nothing writes a project file except `changes.js` `applyProposals` / `applyIssueEdits`, called from an approval
+  route.
+- Paused agent runs (approval needed) live in memory (`pausedRuns`) and are lost on restart.
+- The CLI prompt suffix in `services/ai/inlineChat.js` must not say "do not edit files" without saying how to propose
+  changes. With that wording Claude Code described changes instead of proposing them.
+- A model's own BibTeX is stripped (`validateAnswer`).
+
+**Frontend: `app/ooshee/`.**
+
+| File | Role |
+|---|---|
+| `api.ts` | all calls, and the NDJSON reader |
+| `bridge.ts` | the editor bridge, served over `BroadcastChannel('numenor-ooshee:<project>')` so the PDF window can insert, open files and compile through the editor; `openOOshee` / `onOOsheeRequest`, `reportActivity` / `onActivity` |
+| `OOshee.tsx` | launcher and panel |
+| `OOsheeIcon.tsx` | canvas icon and its states |
+| `ProviderWheel.tsx` | provider logo and list |
+| `Markdown.tsx` | KaTeX and the LaTeX/BibTeX highlighter |
+| `ProposalCard.tsx` | one proposed change |
+| `ReviewReport.tsx` | the Project is Done screen |
+| `OOsheeSettings.tsx` | Settings → OO-shee tab |
+| `pdfActions.ts` | PDF right-click actions |
+| `suggestions.ts` | commands, tasks, instruction history |
+
+Inline commands are in `latex/oosheeInline.ts`, a CodeMirror extension wired into EditorPage:
+
+- `runOOsheeInlineRef` writes a pending line, asks, then shows Yes/No (the inline chat's `proposeEdits`) or the result
+  box.
+- Routed `%%ai:` / `%%?:` / `%%gpt:` are recognised through `chatPatterns()` (`inlineChat.ts` `setExtraChatLines`)
+  and handled by the inline chat's Enter.
+- The default Run key is `oosheeRun` (Mod-Enter) in `app/shortcuts.ts`.
+
+`numenor-ooshee-panel-v1` and `numenor-ooshee-history-v1` are synced preferences.
+
+To try it end to end, use a scratch multi-chapter project with planted problems: typos, a missing `\label`, an
+undefined macro, an unknown `\cite`, a duplicated paragraph. Restore it from a clean copy afterwards.
+
 ## Help (Settings → Help) — keep it current
 
 - In-app Help = `docs/help/*.md` (one page per topic: `# Title`, a `Keywords:` line, `##` sections — each `##`

@@ -110,6 +110,16 @@ async function answer(reply, payload) {
   }
 }
 
+/** For OO-shee's project review: macOS spelling + grammar issues ({ from, to, kind, message, suggestions }) of a text,
+ *  minus the words in the user's vocabulary. Throws when the helper is missing (Numenor outside Maziar). */
+export const spellAvailable = () => Boolean(helperPath());
+export async function spellCheckText(text, language = 'en', grammar = true) {
+  const res = await ask({ op: 'check', text, language, grammar: Boolean(grammar) }, 60000);
+  if (res.error) throw new Error(res.error);
+  const known = new Set(readVocabulary().map((w) => w.toLowerCase()));
+  return (res.issues || []).filter((issue) => !(issue.kind === 'spelling' && known.has(String(issue.word || text.slice(issue.from, issue.to)).toLowerCase())));
+}
+
 export function registerSpellRoutes(fastify) {
   fastify.get('/api/spell/status', async () => ({ ok: true, available: Boolean(helperPath()) }));
 

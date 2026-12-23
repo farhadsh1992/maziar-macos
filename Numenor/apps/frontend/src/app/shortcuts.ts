@@ -2,7 +2,7 @@
 // ("Mod-Shift-i": Mod = Cmd on a Mac, Ctrl elsewhere); '' = no shortcut. Stored per browser in localStorage.
 // EditorPage puts them in a keymap compartment (Prec.highest) and reconfigures it when they change.
 
-export type ShortcutId = 'save' | 'toggleComment' | 'forwardSync' | 'commentMenu' | 'askAgent' | 'askChat' | 'askGpt' | 'askAI';
+export type ShortcutId = 'save' | 'toggleComment' | 'forwardSync' | 'commentMenu' | 'askAgent' | 'askChat' | 'askGpt' | 'askAI' | 'oosheeRun' | 'oosheeOpen';
 export type Shortcuts = Record<ShortcutId, string>;
 
 import type { ChatTrigger } from '../latex/chatPrefixes';
@@ -19,6 +19,9 @@ export const SHORTCUTS: { id: ShortcutId; label: string; note: string; key: stri
     note: 'Starts a ChatGPT (Codex) question line.' },
   { id: 'askAI', label: 'Ask AI on the selected text', key: 'Mod-Shift-i',
     note: 'Opens the Ask AI window for the selected text (rewrite, then copy or replace). Also in the right-click menu.' },
+  { id: 'oosheeRun', label: 'Run the OO-shee command', key: 'Mod-Enter',
+    note: 'On a %%fix:, %%cite:, %%ai … line: asks OO-shee (Enter at the end of the line does the same). Commands never run while you type.' },
+  { id: 'oosheeOpen', label: 'Open OO-shee', key: '', note: 'Opens the OO-shee chat.' },
   { id: 'save', label: 'Save and compile', key: 'Mod-s', note: 'Saves the open file, then compiles the PDF.' },
   { id: 'toggleComment', label: 'Comment / uncomment lines', key: 'Mod-/', note: 'Adds or removes % at the start of the selected lines.' },
   { id: 'forwardSync', label: 'Show the cursor in the PDF', key: 'Mod-Shift-j', note: 'SyncTeX: jumps the PDF to the cursor’s position.' }
