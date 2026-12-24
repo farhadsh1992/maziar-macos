@@ -15,6 +15,16 @@ SyncTeX, AI help, sharing with invited people, history. It is a heavily extended
 - It runs on its own (`npm start`) **and** inside Maziar (the macOS app), which copies this folder into
   `~/Library/Application Support/Maziar/Numenor/app` and starts it (see "Inside Maziar" below).
 
+## GitHub repositories
+
+- **Maziar** (this folder's parent, the source of truth): https://github.com/farhadsh1992/maziar-macos (public)
+- **Numenor** (mirror of this folder, published by `push-numenor.sh`): https://github.com/farhadsh1992/numenor/ (public)
+
+Both are public: anything committed under `Numenor/` ends up in both. Private drafts in this folder (`Docs2/`,
+`docs/develops/`, `docs/000-develop.md`, `docs/linkedin-post.md`) are listed in `Numenor/.gitignore` so they stay local.
+The drive is exFAT: the maziar repo uses `core.fileMode false` (otherwise every file shows as 644 → 755), and macOS
+`._*` files are ignored in both `.gitignore` files.
+
 ## Publishing (do this every time Numenor changes and the user wants it pushed)
 
 1. Commit in the maziar repo (`git -C maziar …`, end the message with the Co-Authored-By line).

@@ -8,3 +8,12 @@ apps/backend/.cache/
 data/
 
 AGENTS.md
+
+# macOS metadata files on non-APFS drives (exFAT)
+._*
+
+# Private drafts and notes — kept on disk, never published
+Docs2/
+docs/develops/
+docs/000-develop.md
+docs/linkedin-post.md

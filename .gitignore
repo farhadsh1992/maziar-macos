@@ -2,3 +2,9 @@
 dist/
 .swiftpm/
 .DS_Store
+
+# macOS metadata files on non-APFS drives (exFAT)
+._*
+
+# Private, not published
+Numenor-Demo.mp4
