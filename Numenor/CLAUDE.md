@@ -187,7 +187,9 @@ scripts/bump-version.mjs
   cancelled by a switch, so the file being left is written right away. Tab colours/styles = `--nm-tab-*` tokens and
   `[data-tab-style]` in theme.css; bar settings in localStorage `numenor-tabs-v1` (synced pref).
 - PDF window (`PdfWindowPage.tsx`): `PdfOutlinePanel` (outline items carry `top` from the hyperref /XYZ destination;
-  `PdfViewer.onViewPosition` + `scrollToPoint` drive the current-section highlight and jumps) and `PdfFindBar`
+  `PdfViewer.onViewPosition` + `scrollToPoint` drive the current-section highlight and jumps; headings are folded
+  by default and the opened ones are kept per project by title path, `latex/outlineFolds.ts`, synced pref
+  `numenor-pdf-outline-open-v1`) and `PdfFindBar`
   (its own Cmd/Ctrl+F). The docked PDF's find bar still lives in EditorPage.
 
 ## OO-shee (the AI assistant)

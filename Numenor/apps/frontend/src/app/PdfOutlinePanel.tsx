@@ -1,15 +1,18 @@
 // The compiled PDF's own outline (its bookmarks, from \section… via hyperref), shown beside the PDF in the PDF
 // window. Clicking a heading scrolls the PDF there; while reading, the section you are in is highlighted (and
-// its parents marked), and the list keeps it in view. Headings with sub-headings fold open and closed.
+// its parents marked), and the list keeps it in view. Headings with sub-headings start folded; the ones the reader
+// opens are remembered per project (latex/outlineFolds.ts), so a compile never changes the folds.
 import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import type { PdfOutlineItem } from './PdfViewer';
 import { pdfOutlineNumbers } from '../latex/outlineNumbers';
+import { loadOpened, outlineKeys, saveOpened } from '../latex/outlineFolds';
 import type { ProjectTags } from '../api/client';
 import { TagChips, TagMenu, pdfTagIds, tagsByTitle } from './Tags';
 
 type Props = {
+  projectId: string;
   items: PdfOutlineItem[];
   /** The reading position reported by PdfViewer (`onViewPosition`). */
   position: { page: number; top: number } | null;
@@ -43,9 +46,9 @@ function startsBefore(item: PdfOutlineItem, p: { page: number; top: number }) {
   return (item.top ?? 0) <= p.top + 1;
 }
 
-export default function PdfOutlinePanel({ items, position, onPick, onClose, tags, canTag, onTags, onManageTags }: Props) {
+export default function PdfOutlinePanel({ projectId, items, position, onPick, onClose, tags, canTag, onTags, onManageTags }: Props) {
   const { t } = useTranslation();
-  const [folded, setFolded] = useState<Set<number>>(() => new Set());
+  const [opened, setOpened] = useState<Set<string>>(() => loadOpened(projectId));
   const listRef = useRef<HTMLDivElement | null>(null);
   const [width, setWidth] = useState(storedWidth);
   const [resizing, setResizing] = useState(false);
@@ -112,6 +115,7 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose, tags
     return { parents: parentsOut, hasChildren: children };
   }, [items]);
 
+  const keys = useMemo(() => outlineKeys(items, parents), [items, parents]);
   const { numbers, top } = useMemo(() => pdfOutlineNumbers(items), [items]);
   const byTitle = useMemo(() => tagsByTitle(tags ?? { library: [], sectionTags: {}, fileTags: {} }), [tags]);
   const [tagMenu, setTagMenu] = useState<{ x: number; y: number; title: string } | null>(null);
@@ -132,7 +136,7 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose, tags
 
   // A heading is hidden when one of its parents is folded.
   const hidden = (idx: number) => {
-    for (let p = parents[idx]; p >= 0; p = parents[p]) if (folded.has(p)) return true;
+    for (let p = parents[idx]; p >= 0; p = parents[p]) if (!opened.has(keys[p])) return true;
     return false;
   };
   // Shown as current: the current heading, or — if it is folded away — its nearest visible parent.
@@ -145,13 +149,14 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose, tags
     el?.scrollIntoView({ block: 'nearest' });
   }, [shownCurrent]);
 
-  useEffect(() => { setFolded(new Set()); }, [items]);
+  useEffect(() => { setOpened(loadOpened(projectId)); }, [projectId]);
 
-  const toggle = (idx: number) => setFolded((prev) => {
-    const next = new Set(prev);
-    if (next.has(idx)) next.delete(idx); else next.add(idx);
-    return next;
-  });
+  const toggle = (idx: number) => {
+    const next = new Set(opened);
+    if (!next.delete(keys[idx])) next.add(keys[idx]);
+    setOpened(next);
+    saveOpened(projectId, next);
+  };
 
   return (
     <aside className={`nm-pdf-outline${resizing ? ' resizing' : ''}`} aria-label={t('PDF outline')} style={{ width }}>
@@ -168,7 +173,7 @@ export default function PdfOutlinePanel({ items, position, onPick, onClose, tags
           {items.map((item, idx) => {
             if (hidden(idx)) return null;
             const isCurrent = idx === shownCurrent;
-            const open = !folded.has(idx);
+            const open = opened.has(keys[idx]);
             // A gold line between chapters (top-level headings).
             const divider = idx > 0 && item.level <= top;
             return (

@@ -11,7 +11,8 @@ const SYNCED = new Set([
   'numenor-settings-v1', 'numenor-pdf-dimming', 'numenor-shortcuts-v1', 'numenor-chat-prefixes-v1',
   'numenor-lang', 'numenor-outline-height', 'numenor.pdfTranslate.target', 'maziar.editor.fontSize',
   'maziar.spell.enabled', 'maziar.spell.language', 'numenor-pdf-window-outline', 'numenor-tabs-v1', 'numenor-pdf-outline-width',
-  'numenor-ooshee-panel-v1', 'numenor-ooshee-history-v1', 'numenor-glass-v1'
+  'numenor-ooshee-panel-v1', 'numenor-ooshee-history-v1', 'numenor-glass-v1',
+  'numenor-pdf-outline-open-v1'
 ]);
 
 let enabled = false;

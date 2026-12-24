@@ -35,7 +35,8 @@ Compile, SyncTeX, Download and "Back to editor" work from both windows.
 
 **Outline** in that window's toolbar shows the PDF's outline beside it (open or closed is remembered). Click a
 heading to go to it in the PDF; while you read, the section you are in is highlighted (its parent headings in
-bold) and stays in view in the list. The ▾ arrows fold sub-headings. Headings are numbered (1, 1.1, …) and a gold line
+bold) and stays in view in the list. Chapters and sections start closed: the ▸ arrow opens one, ▾ closes it.
+What you open or close is remembered for each project, also after compiling again. Headings are numbered (1, 1.1, …) and a gold line
 separates the chapters; headings such as Abstract or References get no number. The outline comes from the PDF's
 bookmarks, so the document needs `\usepackage{hyperref}`. Drag the outline's right edge to make it wider or
 narrower (double-click the edge for the default width). Rest the pointer on a heading whose title is cut off and its

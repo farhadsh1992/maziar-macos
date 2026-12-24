@@ -193,7 +193,7 @@ export default function PdfWindowPage() {
       )}
       <div className={`nm-pdf-window-body${outlineOpen ? ' with-outline' : ''}`}>
         {outlineOpen && (
-          <PdfOutlinePanel items={outline} position={position} onClose={toggleOutline}
+          <PdfOutlinePanel projectId={projectId} items={outline} position={position} onClose={toggleOutline}
             tags={tags?.tags} canTag={tags?.canTag}
             onTags={(title, ids) => send({ type: 'nm-pdf:set-tags', title, ids })}
             onManageTags={() => send({ type: 'nm-pdf:manage-tags' })}
