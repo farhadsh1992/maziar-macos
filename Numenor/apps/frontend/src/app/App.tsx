@@ -12,6 +12,7 @@ import OOsheeWindowPage from './OOsheeWindowPage';
 import WorkspaceChat from './WorkspaceChat';
 import { MCPSettingsProvider } from './MCPSettings';
 import { UpdateProvider } from './UpdateNotice';
+import { GlassCustomizerHost } from './glass/GlassCustomizer';
 
 const Library2 = lazy(() => import('../research/Library2.jsx'));
 const Reader2 = lazy(() => import('../research/Reader2.jsx'));
@@ -37,6 +38,7 @@ export default function App() {
       <Route path="/reader2" element={<Navigate to="/library2" replace />} />
       <Route path="*" element={<Navigate to="/projects" replace />} />
     </Routes>
+    <GlassCustomizerHost />
     </Suspense>
     </MCPSettingsProvider>
     </UpdateProvider>

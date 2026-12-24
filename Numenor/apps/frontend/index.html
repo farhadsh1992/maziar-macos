@@ -5,12 +5,12 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Numenor</title>
     <script>
-      /* Colour style (Numenor / Green / Blue) before the first paint, so there is no flash. ?theme=blue or
+      /* Colour style (Numenor / Green / Blue / Glass) before the first paint, so there is no flash. ?theme=blue or
          ?style=green in the URL also works and is remembered. Other windows follow through the storage event. */
       (function () {
         var KEY = 'numenor-style', root = document.documentElement;
-        function valid(v) { return v === 'green' || v === 'blue' || v === 'numenor' ? v : null; }
-        function apply(v) { if (v === 'green' || v === 'blue') root.setAttribute('data-style', v); else root.removeAttribute('data-style'); }
+        function valid(v) { return v === 'green' || v === 'blue' || v === 'glass' || v === 'numenor' ? v : null; }
+        function apply(v) { if (v === 'green' || v === 'blue' || v === 'glass') root.setAttribute('data-style', v); else root.removeAttribute('data-style'); }
         var style = null;
         try {
           var q = new URLSearchParams(location.search);

@@ -55,6 +55,10 @@ apps/frontend/src/       React + Vite + TypeScript
   app/ProjectPage.tsx    Projects page;  app/ShareDialog.tsx, SyncDialog.tsx, UpdateNotice.tsx, PdfViewer.tsx,
                          CompilerSetup.tsx …
   app/theme.css          Numenor's theme (tokens `--nm-*`); append new styles here, use the tokens
+  app/glass/             Jelly Liquid Glass style: glassSettings.ts (settings, presets, --lg-* variables, spring
+                         easing, pointer reflections; localStorage `numenor-glass-v1`, a synced pref) and
+                         GlassCustomizer.tsx; CSS at the end of theme.css. Green/Blue rules must use
+                         `:root:is([data-style="green"], [data-style="blue"])`, never bare `:root[data-style]`
   api/client.ts          every backend call (`request` = throws on HTTP error, `maziarRequest` = JSON errors)
   latex/                 diagnostics (log parser, reads the LAST pass only), spell, language
 templates/               conference templates

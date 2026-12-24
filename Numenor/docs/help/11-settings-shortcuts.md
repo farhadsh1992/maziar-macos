@@ -1,6 +1,6 @@
 # Settings, appearance and shortcuts
 
-Keywords: settings, preferences, theme, dark mode, light, colour style, green, blue, language, shortcuts, keyboard, keys, hotkeys, change shortcut, font, saved settings, Overleaf, GitHub, MCP
+Keywords: settings, preferences, theme, dark mode, light, colour style, green, blue, glass, liquid glass, jelly, transparency, blur, presets, language, shortcuts, keyboard, keys, hotkeys, change shortcut, font, saved settings, Overleaf, GitHub, MCP
 
 ## Numenor Settings (in the editor)
 
@@ -46,8 +46,38 @@ tab, Mod + 1 … 9 tab 1 … 8 and the last tab. See *Tabs* in the editor help.
 
 Numenor has a midnight-navy dark theme and a warm off-white light theme with gold accents; it follows the system
 appearance (or Maziar's). Besides Numenor's own style there are **Green** and **Blue** "study notes" styles, each with a
-light and a dark look: switch with the **Numenor | Green | Blue** pill on the Projects page and start page, or in the
-editor's settings (in Maziar: the Appearance menu). Every open window follows the choice.
+light and a dark look, and **Jelly Liquid Glass**: switch with the **Numenor | Green | Blue | Glass** pill on the
+Projects page and start page, or in the editor's settings (in Maziar: the Appearance menu). Every open window follows
+the choice.
+
+## Jelly Liquid Glass
+
+**Glass** turns the whole window into soft, translucent glass over a coloured backdrop. The top bar, the panels, the
+project list, dialogs, menus and OO-shee are glass of different thickness. The editor text and the PDF sit on the
+densest glass, so they stay sharp. Numenor's gold stays on buttons and highlights. Buttons lean toward the pointer,
+press into the glass and settle with a small wobble; dialogs and menus grow out of what opened them; a soft
+reflection follows the pointer.
+
+Open the customizer from the Projects page **Settings → Appearance → Customize Jelly Liquid Glass…**, or with **✎**
+next to the style pill while Glass is on. Changes show at once, in a live preview and in every open window.
+
+- **Presets:** Adaptive Glass (Numenor's navy and gold, light or dark with the app; the default), Crystal Clear,
+  Light Liquid Glass, Dark Liquid Glass, Frosted Glass, Midnight Glass, Champagne Glass, Aurora Glass, Obsidian Glass,
+  and Custom Glass (any change you make lands here).
+- **My presets:** **Save as preset…** keeps the current glass under a name. Each saved preset can be updated with the
+  current settings, renamed, duplicated or deleted. **Export…** saves them to a JSON file and **Import…** brings them
+  back (on this or another computer). **Restore defaults** goes back to Adaptive Glass and keeps your presets.
+- **Appearance:** Automatic (the system's or Maziar's light/dark), Light, Dark, or Scheduled (dark and light from
+  times you choose).
+- **Glass:** transparency, thickness, tint colour and intensity, reflection, refraction, and dynamic reflections
+  (follow the pointer).
+- **Background:** blur, colour saturation, darkness, brightness, and the gradient tint (two to six colours).
+- **Edges:** border colour, thickness and opacity, shadow intensity, corner radius.
+- **Jelly motion:** jelly intensity and animation speed. Small controls move more than large surfaces.
+- **OO-shee:** match the window glass, or keep OO-shee's own glass.
+
+With **Reduce Motion** turned on in macOS the glass stays still, and with **Reduce Transparency** it becomes solid.
+A web page can't show the desktop behind the window, so the glass floats over its own backdrop instead.
 
 ## Language
 

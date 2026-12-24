@@ -1988,7 +1988,7 @@ How Maziar runs it (`NumenorServer.swift`, `Views/NumenorView.swift`):
 - Maziar passes the project's folder, per-Mac state location, and the native spelling and AI helpers.
   Numenor's own **Settings → AI & Models** starts with AI Off and manages providers and local weights
   independently. The bundled AI helper handles Keychain and Apple Foundation Models.
-- `NumenorTheme.pageScript` sets the language default, Maziar's appearance (light/dark and the Numenor / Green / Blue colour style), the start-page title, and
+- `NumenorTheme.pageScript` sets the language default, Maziar's appearance (light/dark and the Numenor / Green / Blue / Jelly Liquid Glass colour style), the start-page title, and
   spelling language, and can open projects in separate editor windows.
 - Stored setting names still say `openPrism` (`maziar.openPrism.*`,
   `maziar.googleDrive.syncOpenPrism`, Drive files `op-<id>.zip`), on purpose: renaming them would reset

@@ -21,6 +21,12 @@ but it runs perfectly well on its own.
   **Numenor | Green | Blue** pill on the Projects page and start page, or in the editor's Numenor Settings
   (Maziar: the Appearance menu). The choice is saved per browser, every open window follows it, and
   `?theme=green` / `?theme=blue` in the URL also works. It is applied before the first paint (`html[data-style]`).
+- **Jelly Liquid Glass** — a fourth style (**Glass** in the pill): the window becomes translucent glass over a
+  coloured backdrop, with springy "jelly" motion, pointer-following reflections and Numenor's gold accents. Customize
+  it in the Projects page **Settings → Appearance** (live preview, 10 presets, your own presets with export/import,
+  light/dark/scheduled appearance, transparency, blur, tint, gradient, reflection, refraction, borders, shadow,
+  corner radius, jelly intensity and speed, OO-shee matching the glass). Respects Reduce Motion and Reduce
+  Transparency.
 
 - **Projects** — create projects from templates (ACL, CVPR, NeurIPS, ICML …), import a zip or an arXiv
   source, organize files and folders, upload images by drag-and-drop into any folder.

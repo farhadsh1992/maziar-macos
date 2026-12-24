@@ -6,6 +6,10 @@ import App from './app/App';
 import i18n from './i18n';
 import './app/App.css';
 import './app/theme.css';
+import { initGlass } from './app/glass/glassSettings';
+
+// Jelly Liquid Glass: applies the saved glass (when that style is on) and follows later changes.
+initGlass();
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

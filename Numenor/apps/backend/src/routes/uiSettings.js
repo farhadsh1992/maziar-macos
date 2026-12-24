@@ -11,7 +11,7 @@ import { isLocalRequest } from '../utils/authUtils.js';
 
 const file = path.join(STATE_DIR, 'ui-settings.json');
 // Only these keys are stored (the frontend sends the same list); anything else is dropped.
-const allowed = /^(numenor-settings-v1|numenor-pdf-dimming|numenor-shortcuts-v1|numenor-chat-prefixes-v1|numenor-lang|numenor-outline-height|numenor\.pdfTranslate\.target|maziar\.editor\.fontSize|maziar\.spell\.enabled|maziar\.spell\.language|numenor-pdf-window-outline|numenor-tabs-v1|numenor-pdf-outline-width|numenor-ooshee-panel-v1|numenor-ooshee-history-v1)$/;
+const allowed = /^(numenor-settings-v1|numenor-pdf-dimming|numenor-shortcuts-v1|numenor-chat-prefixes-v1|numenor-lang|numenor-outline-height|numenor\.pdfTranslate\.target|maziar\.editor\.fontSize|maziar\.spell\.enabled|maziar\.spell\.language|numenor-pdf-window-outline|numenor-tabs-v1|numenor-pdf-outline-width|numenor-ooshee-panel-v1|numenor-ooshee-history-v1|numenor-glass-v1)$/;
 const secret = /api.?key|token|password|secret/i;
 
 async function read() {

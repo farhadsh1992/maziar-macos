@@ -18,7 +18,7 @@ The first page lists your projects. From here you can:
 - Open, rename, tag, move, download or delete projects, and filter them by folder.
 - **Add shared link** (left sidebar) — open a project someone shared with you.
 - **Settings** (gear, top right) — compiler setup, MCP access and **Help**.
-- The colour-style pill **Numenor | Green | Blue** and the language menu.
+- The colour-style pill **Numenor | Green | Blue | Glass** (Glass = Jelly Liquid Glass; ✎ customizes it) and the language menu.
 
 The version (for example *Beta 1.2.35*) is shown at the bottom of the page.
 

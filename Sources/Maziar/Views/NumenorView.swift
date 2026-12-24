@@ -175,7 +175,7 @@ enum NumenorTheme: String, CaseIterable, Identifiable {
           root.classList.add('nm-theme-switching');
           root.setAttribute('data-theme', \(dark ? "'dark'" : "'light'"));
           requestAnimationFrame(function () { requestAnimationFrame(function () { root.classList.remove('nm-theme-switching'); }); });
-          // Colour style (Numenor / Green / Blue). Numenor's own switch can change it too, so the last change
+          // Colour style (Numenor / Green / Blue / Jelly Liquid Glass). Numenor's own switch can change it too, so the last change
           // wins: Maziar's choice is applied only when it differs from the one it applied before.
           try {
             var maziarStyle = '\(style.rawValue)';
@@ -184,7 +184,7 @@ enum NumenorTheme: String, CaseIterable, Identifiable {
               localStorage.setItem('numenor-style', maziarStyle);
             }
             var pageStyle = localStorage.getItem('numenor-style');
-            if (pageStyle === 'green' || pageStyle === 'blue') root.setAttribute('data-style', pageStyle);
+            if (pageStyle === 'green' || pageStyle === 'blue' || pageStyle === 'glass') root.setAttribute('data-style', pageStyle);
             else root.removeAttribute('data-style');
           } catch (e) {}
 
@@ -255,16 +255,18 @@ enum NumenorTheme: String, CaseIterable, Identifiable {
     }
 }
 
-/// Colour style of the embedded Numenor page, on top of light/dark: Numenor's own navy and gold, or the
-/// Green / Blue study-notes styles (html[data-style] in Numenor's theme.css).
+/// Colour style of the embedded Numenor page, on top of light/dark: Numenor's own navy and gold, the
+/// Green / Blue study-notes styles, or Jelly Liquid Glass (html[data-style] in Numenor's theme.css; the glass is
+/// customized inside Numenor, in the Projects page Settings).
 enum NumenorStyle: String, CaseIterable, Identifiable {
-    case numenor, green, blue
+    case numenor, green, blue, glass
     var id: String { rawValue }
     var title: String {
         switch self {
         case .numenor: return "Numenor"
         case .green: return "Green"
         case .blue: return "Blue"
+        case .glass: return "Jelly Liquid Glass"
         }
     }
 }

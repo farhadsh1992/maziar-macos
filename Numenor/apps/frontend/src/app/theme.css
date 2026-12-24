@@ -3176,18 +3176,18 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   --accent: var(--gb-accent);
 }
 
-:root[data-style] a:not([class]) { color: var(--gb-accent); text-underline-offset: 0.2em; }
-:root[data-style] :is(h1, h2) { font-family: var(--nm-serif); font-weight: 500; }
-:root[data-style] .project-main-title { font-weight: 500 !important; letter-spacing: 0; }
-:root[data-style] :is(.btn, button, a, input, select, textarea, [tabindex]):focus-visible {
+:root:is([data-style="green"], [data-style="blue"]) a:not([class]) { color: var(--gb-accent); text-underline-offset: 0.2em; }
+:root:is([data-style="green"], [data-style="blue"]) :is(h1, h2) { font-family: var(--nm-serif); font-weight: 500; }
+:root:is([data-style="green"], [data-style="blue"]) .project-main-title { font-weight: 500 !important; letter-spacing: 0; }
+:root:is([data-style="green"], [data-style="blue"]) :is(.btn, button, a, input, select, textarea, [tabindex]):focus-visible {
   outline: 2px solid var(--gb-accent) !important;
   outline-offset: 2px;
 }
-:root[data-style] .modal-backdrop { background: rgb(0 0 0 / 0.45) !important; }
-:root[data-style] .landing-page { background: var(--gb-bg) !important; }
+:root:is([data-style="green"], [data-style="blue"]) .modal-backdrop { background: rgb(0 0 0 / 0.45) !important; }
+:root:is([data-style="green"], [data-style="blue"]) .landing-page { background: var(--gb-bg) !important; }
 
 /* Header band: the editor's top bar and the Projects page header sit on var(--head) with light text. */
-:root[data-style] .nm-topbar {
+:root:is([data-style="green"], [data-style="blue"]) .nm-topbar {
   background: var(--gb-head) !important;
   border-bottom-color: transparent !important;
   color: #fffefa;
@@ -3207,17 +3207,17 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   --nm-surface-2: rgb(0 0 0 / 0.16);
   --nm-focus: var(--gb-head-link);
 }
-:root[data-style] .nm-topbar :is(.nm-crumb-link, .nm-crumb-sep, .nm-topbar-sep) { color: var(--gb-head-link); }
-:root[data-style] .nm-topbar :focus-visible { outline-color: var(--gb-head-link) !important; }
+:root:is([data-style="green"], [data-style="blue"]) .nm-topbar :is(.nm-crumb-link, .nm-crumb-sep, .nm-topbar-sep) { color: var(--gb-head-link); }
+:root:is([data-style="green"], [data-style="blue"]) .nm-topbar :focus-visible { outline-color: var(--gb-head-link) !important; }
 /* Dropdowns opened from the band keep the page's colours. */
-:root[data-style] .nm-topbar :is(.ios-dropdown, .ctx-menu, .modal) {
+:root:is([data-style="green"], [data-style="blue"]) .nm-topbar :is(.ios-dropdown, .ctx-menu, .modal) {
   --nm-text: var(--gb-ink); --nm-muted: var(--gb-muted); --nm-gold-text: var(--gb-accent); --nm-gold: var(--gb-accent);
   --nm-hover: color-mix(in srgb, var(--gb-ink) 5%, transparent); --nm-line: var(--gb-line);
   --nm-line-strong: color-mix(in srgb, var(--gb-line) 78%, var(--gb-ink)); --nm-surface: var(--gb-surface);
   --nm-on-gold: var(--gb-surface);
 }
 
-:root[data-style] .project-main-header {
+:root:is([data-style="green"], [data-style="blue"]) .project-main-header {
   background: var(--gb-head);
   color: #fffefa;
   border-radius: 0.7rem;
@@ -3235,16 +3235,16 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   --nm-surface: rgb(0 0 0 / 0.16);
   --nm-surface-2: rgb(0 0 0 / 0.16);
 }
-:root[data-style] .project-main-header .project-main-title { color: #fffefa !important; }
-:root[data-style] .project-main-header .ios-dropdown {
+:root:is([data-style="green"], [data-style="blue"]) .project-main-header .project-main-title { color: #fffefa !important; }
+:root:is([data-style="green"], [data-style="blue"]) .project-main-header .ios-dropdown {
   --nm-text: var(--gb-ink); --nm-gold-text: var(--gb-accent); --nm-hover: color-mix(in srgb, var(--gb-ink) 5%, transparent);
   --nm-line-strong: color-mix(in srgb, var(--gb-line) 78%, var(--gb-ink));
 }
 
 /* Cards and panels: surface, 1px line, .7rem radius, light shadow. */
-:root[data-style] :is(.project-card, .nm-folders, .carousel-card, .modal) { border-radius: 0.7rem !important; }
-:root[data-style] .project-card { box-shadow: 0 1px 3px rgb(0 0 0 / 0.06) !important; }
-:root[data-style] .project-card:hover { border-color: var(--gb-accent) !important; }
+:root:is([data-style="green"], [data-style="blue"]) :is(.project-card, .nm-folders, .carousel-card, .modal) { border-radius: 0.7rem !important; }
+:root:is([data-style="green"], [data-style="blue"]) .project-card { box-shadow: 0 1px 3px rgb(0 0 0 / 0.06) !important; }
+:root:is([data-style="green"], [data-style="blue"]) .project-card:hover { border-color: var(--gb-accent) !important; }
 
 /* ---------- Style switch (Numenor | Green | Blue) ---------- */
 .nm-style-switch {
@@ -3274,14 +3274,14 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .nm-style-btn[aria-pressed="true"] { background: var(--nm-gold); color: var(--nm-on-gold); }
 .nm-style-dot { width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgb(255 255 255 / 0.7); flex: none; }
 /* On a header band (Green/Blue): the spec's translucent pill with an ivory pressed button. */
-:root[data-style] :is(.project-main-header, .nm-topbar) .nm-style-switch,
+:root:is([data-style="green"], [data-style="blue"]) :is(.project-main-header, .nm-topbar) .nm-style-switch,
 .nm-style-switch.on-band {
   border-color: rgb(255 255 255 / 0.28);
   background: rgb(0 0 0 / 0.16);
 }
-:root[data-style] :is(.project-main-header, .nm-topbar) .nm-style-btn,
+:root:is([data-style="green"], [data-style="blue"]) :is(.project-main-header, .nm-topbar) .nm-style-btn,
 .nm-style-switch.on-band .nm-style-btn { color: #fffefa; }
-:root[data-style] :is(.project-main-header, .nm-topbar) .nm-style-btn[aria-pressed="true"],
+:root:is([data-style="green"], [data-style="blue"]) :is(.project-main-header, .nm-topbar) .nm-style-btn[aria-pressed="true"],
 .nm-style-switch.on-band .nm-style-btn[aria-pressed="true"] { background: #fffefa; color: var(--gb-head, #173c34); }
 .landing-top-bar { gap: 10px; align-items: center; }
 .nm-style-field { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; }
@@ -3291,12 +3291,12 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   .nm-style-switch { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
 }
 @media (max-width: 420px) {
-  :root[data-style] .project-main-header { padding: 0.85rem 0.9rem; }
+  :root:is([data-style="green"], [data-style="blue"]) .project-main-header { padding: 0.85rem 0.9rem; }
   .nm-style-btn { padding: 0.34rem 0.5rem; }
   .project-main { padding: 14px 12px 10px !important; }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-style] *, :root[data-style] *::before, :root[data-style] *::after { transition: none !important; animation-duration: 0.01ms !important; }
+  :root:is([data-style="green"], [data-style="blue"]) *, :root:is([data-style="green"], [data-style="blue"]) *::before, :root:is([data-style="green"], [data-style="blue"]) *::after { transition: none !important; animation-duration: 0.01ms !important; }
 }
 
 .nm-appearance-row,
@@ -4870,3 +4870,225 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .cm-oo-run:hover { background: var(--nm-gold); color: var(--nm-on-gold); }
 .cm-oo-result-code { margin: 0 0 6px; max-height: 240px; overflow: auto; font-family: var(--nm-mono); font-size: 12px; white-space: pre-wrap; }
 .ctx-menu-label { font-size: 10.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--nm-muted); padding: 2px 12px; }
+
+/* =====================================================================================================
+   Jelly Liquid Glass — html[data-style="glass"] (StyleSwitch.tsx; settings and presets in glass/glassSettings.ts,
+   customizer glass/GlassCustomizer.tsx). The window is one soft surface of translucent glass over a coloured
+   backdrop; panels, bars, dialogs and menus are glass of three thicknesses, the editor and PDF sit on the densest so
+   text stays crisp. Numenor's gold stays the accent. glassSettings.ts writes the --lg-* variables on <html>; the
+   values below are the fallbacks for the first paint. Light/dark still follows html[data-theme] or the system.
+   ===================================================================================================== */
+:root[data-style="glass"], .lg-scope {
+  --lg-base: #ffffff; --lg-ink-glow: transparent; --lg-night: transparent;
+  --lg-alpha: 45%; --lg-alpha-2: 70%; --lg-alpha-3: 90%;
+  --lg-tint: #fbf8f1; --lg-tint-pct: 40%; --lg-blur: 24px; --lg-sat: 150%;
+  --lg-reflect: .33; --lg-refract-size: 14px; --lg-refract: .16;
+  --lg-border: rgba(255, 255, 255, .5); --lg-border-w: 1px; --lg-radius: 16px;
+  --lg-shadow: 0 9px 30px rgba(0, 0, 0, .15);
+  --lg-scene: radial-gradient(60% 55% at 12% 8%, rgba(240, 200, 103, .55), transparent 70%),
+    radial-gradient(60% 55% at 88% 14%, rgba(47, 95, 158, .35), transparent 70%), linear-gradient(135deg, #f3ede2, #e4ebf5);
+  --lg-spring: cubic-bezier(.3, 1.45, .5, 1); --lg-spring-soft: cubic-bezier(.25, 1.15, .5, 1);
+  --lg-dur: .6s; --lg-dur-soft: .5s; --lg-hover: 1.03; --lg-press: .96; --lg-pull: 1.5px; --lg-glare: .17;
+  --lg-mx: 50vw; --lg-my: -200px;
+  --nm-bg-solid: #f6f1e7; --nm-surface-solid: #fbf8f1;
+}
+:root[data-style="glass"][data-theme="dark"], :root[data-theme="dark"] .lg-scope {
+  --lg-base: #0c111c; --lg-ink-glow: rgba(0, 0, 0, .35); --lg-night: rgba(6, 11, 22, .62); --nm-bg-solid: #0b1527; --nm-surface-solid: #0e1a2f;
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-style="glass"]:not([data-theme="light"]), :root:not([data-theme="light"]) .lg-scope {
+    --lg-base: #0c111c; --lg-ink-glow: rgba(0, 0, 0, .35); --lg-night: rgba(6, 11, 22, .62); --nm-bg-solid: #0b1527; --nm-surface-solid: #0e1a2f;
+  }
+}
+
+/* The three thicknesses of glass, then the theme's tokens on top of them (so every screen follows). */
+html:root[data-style="glass"], .lg-scope {
+  --lg-mix: color-mix(in srgb, var(--lg-tint) var(--lg-tint-pct), var(--lg-base));
+  --lg-glass: color-mix(in srgb, var(--lg-mix) var(--lg-alpha), transparent);
+  --lg-glass-2: color-mix(in srgb, var(--lg-mix) var(--lg-alpha-2), transparent);
+  --lg-glass-3: color-mix(in srgb, var(--lg-mix) var(--lg-alpha-3), transparent);
+  --lg-filter: blur(var(--lg-blur)) saturate(var(--lg-sat));
+  /* Thicker, brighter rim; clear centre; a highlight along the top edge. */
+  --lg-edges: inset 0 1px 0 rgba(255, 255, 255, var(--lg-reflect)), inset 0 0 0 var(--lg-border-w) var(--lg-border),
+    inset 0 0 var(--lg-refract-size) rgba(255, 255, 255, var(--lg-refract));
+  --lg-sheen: linear-gradient(160deg, rgba(255, 255, 255, var(--lg-reflect)) 0%, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0) 70%,
+    rgba(255, 255, 255, calc(var(--lg-reflect) * .35)) 100%);
+  --lg-glare-img: radial-gradient(circle 320px at var(--lg-mx) var(--lg-my), rgba(255, 255, 255, var(--lg-glare)), transparent 70%);
+}
+html:root[data-style="glass"] {
+  --nm-bg: transparent;
+  --nm-surface: color-mix(in srgb, var(--lg-mix) calc(var(--lg-alpha) * .35), transparent);
+  --nm-pane: color-mix(in srgb, var(--lg-mix) calc(var(--lg-alpha) * .35), transparent);
+  --nm-surface-2: color-mix(in srgb, var(--lg-base) 14%, transparent);
+  --nm-elevated: var(--lg-glass-2);
+  --nm-pdf-bg: transparent;
+  --nm-line: color-mix(in srgb, var(--nm-text) 11%, transparent);
+  --nm-line-strong: color-mix(in srgb, var(--nm-text) 19%, transparent);
+  --nm-chip: color-mix(in srgb, var(--nm-text) 8%, transparent);
+  --nm-hover: color-mix(in srgb, var(--lg-base) 30%, transparent);
+  --nm-active: color-mix(in srgb, var(--lg-base) 42%, transparent);
+  --nm-shadow: var(--lg-shadow);
+}
+
+/* The backdrop the glass floats over. */
+/* In dark mode a night veil sits over it, so the backdrop never outshines the glass. */
+html:root[data-style="glass"], html:root[data-style="glass"] body {
+  background: linear-gradient(var(--lg-night), var(--lg-night)), var(--lg-scene) !important; background-attachment: fixed !important;
+}
+html:root[data-style="glass"] :is(.app-shell, .landing-page, .project-page, .oo-window-page) { background: transparent !important; }
+
+/* Main surfaces: one material, different thickness. */
+html:root[data-style="glass"] :is(.nm-topbar, .project-sidebar, .project-main, .nm-statusbar, .workspace .panel) {
+  background-color: var(--lg-glass) !important;
+  background-image: var(--lg-glare-img), var(--lg-sheen) !important;
+  background-attachment: fixed, scroll !important;
+  -webkit-backdrop-filter: var(--lg-filter) !important; backdrop-filter: var(--lg-filter) !important;
+  box-shadow: var(--lg-edges), var(--lg-shadow) !important;
+  border-color: transparent !important;
+}
+/* Floating panes: a little air between them, rounded continuous corners. */
+html:root[data-style="glass"] .workspace { background: transparent !important; gap: 6px !important; padding: 6px !important; }
+html:root[data-style="glass"] .workspace .panel { border-radius: var(--lg-radius) !important; overflow: hidden; }
+html:root[data-style="glass"] .nm-topbar { margin: 6px 6px 0; border-radius: var(--lg-radius); }
+html:root[data-style="glass"] .nm-statusbar { margin: 0 6px 6px; border-radius: var(--lg-radius); }
+html:root[data-style="glass"] .project-sidebar { margin: 10px 0 10px 10px; border-radius: var(--lg-radius); }
+html:root[data-style="glass"] .project-main { margin: 10px; border-radius: var(--lg-radius); }
+/* Content keeps the densest glass: text, code and the PDF stay crisp and readable. */
+html:root[data-style="glass"] :is(.editor-host, .cm-editor) { background: var(--lg-glass-3) !important; }
+html:root[data-style="glass"] .cm-gutters { background: transparent !important; border-color: var(--nm-line) !important; }
+html:root[data-style="glass"] :is(.project-card, .carousel-card) {
+  background-color: var(--lg-glass-2) !important; box-shadow: var(--lg-edges), 0 2px 10px rgba(0, 0, 0, .06) !important;
+  border-color: transparent !important; border-radius: calc(var(--lg-radius) * .8) !important;
+}
+/* Thick glass: dialogs, menus, popovers. They grow out of what opened them with a jelly settle. */
+html:root[data-style="glass"] :is(.modal, .ios-dropdown, .ctx-menu, .cm-tooltip, .topbar-dropdown, .oo-wheel-menu) {
+  background-color: var(--lg-glass-2) !important;
+  background-image: var(--lg-sheen) !important;
+  -webkit-backdrop-filter: var(--lg-filter) !important; backdrop-filter: var(--lg-filter) !important;
+  box-shadow: var(--lg-edges), var(--lg-shadow) !important;
+  border-color: transparent !important;
+}
+html:root[data-style="glass"] .modal { border-radius: calc(var(--lg-radius) * 1.25) !important; animation: lg-grow var(--lg-dur-soft) var(--lg-spring-soft) both; }
+html:root[data-style="glass"] :is(.ios-dropdown, .ctx-menu, .topbar-dropdown) {
+  border-radius: calc(var(--lg-radius) * .8) !important; transform-origin: 50% 0; animation: lg-grow var(--lg-dur) var(--lg-spring) both;
+}
+html:root[data-style="glass"] .ios-dropdown.dropdown-up, html:root[data-style="glass"] .ios-dropdown:not(.dropdown-down) { transform-origin: 50% 100%; }
+html:root[data-style="glass"] .modal-backdrop {
+  background: color-mix(in srgb, var(--lg-base) 18%, rgba(6, 12, 24, .22)) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(120%); backdrop-filter: blur(6px) saturate(120%);
+}
+/* Fields: clear glass that brightens when used. Gold focus, as everywhere in Numenor. */
+html:root[data-style="glass"] :is(.input, .ios-select-trigger, .nm-search-field, input[type="text"], input[type="search"], textarea, select) {
+  background-color: color-mix(in srgb, var(--lg-base) 38%, transparent) !important;
+  border-color: var(--lg-border) !important;
+}
+html:root[data-style="glass"] :is(.input, input[type="text"], input[type="search"], textarea):focus { background-color: color-mix(in srgb, var(--lg-base) 62%, transparent) !important; }
+/* Text on glass: a faint glow in dark mode keeps it readable over any backdrop. */
+html:root[data-style="glass"] :is(.project-main-title, .nm-pane-title, .modal-header) { text-shadow: 0 0 8px var(--lg-ink-glow); }
+
+/* Jelly motion: small controls lean toward the pointer, swell, press into the glass and settle with a few swings. */
+html:root[data-style="glass"] :is(.btn, .nm-icon-btn, .icon-btn, .ios-select-trigger, .nm-style-btn, .oo-mini, .oo-action, .oo-toggle) {
+  border-radius: 999px;
+  transition: transform var(--lg-dur) var(--lg-spring), background-color .2s, border-color .2s, box-shadow .25s !important;
+}
+html:root[data-style="glass"] :is(.btn, .nm-icon-btn, .icon-btn, .ios-select-trigger, .nm-style-btn, .oo-mini, .oo-action, .oo-toggle):hover:not(:disabled) {
+  transform: translate(calc(var(--lg-px, 0) * var(--lg-pull)), calc(var(--lg-py, 0) * var(--lg-pull))) scale(var(--lg-hover));
+}
+html:root[data-style="glass"] :is(.btn, .nm-icon-btn, .icon-btn, .ios-select-trigger, .nm-style-btn, .oo-mini, .oo-action, .oo-toggle):active:not(:disabled) {
+  transform: scale(var(--lg-press), calc(var(--lg-press) * .98)); transition-duration: .09s !important;
+}
+html:root[data-style="glass"] .btn:not(.ghost):not(.nm-primary) {
+  background-color: var(--lg-glass-2) !important; border-color: var(--lg-border) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, var(--lg-reflect)), 0 2px 8px rgba(0, 0, 0, .08);
+}
+html:root[data-style="glass"] .btn.ghost { background-color: color-mix(in srgb, var(--lg-base) 22%, transparent) !important; border-color: var(--lg-border) !important; }
+/* The gold buttons stay gold, with a glassy highlight. */
+html:root[data-style="glass"] :is(.btn.nm-primary, .nm-compile-btn) { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .55), 0 3px 12px color-mix(in srgb, var(--nm-gold) 35%, transparent); }
+html:root[data-style="glass"] .nm-style-switch { background: color-mix(in srgb, var(--lg-base) 30%, transparent); border-color: var(--lg-border); border-radius: 999px; }
+html:root[data-style="glass"] .nm-style-edit { padding-inline: 8px; }
+
+@keyframes lg-grow {
+  from { opacity: 0; transform: scale(.86, .78); }
+  35% { opacity: 1; }
+  to { opacity: 1; transform: none; }
+}
+
+/* OO-shee follows the window glass unless set otherwise (customizer → OO-shee). */
+html:root[data-style="glass"][data-lg-ooshee="follow"] {
+  --oo-tint: var(--lg-mix); --oo-sheet-tint: var(--lg-mix); --oo-box-border: var(--lg-border);
+  --oo-blur: var(--lg-filter); --oo-spring: var(--lg-spring);
+}
+
+/* Reduce Transparency: solid surfaces, no blur. Reduce Motion: glassSettings.ts already removes the movement. */
+@media (prefers-reduced-transparency: reduce) {
+  html:root[data-style="glass"] { --lg-alpha: 96%; --lg-alpha-2: 98%; --lg-alpha-3: 100%; --lg-filter: none; --lg-glare: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html:root[data-style="glass"] :is(.modal, .ios-dropdown, .ctx-menu, .topbar-dropdown) { animation: none !important; }
+}
+
+/* ── The customizer (glass/GlassCustomizer.tsx) and the Settings row (ProjectPage) ── */
+.nm-appearance-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.nm-appearance-note { font-size: 11.5px; margin-top: 4px; }
+.modal.lg-customizer { width: min(1120px, 96vw); max-height: 92vh; display: flex; flex-direction: column; }
+.lg-customizer-body { overflow-y: auto; }
+.lg-off { display: flex; align-items: center; gap: 12px; padding: 8px 12px; margin-bottom: 12px; border-radius: 12px; background: var(--nm-gold-soft); border: 1px solid var(--nm-gold-line); font-size: 12.5px; }
+.lg-layout { display: grid; grid-template-columns: minmax(300px, 420px) 1fr; gap: 20px; }
+.lg-left h4, .lg-section h4 { margin: 14px 0 6px; font-family: var(--nm-serif); font-size: 14px; }
+.lg-small { font-size: 12px; }
+.lg-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 10px; }
+.lg-presets { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.lg-preset, .lg-saved-name {
+  display: flex; align-items: center; gap: 8px; text-align: left; padding: 6px 8px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--nm-line); background: none; color: var(--nm-text); font: inherit; font-size: 12.5px;
+}
+.lg-preset:hover, .lg-saved-name:hover { border-color: var(--nm-gold-line); }
+.lg-preset.on, .lg-saved.on .lg-saved-name { border-color: var(--nm-gold-line); background: var(--nm-gold-soft); }
+.lg-saved { display: flex; align-items: center; gap: 4px; margin: 4px 0; }
+.lg-saved-name { flex: 1; min-width: 0; }
+/* A preset's swatch: its backdrop under a pane of its glass. */
+.lg-swatch {
+  flex: none; width: 26px; height: 26px; border-radius: 8px; background: linear-gradient(var(--lg-night), var(--lg-night)), var(--lg-scene); position: relative; overflow: hidden;
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .08);
+}
+.lg-swatch::after { content: ''; position: absolute; inset: 5px; border-radius: 5px; background: var(--lg-glass); box-shadow: var(--lg-edges); }
+.lg-right { min-width: 0; }
+.lg-section { border-top: 1px solid var(--nm-line); }
+.lg-section:first-child { border-top: none; }
+.lg-section:first-child h4 { margin-top: 0; }
+.lg-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 16px; }
+.lg-field { display: flex; flex-direction: column; gap: 3px; font-size: 12.5px; }
+.lg-field-label { display: flex; justify-content: space-between; gap: 8px; color: var(--nm-text); }
+.lg-field-label b { font-weight: 500; color: var(--nm-muted); font-variant-numeric: tabular-nums; }
+.lg-field input[type="range"] { width: 100%; accent-color: var(--nm-gold); }
+.lg-colour input[type="color"], .lg-stop input[type="color"] { width: 44px; height: 26px; padding: 0; border: 1px solid var(--nm-line); border-radius: 6px; background: none; cursor: pointer; }
+.lg-check { flex-direction: row; align-items: center; gap: 6px; }
+.lg-times { flex-direction: row; gap: 12px; }
+.lg-times label { display: flex; align-items: center; gap: 6px; }
+.lg-gradient { grid-column: 1 / -1; }
+.lg-gradient-stops { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.lg-stop { position: relative; display: inline-flex; }
+.lg-stop-x { position: absolute; top: -6px; right: -6px; width: 15px; height: 15px; border-radius: 50%; border: none; padding: 0; font-size: 8px; line-height: 15px;
+  background: var(--nm-text); color: var(--nm-bg-solid, #fff); cursor: pointer; }
+/* The live preview: a small window of the glass being edited, over its own backdrop. */
+.lg-preview { position: relative; height: 230px; border-radius: 16px; overflow: hidden; background: linear-gradient(var(--lg-night), var(--lg-night)), var(--lg-scene); padding: 18px; box-shadow: inset 0 0 0 1px var(--nm-line); }
+.lg-preview-window {
+  height: 100%; display: flex; flex-direction: column; border-radius: var(--lg-radius); overflow: hidden;
+  background-color: var(--lg-glass); background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-filter); backdrop-filter: var(--lg-filter);
+  box-shadow: var(--lg-edges), var(--lg-shadow); color: var(--nm-text); font-size: 12px;
+}
+.lg-preview-bar { display: flex; align-items: center; gap: 5px; padding: 7px 10px; border-bottom: 1px solid color-mix(in srgb, var(--nm-text) 10%, transparent); }
+.lg-preview-bar b { margin-left: 6px; font-family: var(--nm-serif); }
+.lg-dot { width: 9px; height: 9px; border-radius: 50%; background: color-mix(in srgb, var(--nm-text) 25%, transparent); }
+.lg-preview-body { flex: 1; display: flex; min-height: 0; }
+.lg-preview-side { width: 34%; padding: 8px; border-right: 1px solid color-mix(in srgb, var(--nm-text) 10%, transparent); }
+.lg-preview-item { padding: 3px 6px; border-radius: 6px; margin-bottom: 2px; }
+.lg-preview-item.on { background: var(--nm-gold-soft); color: var(--nm-gold-text); }
+.lg-preview-content { flex: 1; padding: 8px 12px; background: var(--lg-glass-3); }
+.lg-preview-content p { margin: 0 0 6px; }
+.lg-preview-actions { display: flex; gap: 6px; margin-top: 10px; }
+.lg-preview-actions .btn { border-radius: 999px; transition: transform var(--lg-dur) var(--lg-spring); }
+.lg-preview-actions .btn:hover { transform: scale(var(--lg-hover)); }
+.lg-preview-actions .btn:active { transform: scale(var(--lg-press)); transition-duration: .09s; }
+@media (max-width: 820px) { .lg-layout { grid-template-columns: 1fr; } }

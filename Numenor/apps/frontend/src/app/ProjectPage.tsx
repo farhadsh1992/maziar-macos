@@ -41,6 +41,7 @@ import {
 import { VersionBadge } from './UpdateNotice';
 import SharedWithMe from './SharedWithMe';
 import StyleSwitch from './StyleSwitch';
+import { openGlassCustomizer } from './glass/glassSettings';
 
 const TARGET_FOLDER_KEY = 'numenor.projects.targetFolder';
 
@@ -1573,6 +1574,18 @@ export default function ProjectPage() {
               <div className="nm-settings-buttons">
                 <button className="btn nm-help-open" onClick={() => { setSettingsOpen(false); setHelpOpen(true); }}>❓ {t('Help')}</button>
                 <button className="btn" onClick={() => { setSettingsOpen(false); openMCPSettings(); }}>MCP access</button>
+              </div>
+              <div className="field nm-appearance-field">
+                <label>{t('Appearance')}</label>
+                <div className="nm-appearance-row">
+                  <StyleSwitch />
+                  <button type="button" className="btn ghost" onClick={() => { setSettingsOpen(false); openGlassCustomizer(); }}>
+                    {t('Customize Jelly Liquid Glass…')}
+                  </button>
+                </div>
+                <div className="muted nm-appearance-note">
+                  {t('Glass is Jelly Liquid Glass: translucent, softly moving glass with presets and fine control.')}
+                </div>
               </div>
               <CompilerSetup />
               <div className="field">

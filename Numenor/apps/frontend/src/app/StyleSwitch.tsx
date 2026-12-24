@@ -1,23 +1,25 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { openGlassCustomizer } from './glass/glassSettings';
 
-/* Colour style of the whole app, on top of light/dark: Numenor's own navy-and-gold, or the Green / Blue
-   study-notes styles. index.html applies the saved choice before the first paint (html[data-style]);
+/* Colour style of the whole app, on top of light/dark: Numenor's own navy-and-gold, the Green / Blue
+   study-notes styles, or Jelly Liquid Glass (glass/glassSettings.ts; ✎ next to it opens its customizer). index.html applies the saved choice before the first paint (html[data-style]);
    this switches it, saves it in localStorage and keeps every open Numenor window in step. */
 
-export type NumenorStyle = 'numenor' | 'green' | 'blue';
+export type NumenorStyle = 'numenor' | 'green' | 'blue' | 'glass';
 export const STYLE_KEY = 'numenor-style';
 export const STYLE_EVENT = 'numenor-style-change';
 
 const STYLES: { id: NumenorStyle; label: string; dot: string }[] = [
   { id: 'numenor', label: 'Numenor', dot: '#d9ad45' },
   { id: 'green', label: 'Green', dot: '#1f7a66' },
-  { id: 'blue', label: 'Blue', dot: '#3f74b8' }
+  { id: 'blue', label: 'Blue', dot: '#3f74b8' },
+  { id: 'glass', label: 'Glass', dot: 'linear-gradient(135deg, #ffffff, #bcd2f0 45%, #f0c867)' }
 ];
 
 export function currentStyle(): NumenorStyle {
   const value = document.documentElement.dataset.style;
-  return value === 'green' || value === 'blue' ? value : 'numenor';
+  return value === 'green' || value === 'blue' || value === 'glass' ? value : 'numenor';
 }
 
 export function setStyle(style: NumenorStyle) {
@@ -56,13 +58,17 @@ export default function StyleSwitch({ onBand = false, className = '' }: { onBand
           type="button"
           className="nm-style-btn"
           aria-pressed={style === item.id}
-          title={t('{{name}} style', { name: t(item.label) })}
+          title={item.id === 'glass' ? t('Jelly Liquid Glass style') : t('{{name}} style', { name: t(item.label) })}
           onClick={() => choose(item.id)}
         >
           <span className="nm-style-dot" style={{ background: item.dot }} aria-hidden="true" />
           {t(item.label)}
         </button>
       ))}
+      {style === 'glass' && (
+        <button type="button" className="nm-style-btn nm-style-edit" title={t('Customize Jelly Liquid Glass')} aria-label={t('Customize Jelly Liquid Glass')}
+          onClick={openGlassCustomizer}>✎</button>
+      )}
     </div>
   );
 }
