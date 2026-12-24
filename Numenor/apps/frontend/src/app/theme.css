@@ -4770,6 +4770,8 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 @keyframes oo-wheel-down { from { transform: translateY(70%) rotate(18deg); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes oo-wheel-up { from { transform: translateY(-70%) rotate(-18deg); opacity: 0; } to { transform: none; opacity: 1; } }
 .oo-badge { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; font-family: var(--nm-sans); letter-spacing: -.02em; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.oo-badge-logo { box-shadow: inset 0 0 0 1px rgba(0, 0, 0, .1); }
+.oo-badge-logo svg { display: block; }
 .oo-badge-auto { width: 26px; height: 26px; background: var(--nm-chip); color: var(--nm-text); font-size: 12px; }
 .oo-wheel-menu {
   position: absolute; bottom: 50px; left: -6px; z-index: 5; width: 300px; max-height: 360px; overflow-y: auto;

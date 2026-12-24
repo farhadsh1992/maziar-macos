@@ -3,24 +3,65 @@
 // OpenAI Codex first), Alt+↑ / Alt+↓ in the ask box does the same, and a click opens the list. Providers that aren't
 // ready are listed with what they need, but scrolling skips them.
 //
-// Badges are plain monograms in a colour, not the companies' logos.
-import { useEffect, useMemo, useRef, useState } from 'react';
+// Badges show the provider's logo (providerLogos.ts): Apple for Apple Intelligence, Claude for Claude and the Claude API,
+// ChatGPT (OpenAI) for Codex and OpenAI, Google's G for Gemini and Gemini CLI, Ollama's llama. The built-in model and
+// custom servers keep a monogram.
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import type { ProviderEntry } from './api';
+import { APPLE_PATH, CLAUDE_PATH, GOOGLE_PATH, OLLAMA_PATH, OPENAI_PATH } from './providerLogos';
 
-const BADGES: Record<string, { text: string; bg: string; fg: string }> = {
-  apple: { text: 'AI', bg: 'linear-gradient(135deg,#d7dbe2,#9aa3b2)', fg: '#1c2230' },
-  claude: { text: 'C', bg: 'linear-gradient(135deg,#e39a74,#c4633f)', fg: '#fff' },
-  codex: { text: '>_', bg: 'linear-gradient(135deg,#2c2f36,#0e1014)', fg: '#8ff0b4' },
-  'claude-api': { text: 'CA', bg: 'linear-gradient(135deg,#e7b39a,#b8573a)', fg: '#fff' },
-  openai: { text: 'G', bg: 'linear-gradient(135deg,#4fbf9f,#1f7a63)', fg: '#fff' },
-  gemini: { text: '✦', bg: 'linear-gradient(135deg,#7aa7ff,#a77bff)', fg: '#fff' },
-  ollama: { text: 'O', bg: 'linear-gradient(135deg,#f2f2f2,#bdbdbd)', fg: '#222' },
-  local: { text: 'L', bg: 'linear-gradient(135deg,#f0c867,#b8860b)', fg: '#1c1404' },
-  'gemini-cli': { text: '✦_', bg: 'linear-gradient(135deg,#4c6fd6,#7b4fd6)', fg: '#fff' }
+type Logo = { path: string; bg: string; fg: string } | { google: true; bg: string };
+const LOGOS: Record<string, Logo> = {
+  apple: { path: APPLE_PATH, bg: '#ffffff', fg: '#000000' },
+  claude: { path: CLAUDE_PATH, bg: '#fbf5ee', fg: '#d97757' },
+  'claude-api': { path: CLAUDE_PATH, bg: '#fbf5ee', fg: '#d97757' },
+  codex: { path: OPENAI_PATH, bg: '#000000', fg: '#ffffff' },
+  openai: { path: OPENAI_PATH, bg: '#000000', fg: '#ffffff' },
+  gemini: { google: true, bg: '#ffffff' },
+  'gemini-cli': { google: true, bg: '#ffffff' },
+  ollama: { path: OLLAMA_PATH, bg: '#ffffff', fg: '#000000' }
 };
 
+const MONOGRAMS: Record<string, { text: string; bg: string; fg: string }> = {
+  local: { text: 'L', bg: 'linear-gradient(135deg,#f0c867,#b8860b)', fg: '#1c1404' }
+};
+
+/** A wedge from the centre of the 24×24 box, angles in degrees clockwise from the right. */
+function wedge(from: number, to: number) {
+  const points = ['12,12'];
+  for (let a = from; a <= to; a += 10) points.push(`${(12 + 20 * Math.cos((a * Math.PI) / 180)).toFixed(2)},${(12 + 20 * Math.sin((a * Math.PI) / 180)).toFixed(2)}`);
+  return points.join(' ');
+}
+
+/** Google's G in its four colours: the one-colour shape masks blue / green / yellow / red wedges. */
+function GoogleG({ size }: { size: number }) {
+  const id = `oo-g-${useId().replace(/:/g, '')}`;
+  return (
+    <svg viewBox="0 0 24 24" width={size} height={size} aria-hidden="true">
+      <defs><mask id={id}><path d={GOOGLE_PATH} fill="#fff" /></mask></defs>
+      <g mask={`url(#${id})`}>
+        <polygon points={wedge(-35, 25)} fill="#4285f4" />
+        <polygon points={wedge(25, 150)} fill="#34a853" />
+        <polygon points={wedge(150, 215)} fill="#fbbc05" />
+        <polygon points={wedge(215, 325)} fill="#ea4335" />
+      </g>
+    </svg>
+  );
+}
+
 export function ProviderBadge({ id, label, size = 26 }: { id: string; label?: string; size?: number }) {
-  const badge = BADGES[id] || { text: (label || id.replace(/^custom:/, '')).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?', bg: 'linear-gradient(135deg,#8796ab,#4a5670)', fg: '#fff' };
+  const logo = LOGOS[id];
+  if (logo) {
+    const inner = Math.round(size * 0.62);
+    return (
+      <span className="oo-badge oo-badge-logo" style={{ width: size, height: size, background: logo.bg }} aria-hidden="true">
+        {'google' in logo ? <GoogleG size={inner} /> : (
+          <svg viewBox="0 0 24 24" width={inner} height={inner} aria-hidden="true"><path d={logo.path} fill={logo.fg} /></svg>
+        )}
+      </span>
+    );
+  }
+  const badge = MONOGRAMS[id] || { text: (label || id.replace(/^custom:/, '')).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || '?', bg: 'linear-gradient(135deg,#8796ab,#4a5670)', fg: '#fff' };
   return (
     <span className="oo-badge" style={{ width: size, height: size, background: badge.bg, color: badge.fg, fontSize: size * (badge.text.length > 1 ? 0.36 : 0.48) }} aria-hidden="true">
       {badge.text}

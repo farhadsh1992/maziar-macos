@@ -231,6 +231,7 @@ Per-computer state is in `STATE_DIR/ooshee/`: `conversations/`, `checkpoints/`, 
 | `../OOsheeWindowPage.tsx` | the `/ooshee-window/:projectId` page (remote bridge, `serveRequests`, closes with its opener) |
 | `OOsheeIcon.tsx` | canvas icon and its states |
 | `ProviderWheel.tsx` | provider logo and list |
+| `providerLogos.ts` | provider logo paths (Simple Icons, CC0), generated from the npm package — regenerate, don't hand-edit |
 | `Markdown.tsx` | KaTeX and the LaTeX/BibTeX highlighter |
 | `ProposalCard.tsx` | one proposed change |
 | `ReviewReport.tsx` | the Project is Done screen |
