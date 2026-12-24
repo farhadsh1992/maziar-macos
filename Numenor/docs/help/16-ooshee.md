@@ -1,6 +1,6 @@
 # OO-shee, the AI assistant
 
-Keywords: OO-shee, assistant, AI assistant, floating icon, orbit ring, sun, star, chat panel, ask box, glass, options, jump to latest, provider, Apple Intelligence, Claude, Codex, %%fix:, %%rewrite:, %%cite:, %%math:, %%latex:, %%explain:, %%translate:, %%summarize:, %%review:, %%search:, %%compile:, %%project:, ghost text, autocomplete, RAG, retrieval, knowledge base, web search, arXiv, Crossref, BibTeX, Project is Done, review, proofreading, approve, checkpoint, undo, revert
+Keywords: OO-shee, assistant, AI assistant, separate window, popup window, pop out, floating icon, orbit ring, sun, star, chat panel, ask box, glass, options, jump to latest, provider, Apple Intelligence, Claude, Codex, %%fix:, %%rewrite:, %%cite:, %%math:, %%latex:, %%explain:, %%translate:, %%summarize:, %%review:, %%search:, %%compile:, %%project:, ghost text, autocomplete, RAG, retrieval, knowledge base, web search, arXiv, Crossref, BibTeX, Project is Done, review, proofreading, approve, checkpoint, undo, revert
 
 ## What OO-shee is
 
@@ -38,6 +38,19 @@ The icon shows what OO-shee is doing:
 
 The icon also stays still when macOS asks to reduce motion.
 
+## OO-shee in a separate window
+
+OO-shee can open in its own window instead of a panel over the page. The window can sit beside the editor or on
+another screen.
+
+- **Always:** Settings → OO-shee → Appearance → **Open OO-shee in** → **A separate window**. Clicking the icon then
+  opens the window, or brings it to the front if it is already open. The PDF right-click menu, inline
+  **Open in OO-shee** and the shortcut that opens OO-shee also go to the window.
+- **Once:** **⧉** in the panel's header moves the panel into a window. The setting stays as it was.
+
+The window shares the conversation with the editor and the PDF window. Insert, Replace, opening files and compiling
+work as they do in the panel, through the editor window. The window closes when the editor window closes.
+
 ## The chat panel
 
 Clicking the icon turns it into the ask box, a frosted-glass capsule ("Ask OO-Shee"). When there is a conversation, a
@@ -47,7 +60,7 @@ text across the full width and type in word by word; click an answer to show all
 round **⌄** button above the box jumps back to the newest message.
 
 - **Header (the small glass bar on top):** drag it to move the panel. Drag the bottom-right corner to resize it. **−**
-  minimises the panel and **⤢** makes it larger.
+  minimises the panel and **⤢** makes it larger. **⧉** opens OO-shee in a separate window instead.
 - **Conversations:** the title opens the list of past conversations (rename or delete them). **+** starts a new one.
 - **The box:** Enter sends and Shift+Enter makes a new line. While an answer is being written, Esc or the red button
   stops it. Drop files on the box to attach them; they show as chips above it.

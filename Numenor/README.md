@@ -76,7 +76,8 @@ but it runs perfectly well on its own.
   Star; size, speed, glow, opacity, position and animations in **Settings → OO-shee → Appearance**) in the editor and
   in the PDF window turns into a frosted-glass ask box; once there is a conversation a sheet of glass grows up from it
   with the chat (accent bubbles for your messages, answers that type in word by word). The two windows share the
-  conversation. The panel can be dragged, resized and minimised, and keeps past conversations. Answers use Markdown, KaTeX maths and highlighted
+  conversation. The panel can be dragged, resized and minimised, and keeps past conversations. It can also open in
+  a separate window (Settings → OO-shee → Appearance → Open OO-shee in, or ⧉ in the panel). Answers use Markdown, KaTeX maths and highlighted
   LaTeX/BibTeX, with Copy / Insert / Replace on each code block.
   - **Providers:** the logo left of the ask box chooses the provider (two-finger scroll, Alt+↑/↓, click or the list):
     Apple Intelligence, Claude (Claude Code), OpenAI Codex, the Claude API (key in the macOS Keychain), the AI & Models

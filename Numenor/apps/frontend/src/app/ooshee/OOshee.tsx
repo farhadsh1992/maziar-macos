@@ -8,6 +8,11 @@
 //
 // Settings → OO-shee (OOsheeSettings.tsx) controls the icon, the providers and everything OO-shee may do.
 //
+// Where it opens: Settings → OO-shee → Appearance → "Open OO-shee in" = a floating panel (default) or a separate
+// window. In window mode the editor's and PDF window's OO-shee keep only the icon and hand every request to the
+// window (bridge.ts openOOsheeWindow / forwardRequest); the window itself is this component with place 'window'
+// (OOsheeWindowPage.tsx), filling the window. ⧉ in the panel's header pops it out once.
+//
 // Look (Docs2/031): clicking the launcher turns it into a frosted-glass capsule, the ask box. Once there is a
 // conversation, one sheet of glass grows up from the capsule with the chat inside; its top fades into the page.
 // Your messages are accent-tinted bubbles, answers are plain Markdown that types in word by word. Mode, context,
@@ -22,7 +27,10 @@ import {
   ooshee, stateForStage, type ActivityState, type AskContext, type AskResult, type Conversation, type ConversationSummary,
   type Message, type ProvidersInfo, type Settings
 } from './api';
-import { onActivity, onOOsheeRequest, rememberConversation, rememberedConversation, syncPanels, type EditorBridge, type OOsheeRequest } from './bridge';
+import {
+  forwardRequest, onActivity, onOOsheeRequest, openOOsheeWindow, rememberConversation, rememberedConversation, serveRequests, syncPanels,
+  type EditorBridge, type OOsheeRequest
+} from './bridge';
 import { taskSuggestions, rememberInstruction } from './suggestions';
 import { ATTACH_ACCEPT, AttachmentError, attachmentParts, readAttachment, type ChatAttachment } from '../chatAttachments';
 
@@ -58,8 +66,8 @@ type Pending = { id: string; question: string; stage: string; detail: string; co
 type Props = {
   projectId: string;
   bridge: EditorBridge | null;
-  /** Where this OO-shee lives: the editor window or the PDF window. */
-  place: 'editor' | 'pdf';
+  /** Where this OO-shee lives: the editor window, the PDF window, or its own window (filling it). */
+  place: 'editor' | 'pdf' | 'window';
   /** Opens Settings → OO-shee (only in the editor). */
   onOpenSettings?: () => void;
   /** False when the project is shown to an invited person: OO-shee is the owner's. */
@@ -69,7 +77,8 @@ type Props = {
 export default function OOshee({ projectId, bridge, place, onOpenSettings, enabled }: Props) {
   const [settings, setSettings] = useState<Settings | null>(null);
   const [providers, setProviders] = useState<ProvidersInfo | null>(null);
-  const [open, setOpen] = useState(false);
+  const windowed = place === 'window';
+  const [open, setOpen] = useState(windowed);
   const [minimised, setMinimised] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [geometry, setGeometry] = useState<Geometry | null>(() => loadGeometry(place));
@@ -104,7 +113,10 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
   const sync = useRef<ReturnType<typeof syncPanels> | null>(null);
 
   const appearance = settings?.appearance;
-  const visible = enabled && settings?.general?.enabled !== false && (place === 'editor' ? appearance?.inEditor !== false : appearance?.inPdf !== false);
+  const visible = enabled && settings?.general?.enabled !== false
+    && (windowed || (place === 'editor' ? appearance?.inEditor !== false : appearance?.inPdf !== false));
+  /** The panel places hand everything to OO-shee's own window. */
+  const toWindow = !windowed && appearance?.openIn === 'window';
 
   // ── Loading ──
   const loadSettings = useCallback(async () => {
@@ -354,9 +366,15 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     if (state.status === 'applied') showActivity('done');
   };
 
-  // Requests from the rest of the page: the PDF menu, inline commands ("Open in OO-shee").
-  useEffect(() => onOOsheeRequest((request: OOsheeRequest) => {
+  // Requests from the rest of the page: the PDF menu, inline commands ("Open in OO-shee"); in OO-shee's own window,
+  // the same requests forwarded from the editor or the PDF window.
+  const handleRequest = useCallback((request: OOsheeRequest) => {
     if (!visible) return;
+    if (toWindow) {
+      openOOsheeWindow(projectId);
+      forwardRequest(projectId, request);
+      return;
+    }
     setOpen(true);
     setMinimised(false);
     if (request.result) {
@@ -379,10 +397,12 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     if (request.pdf) setPdfContext(request.pdf);
     if (request.send) void askRef.current(request.text, { command: request.command, pdf: request.pdf });
     else {
-      setInput(request.text);
+      if (request.text) setInput(request.text);
       window.setTimeout(() => inputRef.current?.focus(), 30);
     }
-  }), [visible, ensureConversation, loadConversation, projectId]);
+  }, [visible, toWindow, ensureConversation, loadConversation, projectId]);
+  useEffect(() => onOOsheeRequest(handleRequest), [handleRequest]);
+  useEffect(() => (windowed && projectId ? serveRequests(projectId, handleRequest) : undefined), [windowed, projectId, handleRequest]);
 
   // ── Composer helpers ──
   const switchProvider = useCallback(async (id: string) => {
@@ -451,7 +471,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
   // ── Dragging and resizing ──
   // With no conversation only the capsule shows (no sheet). It sits where the bottom of the sheet will be, so the
   // saved geometry stays the sheet's: dragging the capsule moves that rectangle by its bottom edge.
-  const empty = !expanded && !minimised && !review && !showHistory && !error && !pending && !(conversation?.messages.length);
+  const empty = !windowed && !expanded && !minimised && !review && !showHistory && !error && !pending && !(conversation?.messages.length);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const onDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -478,7 +498,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
   // The panel's own size after the author resizes it (CSS resize handle).
   useEffect(() => {
     const panel = panelRef.current;
-    if (!panel || expanded || minimised || empty) return;
+    if (!panel || expanded || minimised || empty || windowed) return;
     const observer = new ResizeObserver(() => {
       // offset* ignore the opening animation's scale; getBoundingClientRect would save a shrunken panel.
       const box = { left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight };
@@ -492,7 +512,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     });
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [open, expanded, minimised, empty, place]);
+  }, [open, expanded, minimised, empty, windowed, place]);
 
   const caption = providers ? providerCaption(providers.providers, providers.active, providers.resolved) : { name: '…', model: '' };
   const insertCode = async (code: string, where: 'cursor' | 'replace-selection') => {
@@ -522,12 +542,12 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     x: Math.max(0, Math.min(geometry.x, window.innerWidth - Math.min(geometry.w, window.innerWidth))),
     y: Math.max(0, Math.min(geometry.y, window.innerHeight - Math.min(geometry.h, window.innerHeight)))
   };
-  const panelStyle: React.CSSProperties = expanded ? {} : fit
+  const panelStyle: React.CSSProperties = expanded || windowed ? {} : fit
     ? (empty
       ? { left: fit.x, bottom: Math.max(0, window.innerHeight - (fit.y + fit.h)), width: fit.w }
       : { left: fit.x, top: fit.y, width: fit.w, height: minimised ? undefined : fit.h })
     : { [position.includes('top') ? 'top' : 'bottom']: place === 'pdf' ? 16 : 34, [position.includes('left') ? 'left' : 'right']: 18 };
-  if (!expanded) panelStyle.transformOrigin = corner;
+  if (!expanded && !windowed) panelStyle.transformOrigin = corner;
 
   const messages = conversation?.messages || [];
   const current = providers?.providers.find((item) => item.id === (activeProvider || providers.resolved));
@@ -535,17 +555,20 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
 
   return (
     <>
-      <button type="button" className={`oo-launcher${appearance.autoHide && !open && activity === 'idle' ? ' auto-hide' : ''}${open ? ' open' : ''}`}
+      {!windowed && <button type="button" className={`oo-launcher${appearance.autoHide && !open && activity === 'idle' ? ' auto-hide' : ''}${open ? ' open' : ''}`}
         style={launcherStyle} tabIndex={open ? -1 : undefined}
-        onClick={() => { setOpen((value) => !value); setMinimised(false); window.setTimeout(() => inputRef.current?.focus(), 60); }}
+        onClick={() => {
+          if (toWindow) { openOOsheeWindow(projectId); return; }
+          setOpen((value) => !value); setMinimised(false); window.setTimeout(() => inputRef.current?.focus(), 60);
+        }}
         title={`OO-shee${activity !== 'idle' ? ` — ${activity}` : ''}`} aria-label="OO-shee assistant" aria-expanded={open}>
         <OOsheeIcon style={appearance.style as IconStyle} size={appearance.size} speed={appearance.speed} glow={appearance.glow}
           animations={appearance.animations} colours={appearance.colours as IconColours} state={pending ? stateForStage(pending.stage) : activity} />
-      </button>
+      </button>}
 
-      {open && (
-        <div ref={panelRef} className={`oo-panel${expanded ? ' expanded' : ''}${minimised ? ' minimised' : ''}${empty ? ' empty' : ''}`} style={panelStyle} role="dialog" aria-label="OO-shee">
-          <div className="oo-head" onPointerDown={expanded ? undefined : onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd}>
+      {open && !toWindow && (
+        <div ref={panelRef} className={`oo-panel${windowed ? ' windowed' : ''}${expanded && !windowed ? ' expanded' : ''}${minimised ? ' minimised' : ''}${empty ? ' empty' : ''}`} style={panelStyle} role="dialog" aria-label="OO-shee">
+          <div className="oo-head" onPointerDown={expanded || windowed ? undefined : onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd}>
             <OOsheeIcon style={appearance.style as IconStyle} size={22} speed={appearance.speed} glow={appearance.glow} animations={appearance.animations}
               colours={appearance.colours as IconColours} state={pending ? stateForStage(pending.stage) : activity} />
             <b className="oo-title">OO-shee</b>
@@ -556,9 +579,13 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
             <button type="button" className="nm-icon-btn borderless" onClick={newConversation} title="New conversation" aria-label="New conversation">＋</button>
             <button type="button" className="nm-icon-btn borderless" onClick={() => { setExpanded(true); setReview({}); }} title="Project is Done — review the whole project">✓</button>
             {onOpenSettings && <button type="button" className="nm-icon-btn borderless" onClick={onOpenSettings} title="Settings → OO-shee" aria-label="OO-shee settings">⚙</button>}
-            <button type="button" className="nm-icon-btn borderless" onClick={() => setMinimised((value) => !value)} title={minimised ? 'Restore' : 'Minimise'} aria-label={minimised ? 'Restore' : 'Minimise'}>{minimised ? '▢' : '–'}</button>
-            <button type="button" className="nm-icon-btn borderless" onClick={() => { setExpanded((value) => !value); setMinimised(false); }} title={expanded ? 'Compact' : 'Expand'} aria-label={expanded ? 'Compact' : 'Expand'}>{expanded ? '⤡' : '⤢'}</button>
-            <button type="button" className="nm-icon-btn borderless" onClick={() => setOpen(false)} title="Close" aria-label="Close">✕</button>
+            {!windowed && <>
+              <button type="button" className="nm-icon-btn borderless" onClick={() => { setOpen(false); openOOsheeWindow(projectId); }}
+                title="Open in a separate window (to always use one: Settings → OO-shee → Appearance)" aria-label="Open in a separate window">⧉</button>
+              <button type="button" className="nm-icon-btn borderless" onClick={() => setMinimised((value) => !value)} title={minimised ? 'Restore' : 'Minimise'} aria-label={minimised ? 'Restore' : 'Minimise'}>{minimised ? '▢' : '–'}</button>
+              <button type="button" className="nm-icon-btn borderless" onClick={() => { setExpanded((value) => !value); setMinimised(false); }} title={expanded ? 'Compact' : 'Expand'} aria-label={expanded ? 'Compact' : 'Expand'}>{expanded ? '⤡' : '⤢'}</button>
+            </>}
+            <button type="button" className="nm-icon-btn borderless" onClick={() => (windowed ? window.close() : setOpen(false))} title="Close" aria-label="Close">✕</button>
           </div>
 
           {!minimised && (

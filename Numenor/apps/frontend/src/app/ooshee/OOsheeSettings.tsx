@@ -149,6 +149,7 @@ export default function OOsheeSettings() {
               </select>
             </div>
           </div>
+          <Row label="Open OO-shee in" note="A separate window can sit beside the editor or on another screen. The icon, the PDF right-click menu and inline “Open in OO-shee” then go to that window; ⧉ in the panel opens it once."><Choice value={s.appearance.openIn || 'panel'} options={[['panel', 'A floating panel over the page'], ['window', 'A separate window']]} onChange={set('appearance', 'openIn')} /></Row>
           <Row label="Icon style"><Choice value={s.appearance.style} options={[['orbit', 'Orbit Ring'], ['sun', 'Sun'], ['star', 'Minimal star (still)']]} onChange={set('appearance', 'style')} /></Row>
           <Row label="Colours"><Choice value={s.appearance.colours} options={[['numenor', 'Númenor gold'], ['prism', 'Prism'], ['solar', 'Solar gold'], ['aurora', 'Aurora']]} onChange={set('appearance', 'colours')} /></Row>
           <Row label="Size"><Slider value={s.appearance.size} min={28} max={96} step={2} onChange={set('appearance', 'size')} format={(v) => `${v} px`} /></Row>

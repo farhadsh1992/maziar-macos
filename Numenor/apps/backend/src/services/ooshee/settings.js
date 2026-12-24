@@ -13,6 +13,8 @@ const FILE = path.join(aiDirectory, 'ooshee-settings.json');
 export const MODES = ['auto', 'general', 'academic', 'latex', 'math', 'research', 'citation', 'proofreader', 'reviewer', 'compile', 'agent'];
 export const ICON_STYLES = ['orbit', 'sun', 'star'];
 export const POSITIONS = ['bottom-right', 'bottom-left', 'top-right', 'top-left'];
+/** Where OO-shee opens: a floating panel over the page, or its own window. */
+export const OPEN_IN = ['panel', 'window'];
 export const WEB_PROVIDERS = ['none', 'serpapi', 'brave', 'tavily'];
 const PERMISSION = ['auto', 'approve', 'off'];
 
@@ -27,7 +29,7 @@ export const DEFAULTS = {
   general: { enabled: true, mode: 'auto', autoMode: true, answerLanguage: '', showSources: true, confirmProjectDone: true },
   appearance: {
     style: 'orbit', size: 46, speed: 1, glow: 0.8, opacity: 1, position: 'bottom-right', autoHide: false,
-    animations: true, inEditor: true, inPdf: true, colours: 'numenor'
+    animations: true, inEditor: true, inPdf: true, colours: 'numenor', openIn: 'panel'
   },
   providers: {
     // The order the provider wheel shows them in (two-finger scroll over the logo steps through it).
@@ -112,6 +114,7 @@ export function normalize(input = {}) {
       speed: clamp(a.speed, 0.25, 3, d.appearance.speed), glow: clamp(a.glow, 0, 1, d.appearance.glow),
       opacity: clamp(a.opacity, 0.2, 1, d.appearance.opacity), position: oneOf(a.position, POSITIONS, d.appearance.position),
       autoHide: bool(a.autoHide, false), animations: bool(a.animations, true), inEditor: bool(a.inEditor, true), inPdf: bool(a.inPdf, true),
+      openIn: oneOf(a.openIn, OPEN_IN, d.appearance.openIn),
       colours: oneOf(a.colours, ['numenor', 'prism', 'solar', 'aurora'], 'numenor')
     },
     providers: {

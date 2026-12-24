@@ -8,6 +8,7 @@ import HistoryPage from './HistoryPage';
 import PdfWindowPage from './PdfWindowPage';
 import OutlineWindow from './OutlineWindow';
 import ChatWindow from './ChatWindow';
+import OOsheeWindowPage from './OOsheeWindowPage';
 import WorkspaceChat from './WorkspaceChat';
 import { MCPSettingsProvider } from './MCPSettings';
 import { UpdateProvider } from './UpdateNotice';
@@ -30,6 +31,7 @@ export default function App() {
       <Route path="/chat-window/:projectId" element={<ChatWindow />} />
       <Route path="/outline-window/:projectId" element={<OutlineWindow />} />
       <Route path="/pdf-window/:projectId" element={<PdfWindowPage />} />
+      <Route path="/ooshee-window/:projectId" element={<OOsheeWindowPage />} />
       <Route path="/library2" element={<Library2 />} />
       <Route path="/reader2/:paperId" element={<Reader2 />} />
       <Route path="/reader2" element={<Navigate to="/library2" replace />} />

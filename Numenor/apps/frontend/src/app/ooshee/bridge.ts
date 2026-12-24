@@ -5,6 +5,11 @@
 //
 // The same channel keeps the two OO-shee panels in step: the conversation that is open, conversation changes and the
 // animation state, so the editor and the PDF window share one conversation and context (spec §2).
+//
+// OO-shee can also live in its own window (Settings → OO-shee → Appearance → "Open OO-shee in", or ⧉ in the panel):
+// openOOsheeWindow() opens or focuses it, and forwardRequest() hands it the requests that would otherwise open the
+// panel (the icon, the PDF menu, inline "Open in OO-shee"), retrying until the window, which may still be loading,
+// acknowledges.
 import type { ActivityState, AskContext } from './api';
 
 export type InsertWhere = 'cursor' | 'replace-selection' | 'below-selection' | { afterLine: number } | { replaceLines: { from: number; to: number } };
@@ -33,7 +38,9 @@ type ChannelMessage =
   | { kind: 'reply'; id: string; ok: boolean; value?: unknown; error?: string }
   | { kind: 'conversation'; id: string; from: string }
   | { kind: 'changed'; id: string; from: string }
-  | { kind: 'activity'; state: ActivityState; detail: string; from: string };
+  | { kind: 'activity'; state: ActivityState; detail: string; from: string }
+  | { kind: 'request'; id: string; request: OOsheeRequest; from: string }
+  | { kind: 'request-ack'; id: string; from: string };
 
 
 const instance = Math.random().toString(36).slice(2);
@@ -155,4 +162,48 @@ export function reportActivity(projectId: string, state: ActivityState, detail =
 export function onActivity(listener: (state: ActivityState, detail: string) => void) {
   activityListeners.add(listener);
   return () => { activityListeners.delete(listener); };
+}
+
+// ── OO-shee in its own window ──
+const oosheeWindows = new Map<string, Window>();
+
+/** Opens OO-shee's window for this project, or brings it to the front if it is already open. */
+export function openOOsheeWindow(projectId: string): Window | null {
+  const known = oosheeWindows.get(projectId);
+  if (known && !known.closed) { known.focus(); return known; }
+  const win = window.open(`/ooshee-window/${encodeURIComponent(projectId)}`, `numenor-ooshee-${projectId}`, 'popup,width=460,height=760');
+  if (win) { oosheeWindows.set(projectId, win); win.focus(); }
+  return win;
+}
+
+/** Sends a request to OO-shee's window; repeats it until the window answers (at most 15 s). */
+export function forwardRequest(projectId: string, request: OOsheeRequest) {
+  const ch = channel(projectId);
+  if (!ch) return;
+  const id = `${instance}-${Math.random().toString(36).slice(2)}`;
+  let tries = 0;
+  const send = () => ch.postMessage({ kind: 'request', id, request, from: instance } satisfies ChannelMessage);
+  const timer = window.setInterval(() => { if (++tries > 50) stop(); else send(); }, 300);
+  const onMessage = (event: MessageEvent<ChannelMessage>) => { if (event.data?.kind === 'request-ack' && event.data.id === id) stop(); };
+  const stop = () => { window.clearInterval(timer); ch.removeEventListener('message', onMessage); };
+  ch.addEventListener('message', onMessage);
+  send();
+}
+
+/** OO-shee's window receives forwarded requests (each once). Returns a function that stops it. */
+export function serveRequests(projectId: string, listener: (request: OOsheeRequest) => void) {
+  const ch = channel(projectId);
+  if (!ch) return () => {};
+  const seen = new Set<string>();
+  const onMessage = (event: MessageEvent<ChannelMessage>) => {
+    const msg = event.data;
+    if (msg?.kind !== 'request' || msg.from === instance) return;
+    ch.postMessage({ kind: 'request-ack', id: msg.id, from: instance } satisfies ChannelMessage);
+    if (seen.has(msg.id)) return;
+    seen.add(msg.id);
+    window.focus();
+    listener(msg.request);
+  };
+  ch.addEventListener('message', onMessage);
+  return () => ch.removeEventListener('message', onMessage);
 }

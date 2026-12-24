@@ -227,7 +227,8 @@ Per-computer state is in `STATE_DIR/ooshee/`: `conversations/`, `checkpoints/`, 
 |---|---|
 | `api.ts` | all calls, and the NDJSON reader |
 | `bridge.ts` | the editor bridge, served over `BroadcastChannel('numenor-ooshee:<project>')` so the PDF window can insert, open files and compile through the editor; `openOOshee` / `onOOsheeRequest`, `reportActivity` / `onActivity` |
-| `OOshee.tsx` | launcher and panel |
+| `OOshee.tsx` | launcher and panel; place `'window'` fills OO-shee's own window, and `appearance.openIn === 'window'` hands requests to it |
+| `../OOsheeWindowPage.tsx` | the `/ooshee-window/:projectId` page (remote bridge, `serveRequests`, closes with its opener) |
 | `OOsheeIcon.tsx` | canvas icon and its states |
 | `ProviderWheel.tsx` | provider logo and list |
 | `Markdown.tsx` | KaTeX and the LaTeX/BibTeX highlighter |
