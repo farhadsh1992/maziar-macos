@@ -1,6 +1,6 @@
 # OO-shee, the AI assistant
 
-Keywords: OO-shee, assistant, AI assistant, floating icon, orbit ring, sun, star, chat panel, provider, Apple Intelligence, Claude, Codex, %%fix:, %%rewrite:, %%cite:, %%math:, %%latex:, %%explain:, %%translate:, %%summarize:, %%review:, %%search:, %%compile:, %%project:, ghost text, autocomplete, RAG, retrieval, knowledge base, web search, arXiv, Crossref, BibTeX, Project is Done, review, proofreading, approve, checkpoint, undo, revert
+Keywords: OO-shee, assistant, AI assistant, floating icon, orbit ring, sun, star, chat panel, ask box, glass, options, jump to latest, provider, Apple Intelligence, Claude, Codex, %%fix:, %%rewrite:, %%cite:, %%math:, %%latex:, %%explain:, %%translate:, %%summarize:, %%review:, %%search:, %%compile:, %%project:, ghost text, autocomplete, RAG, retrieval, knowledge base, web search, arXiv, Crossref, BibTeX, Project is Done, review, proofreading, approve, checkpoint, undo, revert
 
 ## What OO-shee is
 
@@ -40,12 +40,21 @@ The icon also stays still when macOS asks to reduce motion.
 
 ## The chat panel
 
-- **Header:** drag it to move the panel. Drag the bottom-right corner to resize it. **−** minimises the panel and **⤢**
-  makes it larger.
+Clicking the icon turns it into the ask box, a frosted-glass capsule ("Ask OO-Shee"). When there is a conversation, a
+sheet of glass grows up from the box with the chat inside. Its top fades into the page. The chat is at most 60% of the
+window's height until you resize it. Your messages show as tinted bubbles on the right. OO-shee's answers are plain
+text across the full width and type in word by word; click an answer to show all of it at once. When you scroll up, a
+round **⌄** button above the box jumps back to the newest message.
+
+- **Header (the small glass bar on top):** drag it to move the panel. Drag the bottom-right corner to resize it. **−**
+  minimises the panel and **⤢** makes it larger.
 - **Conversations:** the title opens the list of past conversations (rename or delete them). **+** starts a new one.
 - **The box:** Enter sends and Shift+Enter makes a new line. While an answer is being written, Esc or the red button
-  stops it.
-- **📎:** attaches files.
+  stops it. Drop files on the box to attach them; they show as chips above it.
+- **⌄ in the box:** shows or hides the options below. A small dot on it means an option differs from the default. The
+  options also show which provider answers, and whether it is on this Mac or external (an external provider also puts
+  an orange ring around its logo).
+- **📎 Attach:** attaches files.
 - **Context:** Automatic, the selection and open file, or the whole project (agent).
 - **Mode:** Automatic, Academic writing, LaTeX expert, Mathematics, Research, Citations, Proofreader, Project reviewer,
   Compilation debugger or Project agent.

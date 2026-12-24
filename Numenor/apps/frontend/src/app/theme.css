@@ -4446,42 +4446,155 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .oo-launcher:focus-visible { outline: 2px solid var(--nm-focus); outline-offset: 3px; }
 .oo-launcher.auto-hide { opacity: .22 !important; }
 .oo-launcher.auto-hide:hover { opacity: 1 !important; }
+/* Solar assistant: the icon turns into the ask box while the panel is open. */
+.oo-launcher.open { opacity: 0 !important; transform: scale(.4); pointer-events: none; transition: opacity .2s, transform .45s cubic-bezier(.3, 1.5, .5, 1); }
 
-/* The chat panel. */
-.oo-panel {
-  position: fixed; z-index: 61; width: 420px; height: 560px; min-width: 320px; min-height: 260px; max-width: 96vw; max-height: 92vh;
-  display: flex; flex-direction: column; background: var(--nm-surface); color: var(--nm-text);
-  border: 1px solid var(--nm-line-strong); border-radius: 12px; box-shadow: var(--nm-shadow); resize: both; overflow: hidden;
-  font-size: 13.5px;
+/* ── OO-shee glass (Docs2/031-.md) ──
+   Frosted-glass ask box + one sheet of glass behind the chat. glass = 0.55: the ask box's tint is glass × 0.85 ≈ 47%,
+   the sheet's tint runs glass × 0.45 ≈ 25% → glass × 0.9 ≈ 50%. "Bar" colour = --nm-surface-2. SwiftUI shadow radii are
+   doubled into CSS blur radii. Blur 0.6 = regular material ≈ blur(24px) saturate(180%). */
+:root {
+  --oo-tint: var(--nm-surface);
+  --oo-sheet-tint: color-mix(in srgb, var(--nm-surface) 60%, #fff);
+  --oo-accent: var(--nm-gold);
+  --oo-accent-fill: var(--nm-gold);
+  --oo-on-accent: var(--nm-on-gold);
+  --oo-box-border: rgba(255, 255, 255, .6);
+  --oo-edge-a: rgba(255, 255, 255, .7);
+  --oo-edge-b: rgba(255, 255, 255, .35);
+  --oo-sheen: linear-gradient(135deg, rgba(255, 255, 255, .25), rgba(255, 255, 255, 0) 45%, rgba(255, 255, 255, .1));
+  --oo-sheet-shadow: rgba(0, 0, 0, .12);
+  --oo-bubble: color-mix(in srgb, var(--nm-gold) 18%, transparent);
+  --oo-bubble-border: rgba(255, 255, 255, .5);
+  --oo-bubble-text: var(--nm-text);
+  --oo-answer-shadow: none;
+  --oo-code-bg: rgba(0, 0, 0, .06);
+  --oo-blur: blur(24px) saturate(180%);
+  --oo-spring: cubic-bezier(.3, 1.45, .5, 1);
+  --oo-fade: linear-gradient(to bottom, transparent 0, rgba(0, 0, 0, .12) 25px, rgba(0, 0, 0, .65) 63px, #000 90px);
 }
+:root[data-theme="dark"] {
+  --oo-tint: color-mix(in srgb, var(--nm-surface-2) 60%, #0a1a2b);
+  --oo-sheet-tint: color-mix(in srgb, var(--nm-surface-2) 60%, #0a1a2b);
+  --oo-accent-fill: color-mix(in srgb, var(--nm-gold) 65%, #fff);
+  --oo-box-border: rgba(255, 255, 255, .27);
+  --oo-edge-a: rgba(255, 255, 255, .3);
+  --oo-edge-b: rgba(255, 255, 255, .12);
+  --oo-sheen: linear-gradient(135deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, 0) 45%, rgba(255, 255, 255, .04));
+  --oo-sheet-shadow: rgba(0, 0, 0, .3);
+  --oo-bubble: color-mix(in srgb, var(--nm-gold) 16%, transparent);
+  --oo-bubble-border: rgba(255, 255, 255, .2);
+  --oo-bubble-text: color-mix(in srgb, var(--nm-gold) 60%, #fff);
+  --oo-answer-shadow: 0 0 6px rgba(0, 0, 0, .55);
+  --oo-code-bg: rgba(0, 0, 0, .3);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --oo-tint: color-mix(in srgb, var(--nm-surface-2) 60%, #0a1a2b);
+    --oo-sheet-tint: color-mix(in srgb, var(--nm-surface-2) 60%, #0a1a2b);
+    --oo-accent-fill: color-mix(in srgb, var(--nm-gold) 65%, #fff);
+    --oo-box-border: rgba(255, 255, 255, .27);
+    --oo-edge-a: rgba(255, 255, 255, .3);
+    --oo-edge-b: rgba(255, 255, 255, .12);
+    --oo-sheen: linear-gradient(135deg, rgba(255, 255, 255, .08), rgba(255, 255, 255, 0) 45%, rgba(255, 255, 255, .04));
+    --oo-sheet-shadow: rgba(0, 0, 0, .3);
+    --oo-bubble: color-mix(in srgb, var(--nm-gold) 16%, transparent);
+    --oo-bubble-border: rgba(255, 255, 255, .2);
+    --oo-bubble-text: color-mix(in srgb, var(--nm-gold) 60%, #fff);
+    --oo-answer-shadow: 0 0 6px rgba(0, 0, 0, .55);
+    --oo-code-bg: rgba(0, 0, 0, .3);
+  }
+}
+/* Small frosted surfaces: the header pill, the options card, the history list, chips, the jump button. */
+.oo-glass, .oo-head, .oo-options, .oo-history, .oo-chip, .oo-jump {
+  background: color-mix(in srgb, var(--oo-tint) 47%, transparent);
+  -webkit-backdrop-filter: var(--oo-blur); backdrop-filter: var(--oo-blur);
+  border: 1px solid var(--oo-box-border);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, .12);
+}
+
+/* The panel itself is transparent: a header pill, then the sheet (or only the ask box). Its padding leaves room
+   for the shadows, which overflow: hidden (needed by the resize handle) would otherwise cut. */
+.oo-panel {
+  position: fixed; z-index: 61; width: 412px; height: min(560px, 60vh); min-width: 320px; min-height: 260px; max-width: 96vw; max-height: 92vh;
+  box-sizing: border-box; padding: 6px 16px 20px; display: flex; flex-direction: column; gap: 6px;
+  color: var(--nm-text); font-family: var(--nm-sans); font-size: 13px; resize: both; overflow: hidden;
+  animation: oo-jelly-in .6s var(--oo-spring);
+}
+.oo-panel.empty { height: auto !important; min-height: 0; resize: none; overflow: visible; }
 .oo-panel.minimised { height: auto !important; min-height: 0; resize: none; }
-.oo-panel.expanded { left: 4vw !important; top: 5vh !important; width: 92vw !important; height: 90vh !important; resize: none; }
+.oo-panel.expanded { left: 4vw !important; top: 5vh !important; width: 92vw !important; height: 90vh !important; resize: none; animation: none; }
 .oo-head {
-  display: flex; align-items: center; gap: 6px; padding: 6px 8px; border-bottom: 1px solid var(--nm-line);
-  background: var(--nm-pane); cursor: grab; user-select: none; touch-action: none;
+  display: flex; align-items: center; gap: 4px; padding: 3px 6px 3px 10px; border-radius: 999px;
+  cursor: grab; user-select: none; touch-action: none; flex: none;
 }
 .oo-panel.expanded .oo-head { cursor: default; }
+.oo-head .nm-icon-btn { border-radius: 50%; }
 .oo-title { font-family: var(--nm-serif); font-size: 15px; letter-spacing: .02em; white-space: nowrap; flex-shrink: 0; }
 .oo-conv-title {
   border: none; background: none; color: var(--nm-muted); font-size: 12.5px; cursor: pointer; max-width: 160px;
   overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
-.oo-body { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; }
-.oo-history {
-  position: absolute; z-index: 2; left: 8px; right: 8px; top: 4px; max-height: 60%; overflow-y: auto;
-  background: var(--nm-elevated); border: 1px solid var(--nm-line-strong); border-radius: 8px; box-shadow: var(--nm-shadow); padding: 6px;
+
+/* The sheet: blur + tint gradient + sheen (::before), a 1 px gradient edge (::after) and a shadow (.oo-sheet-shadow),
+   all faded in over the top 90 px so the chat melts into the page. Bottom corners 28 px, top square (it fades). */
+.oo-body { flex: 1; display: flex; flex-direction: column; min-height: 0; position: relative; isolation: isolate; border-radius: 0 0 28px 28px; }
+.oo-body.has-chat::before, .oo-body.has-chat::after, .oo-sheet-shadow {
+  content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none;
+  transform-origin: 50% 100%; animation: oo-sheet-grow .6s var(--oo-spring);
 }
-.oo-history-item { display: flex; align-items: center; gap: 4px; padding: 3px 4px; border-radius: 6px; }
+.oo-body.has-chat::before {
+  z-index: -1;
+  background: var(--oo-sheen),
+    linear-gradient(to bottom, color-mix(in srgb, var(--oo-sheet-tint) 25%, transparent), color-mix(in srgb, var(--oo-sheet-tint) 50%, transparent));
+  -webkit-backdrop-filter: var(--oo-blur); backdrop-filter: var(--oo-blur);
+  -webkit-mask-image: var(--oo-fade); mask-image: var(--oo-fade);
+}
+.oo-body.has-chat::after {
+  z-index: -1; padding: 1px; background: linear-gradient(90deg, var(--oo-edge-a), var(--oo-edge-b));
+  -webkit-mask: var(--oo-fade), linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  -webkit-mask-composite: source-in, xor;
+  mask: var(--oo-fade), linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+  mask-composite: intersect, exclude;
+}
+/* The shadow lives on a child of a larger wrapper, so the wrapper's mask can fade it in as gently as the sheet. */
+.oo-sheet-shadow {
+  z-index: -2; inset: -40px -40px -56px; border-radius: 0;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, transparent 70px, #000 190px);
+  mask-image: linear-gradient(to bottom, transparent 0, transparent 70px, #000 190px);
+}
+.oo-sheet-shadow::before {
+  content: ''; position: absolute; inset: 40px 40px 56px; border-radius: 0 0 28px 28px; box-shadow: 0 8px 36px var(--oo-sheet-shadow);
+}
+.oo-history {
+  position: absolute; z-index: 3; left: 8px; right: 8px; top: 4px; max-height: 60%; overflow-y: auto;
+  border-radius: 16px; padding: 6px;
+}
+.oo-history-item { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: 10px; }
 .oo-history-item.on { background: var(--nm-selected); }
 .oo-history-item .oo-link { flex: 1; color: var(--nm-text); }
 
-.oo-messages { flex: 1; overflow-y: auto; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
+.oo-messages {
+  flex: 1; overflow-y: auto; padding: 40px 14px 10px; display: flex; flex-direction: column; gap: 12px;
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 44px); mask-image: linear-gradient(to bottom, transparent 0, #000 44px);
+  animation: oo-fade .4s .12s both;
+}
 .oo-welcome { color: var(--nm-text); font-size: 13px; }
 .oo-welcome ul { margin: 6px 0; padding-left: 18px; color: var(--nm-muted); }
-.oo-msg.user { align-self: flex-end; max-width: 86%; background: var(--nm-chat-user-bg); color: var(--nm-chat-user-text); padding: 6px 10px; border-radius: 10px 10px 2px 10px; }
+/* Your messages: accent-tinted bubbles, a speech-tail corner bottom right, 36 px free on the left. */
+.oo-msg.user {
+  align-self: flex-end; margin-left: 36px; max-width: calc(100% - 36px); box-sizing: border-box;
+  background: var(--oo-bubble); color: var(--oo-bubble-text); border: .75px solid var(--oo-bubble-border);
+  border-radius: 18px 18px 5px 18px; padding: 9px 14px; font-size: 13px;
+  transform-origin: 100% 100%; animation: oo-pop .45s var(--oo-spring);
+}
 .oo-user-text { white-space: pre-wrap; word-break: break-word; }
 .oo-tag { font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; background: var(--nm-chip); color: var(--nm-muted); padding: 0 5px; border-radius: 4px; margin-right: 6px; }
-.oo-msg.assistant { align-self: stretch; color: var(--nm-chat-reply-text); }
+/* OO-shee's answers: no bubble, plain Markdown, full width (a soft shadow in dark mode so it reads on glass). */
+.oo-msg.assistant { align-self: stretch; color: var(--nm-chat-reply-text); font-size: 13px; text-shadow: var(--oo-answer-shadow); }
+.oo-msg.assistant .oo-code, .oo-msg.assistant .oo-proposal, .oo-msg.assistant button { text-shadow: none; }
+.oo-msg.assistant.typing .oo-markdown > :last-child::after { content: '▍'; margin-left: 1px; color: var(--oo-accent); animation: oo-blink 1s steps(2) infinite; }
+@keyframes oo-blink { 50% { opacity: 0; } }
 .oo-msg.pending .oo-stage { display: flex; align-items: center; gap: 8px; color: var(--nm-muted); font-style: italic; }
 .oo-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--nm-gold); animation: oo-pulse 1.2s ease-in-out infinite; }
 .oo-dot.searching, .oo-dot.retrieving { background: #6aa8ff; }
@@ -4513,8 +4626,9 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .oo-markdown code { font-family: var(--nm-mono); font-size: .92em; background: var(--nm-chip); padding: 0 3px; border-radius: 3px; }
 .oo-markdown a { color: var(--nm-gold-text); }
 .oo-math-block { overflow-x: auto; padding: 2px 0; }
-.oo-code { border: 1px solid var(--nm-line); border-radius: 8px; margin: .4em 0; overflow: hidden; background: var(--nm-pane); }
-.oo-code-bar { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-bottom: 1px solid var(--nm-line); background: var(--nm-surface); }
+.oo-code { border: .5px solid rgba(255, 255, 255, .12); border-radius: 10px; margin: .4em 0; overflow: hidden; background: var(--oo-code-bg); }
+.oo-code-bar { display: flex; align-items: center; gap: 4px; padding: 4px 8px; border-bottom: .5px solid rgba(255, 255, 255, .12); background: none; }
+.oo-code-bar .oo-mini { background: transparent; border-color: var(--oo-box-border); border-radius: 999px; padding: 0 9px; }
 .oo-code-lang { font-size: 11px; color: var(--nm-muted); text-transform: uppercase; letter-spacing: .05em; }
 .oo-code pre { margin: 0; padding: 8px 10px; overflow: auto; max-height: 360px; font-family: var(--nm-mono); font-size: 12px; line-height: 1.45; }
 .oo-code pre code { background: none; padding: 0; }
@@ -4545,37 +4659,98 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .oo-pill.failed, .oo-pill.stale { background: rgba(222, 41, 0, .12); color: var(--nm-error); }
 .oo-pill.pending { background: var(--nm-gold-soft); color: var(--nm-gold-text); }
 
-/* The composer. */
-.oo-composer { border-top: 1px solid var(--nm-line); padding: 8px; display: flex; flex-direction: column; gap: 6px; background: var(--nm-pane); }
-.oo-ask { display: flex; align-items: flex-end; gap: 6px; }
-.oo-input-wrap { position: relative; flex: 1; }
-.oo-input-wrap textarea {
-  width: 100%; resize: none; min-height: 40px; max-height: 180px; box-sizing: border-box; border: 1px solid var(--nm-line-strong);
-  border-radius: 8px; padding: 7px 9px; background: var(--nm-elevated); color: var(--nm-text); font: inherit; field-sizing: content;
+/* The composer: chips, the ask box (capsule: 26 px radius at its 52 px minimum height), the options card. */
+.oo-composer { position: relative; padding: 0 8px 8px; display: flex; flex-direction: column; gap: 6px; flex: none; }
+.oo-panel.empty .oo-composer { padding: 0; }
+.oo-ask {
+  display: flex; align-items: flex-end; gap: 2px; padding: 6px; min-height: 52px; box-sizing: border-box; border-radius: 26px;
+  background: color-mix(in srgb, var(--oo-tint) 47%, transparent);
+  -webkit-backdrop-filter: var(--oo-blur); backdrop-filter: var(--oo-blur);
+  border: 1px solid var(--oo-box-border); box-shadow: 0 5px 28px rgba(0, 0, 0, .22);
+  transition: border-color .2s, box-shadow .3s;
 }
-.oo-input-wrap textarea:focus { outline: none; border-color: var(--nm-gold-line); box-shadow: 0 0 0 2px var(--nm-gold-soft); }
+.oo-ask:focus-within, .oo-ask.drag-over { border-color: color-mix(in srgb, var(--oo-accent) 90%, transparent); }
+.oo-input-wrap { position: relative; flex: 1; min-width: 0; align-self: center; }
+.oo-input-wrap textarea {
+  display: block; width: 100%; resize: none; min-height: 24px; max-height: 180px; box-sizing: border-box; border: none; outline: none;
+  padding: 8px 8px; background: transparent; color: var(--nm-text); font: 14px/1.4 var(--nm-sans); field-sizing: content;
+}
+.oo-input-wrap textarea:focus { outline: none; box-shadow: none; }
+.oo-input-wrap textarea::placeholder { color: var(--nm-muted); }
 .oo-ghost {
-  position: absolute; left: 10px; right: 10px; top: 8px; pointer-events: none; color: var(--nm-muted); opacity: .7;
-  white-space: pre-wrap; overflow: hidden; font: inherit;
+  position: absolute; left: 8px; right: 8px; top: 8px; pointer-events: none; color: var(--nm-muted); opacity: .7;
+  white-space: pre-wrap; overflow: hidden; font: 14px/1.4 var(--nm-sans);
 }
 .oo-ghost span { visibility: hidden; }
 .oo-ghost kbd { margin-left: 6px; font-size: 10px; border: 1px solid var(--nm-line); border-radius: 3px; padding: 0 3px; }
-.oo-send { width: 34px; height: 34px; padding: 0; border-radius: 50%; font-size: 16px; }
-.oo-send.stop { background: var(--nm-error); color: #fff; border-color: transparent; }
+/* Round buttons: 40 px accent circles with a bold 15 px symbol. */
+.oo-round {
+  flex: none; width: 40px; height: 40px; padding: 0; border: none; border-radius: 50%; display: grid; place-items: center; cursor: pointer;
+  background: var(--oo-accent-fill); color: var(--oo-on-accent); transition: transform .35s var(--oo-spring), opacity .2s;
+}
+.oo-round:hover:not(:disabled) { transform: scale(1.07); }
+.oo-round:active:not(:disabled) { transform: scale(.9); }
+.oo-round:disabled { opacity: .45; cursor: default; }
+.oo-round:focus-visible { outline: 2px solid var(--nm-focus); outline-offset: 2px; }
+.oo-send.stop { background: var(--nm-error); color: #fff; }
+.oo-chevron {
+  position: relative; flex: none; width: 26px; height: 40px; padding: 0; border: none; border-radius: 13px; background: none;
+  color: var(--nm-muted); display: grid; place-items: center; cursor: pointer;
+}
+.oo-chevron:hover { background: var(--nm-hover); color: var(--nm-text); }
+.oo-chevron svg { transition: transform .35s var(--oo-spring); }
+.oo-chevron.on svg { transform: rotate(180deg); }
+.oo-chevron.changed::after { content: ''; position: absolute; top: 8px; right: 5px; width: 5px; height: 5px; border-radius: 50%; background: var(--oo-accent); }
+.oo-options { border-radius: 18px; padding: 8px 10px; display: flex; flex-direction: column; gap: 6px; transform-origin: 50% 0; animation: oo-pop .4s var(--oo-spring); }
 .oo-provider-caption { font-size: 11.5px; color: var(--nm-muted); padding-left: 2px; }
 .oo-toolbar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; }
-.oo-toolbar select { font-size: 12px; max-width: 170px; background: var(--nm-elevated); color: var(--nm-text); border: 1px solid var(--nm-line); border-radius: 6px; padding: 1px 4px; }
-.oo-toggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; border: 1px solid var(--nm-line); border-radius: 6px; padding: 1px 6px; cursor: pointer; }
+.oo-toolbar select { font-size: 12px; max-width: 170px; background: var(--nm-elevated); color: var(--nm-text); border: 1px solid var(--nm-line); border-radius: 999px; padding: 1px 6px; }
+.oo-toolbar .oo-mini { border-radius: 999px; }
+.oo-toggle { display: inline-flex; align-items: center; gap: 3px; font-size: 12px; border: 1px solid var(--nm-line); border-radius: 999px; padding: 1px 8px; cursor: pointer; }
 .oo-toggle input { margin: 0; }
 .oo-toggle.on { border-color: var(--nm-gold-line); background: var(--nm-gold-soft); }
-.oo-chips { display: flex; gap: 4px; flex-wrap: wrap; }
-.oo-chip { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; background: var(--nm-chip); border-radius: 6px; padding: 2px 6px; max-width: 100%; }
-.oo-chip img { width: 18px; height: 18px; object-fit: cover; border-radius: 3px; }
+/* Attachment chips: capsules above the ask box. */
+.oo-chips { display: flex; gap: 5px; flex-wrap: wrap; padding: 0 4px; }
+.oo-chip {
+  display: inline-flex; align-items: center; gap: 5px; font-size: 11.5px; border-radius: 999px; padding: 5px 9px; max-width: 100%;
+  border: .75px solid color-mix(in srgb, var(--oo-accent) 60%, transparent); box-shadow: none; animation: oo-pop .35s var(--oo-spring);
+}
+.oo-chip img { width: 16px; height: 16px; object-fit: cover; border-radius: 50%; }
+.oo-chip-x { border: none; background: none; padding: 0 0 0 2px; color: var(--nm-muted); cursor: pointer; font-size: 10px; line-height: 1; }
+.oo-chip-x:hover { color: var(--nm-text); }
+/* Jump to the latest message: a 26 px glass circle just above the ask box. */
+.oo-jump {
+  position: absolute; z-index: 2; left: 50%; top: -34px; width: 26px; height: 26px; margin-left: -13px; padding: 0; border-radius: 50%;
+  display: grid; place-items: center; color: var(--nm-text); cursor: pointer; animation: oo-pop .35s var(--oo-spring);
+}
+
+/* Springy, slightly jelly-like motion. */
+@keyframes oo-jelly-in {
+  0% { opacity: 0; transform: scale(.5, .4); }
+  55% { opacity: 1; transform: scale(1.04, .97); }
+  75% { transform: scale(.985, 1.02); }
+  100% { transform: none; }
+}
+@keyframes oo-sheet-grow {
+  0% { opacity: 0; transform: scaleY(.2); }
+  60% { opacity: 1; transform: scaleY(1.03); }
+  80% { transform: scaleY(.99); }
+  100% { transform: none; }
+}
+@keyframes oo-pop { 0% { opacity: 0; transform: scale(.85); } 60% { opacity: 1; transform: scale(1.03); } 100% { transform: none; } }
+@keyframes oo-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .oo-panel, .oo-body.has-chat::before, .oo-body.has-chat::after, .oo-sheet-shadow, .oo-messages, .oo-msg.user, .oo-options, .oo-chip, .oo-jump { animation: none; }
+}
 
 /* The provider wheel. */
 .oo-wheel { position: relative; }
-.oo-wheel-face { width: 36px; height: 36px; border-radius: 50%; border: 1px solid var(--nm-line-strong); background: var(--nm-elevated); padding: 0; display: grid; place-items: center; cursor: pointer; overflow: hidden; }
-.oo-wheel-face:hover:not(:disabled) { border-color: var(--nm-gold-line); }
+.oo-wheel-face {
+  width: 40px; height: 40px; border-radius: 50%; border: none; background: var(--oo-accent-fill); padding: 0; display: grid; place-items: center;
+  cursor: pointer; overflow: hidden; transition: transform .35s var(--oo-spring);
+}
+.oo-wheel-face:hover:not(:disabled) { transform: scale(1.07); }
+.oo-wheel-wrap.external .oo-wheel-face { box-shadow: 0 0 0 2px var(--nm-warning); }
 .oo-wheel-logo { display: inline-flex; }
 .oo-wheel-logo.from-down { animation: oo-wheel-down .28s ease-out; }
 .oo-wheel-logo.from-up { animation: oo-wheel-up .28s ease-out; }
@@ -4584,8 +4759,8 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 .oo-badge { display: inline-grid; place-items: center; border-radius: 50%; font-weight: 700; font-family: var(--nm-sans); letter-spacing: -.02em; flex: none; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
 .oo-badge-auto { width: 26px; height: 26px; background: var(--nm-chip); color: var(--nm-text); font-size: 12px; }
 .oo-wheel-menu {
-  position: absolute; bottom: 44px; left: 0; z-index: 5; width: 300px; max-height: 360px; overflow-y: auto;
-  background: var(--nm-elevated); border: 1px solid var(--nm-line-strong); border-radius: 10px; box-shadow: var(--nm-shadow); padding: 4px;
+  position: absolute; bottom: 50px; left: -6px; z-index: 5; width: 300px; max-height: 360px; overflow-y: auto;
+  background: var(--nm-elevated); border: 1px solid var(--nm-line-strong); border-radius: 16px; box-shadow: var(--nm-shadow); padding: 4px;
 }
 .oo-wheel-item { display: flex; align-items: center; gap: 8px; width: 100%; border: none; background: none; text-align: left; padding: 5px 6px; border-radius: 6px; cursor: pointer; color: var(--nm-text); }
 .oo-wheel-item:hover:not(:disabled) { background: var(--nm-hover); }

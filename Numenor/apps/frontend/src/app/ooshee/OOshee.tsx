@@ -7,6 +7,11 @@
 // used, a note of what was sent to an external provider, and Allow / Deny when the agent needs approval.
 //
 // Settings → OO-shee (OOsheeSettings.tsx) controls the icon, the providers and everything OO-shee may do.
+//
+// Look (Docs2/031): clicking the launcher turns it into a frosted-glass capsule, the ask box. Once there is a
+// conversation, one sheet of glass grows up from the capsule with the chat inside; its top fades into the page.
+// Your messages are accent-tinted bubbles, answers are plain Markdown that types in word by word. Mode, context,
+// reasoning, RAG, Web and attachments sit behind the capsule's down-chevron. Styles: theme.css, "OO-shee glass".
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import OOsheeIcon, { type IconColours, type IconStyle } from './OOsheeIcon';
 import Markdown from './Markdown';
@@ -41,6 +46,12 @@ function saveGeometry(place: string, value: Geometry) {
     localStorage.setItem(GEOMETRY_KEY, JSON.stringify(all));
   } catch { /* ignore */ }
 }
+
+/** Default height of the chat sheet: 560 px, at most 60% of the page. */
+const defaultHeight = () => Math.min(560, Math.round(window.innerHeight * 0.6));
+/** Answers type in at about 9 words a second. */
+const WORDS_PER_SECOND = 9;
+const reducedMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
 type Pending = { id: string; question: string; stage: string; detail: string; controller: AbortController };
 
@@ -80,6 +91,12 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
   const [pdfContext, setPdfContext] = useState<AskContext['pdfSelection']>(null);
   const [hasSelection, setHasSelection] = useState(false);
   const [suggestion, setSuggestion] = useState('');
+  const [showOptions, setShowOptions] = useState(false);
+  const [dragOver, setDragOver] = useState(false);
+  const [atBottom, setAtBottom] = useState(true);
+  const [typingId, setTypingId] = useState('');
+  /** Message ids from before a request: the first new answer after it types in. */
+  const typeFrom = useRef<Set<string> | null>(null);
   const listRef = useRef<HTMLDivElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const fileRef = useRef<HTMLInputElement | null>(null);
@@ -185,6 +202,31 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     if (list) list.scrollTop = list.scrollHeight;
   }, [conversation?.messages.length, pending?.detail, open]);
 
+  // The answer that arrived for this panel's own request types in. Decided during the render that first shows it,
+  // so it never flashes in full first.
+  if (typeFrom.current && conversation) {
+    const before = typeFrom.current;
+    const fresh = [...conversation.messages].reverse().find((m) => m.role === 'assistant' && !before.has(m.id) && !m.id.startsWith('local-'));
+    if (fresh) {
+      typeFrom.current = null;
+      if (!reducedMotion() && typingId !== fresh.id) setTypingId(fresh.id);
+    }
+  }
+
+  const onListScroll = () => {
+    const list = listRef.current;
+    if (list) setAtBottom(list.scrollHeight - list.scrollTop - list.clientHeight < 32);
+  };
+  const jumpToLatest = () => {
+    const list = listRef.current;
+    if (list) list.scrollTo({ top: list.scrollHeight, behavior: reducedMotion() ? 'auto' : 'smooth' });
+  };
+  /** While an answer types in, keep the newest line in view unless the author scrolled up. */
+  const followTyping = useCallback(() => {
+    const list = listRef.current;
+    if (list && list.scrollHeight - list.scrollTop - list.clientHeight < 80) list.scrollTop = list.scrollHeight;
+  }, []);
+
   // Whether the editor has a selection (for the Replace buttons), checked when the panel is shown.
   useEffect(() => {
     if (!open || !bridge) return;
@@ -216,6 +258,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     rememberInstruction(question);
     const controller = new AbortController();
     const id = Math.random().toString(36).slice(2);
+    typeFrom.current = new Set((conversationRef.current?.messages || []).map((m) => m.id));
     setPending({ id, question, stage: 'thinking', detail: 'Understanding the request', controller });
     showActivity('thinking');
     try {
@@ -246,6 +289,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
       else showActivity('done');
       await handleActions(result);
     } catch (err) {
+      typeFrom.current = null;
       const message = err instanceof Error ? err.message : String(err);
       if (controller.signal.aborted) {
         setError('Stopped.');
@@ -280,6 +324,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     if (!runId || pendingRef.current) return;
     const controller = new AbortController();
     const id = Math.random().toString(36).slice(2);
+    typeFrom.current = new Set((conversationRef.current?.messages || []).map((m) => m.id));
     setPending({ id, question: '', stage: 'thinking', detail: decision === 'deny' ? 'Continuing without it' : 'Continuing', controller });
     showActivity('thinking');
     try {
@@ -291,6 +336,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
       showActivity(result.status === 'approval' ? 'approval' : 'done');
       await handleActions(result);
     } catch (err) {
+      typeFrom.current = null;
       setError(err instanceof Error ? err.message : String(err));
       showActivity('error');
     } finally { setPending(null); }
@@ -403,6 +449,9 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
   };
 
   // ── Dragging and resizing ──
+  // With no conversation only the capsule shows (no sheet). It sits where the bottom of the sheet will be, so the
+  // saved geometry stays the sheet's: dragging the capsule moves that rectangle by its bottom edge.
+  const empty = !expanded && !minimised && !review && !showHistory && !error && !pending && !(conversation?.messages.length);
   const panelRef = useRef<HTMLDivElement | null>(null);
   const drag = useRef<{ dx: number; dy: number } | null>(null);
   const onDragStart = (event: ReactPointerEvent<HTMLDivElement>) => {
@@ -414,10 +463,13 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
   };
   const onDragMove = (event: ReactPointerEvent<HTMLDivElement>) => {
     if (!drag.current || !panelRef.current) return;
-    const box = panelRef.current.getBoundingClientRect();
+    const box = { width: panelRef.current.offsetWidth, height: panelRef.current.offsetHeight };
     const x = Math.max(0, Math.min(window.innerWidth - 120, event.clientX - drag.current.dx));
     const y = Math.max(0, Math.min(window.innerHeight - 40, event.clientY - drag.current.dy));
-    setGeometry({ x, y, w: box.width, h: box.height });
+    if (empty) {
+      const h = geometry?.h ?? defaultHeight();
+      setGeometry({ x, y: y + box.height - h, w: geometry?.w ?? box.width, h });
+    } else setGeometry({ x, y, w: box.width, h: box.height });
   };
   const onDragEnd = () => {
     if (drag.current && geometry) saveGeometry(place, geometry);
@@ -426,9 +478,10 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
   // The panel's own size after the author resizes it (CSS resize handle).
   useEffect(() => {
     const panel = panelRef.current;
-    if (!panel || expanded || minimised) return;
+    if (!panel || expanded || minimised || empty) return;
     const observer = new ResizeObserver(() => {
-      const box = panel.getBoundingClientRect();
+      // offset* ignore the opening animation's scale; getBoundingClientRect would save a shrunken panel.
+      const box = { left: panel.offsetLeft, top: panel.offsetTop, width: panel.offsetWidth, height: panel.offsetHeight };
       if (!box.width || !box.height) return;
       setGeometry((current) => {
         const next = { x: current?.x ?? box.left, y: current?.y ?? box.top, w: box.width, h: box.height };
@@ -439,7 +492,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     });
     observer.observe(panel);
     return () => observer.disconnect();
-  }, [open, expanded, minimised, place]);
+  }, [open, expanded, minimised, empty, place]);
 
   const caption = providers ? providerCaption(providers.providers, providers.active, providers.resolved) : { name: '…', model: '' };
   const insertCode = async (code: string, where: 'cursor' | 'replace-selection') => {
@@ -462,23 +515,36 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     [position.includes('top') ? 'top' : 'bottom']: place === 'pdf' ? 16 : 34,
     [position.includes('left') ? 'left' : 'right']: 18
   };
-  const panelStyle: React.CSSProperties = expanded ? {} : geometry
-    ? { left: geometry.x, top: geometry.y, width: geometry.w, height: minimised ? undefined : geometry.h }
-    : { [position.includes('top') ? 'top' : 'bottom']: (place === 'pdf' ? 16 : 34) + appearance.size + 10, [position.includes('left') ? 'left' : 'right']: 18 };
+  const corner = `${position.includes('top') ? 'top' : 'bottom'} ${position.includes('left') ? 'left' : 'right'}`;
+  // A saved place is kept inside the window (it may have been saved in a larger one).
+  const fit = geometry && {
+    ...geometry,
+    x: Math.max(0, Math.min(geometry.x, window.innerWidth - Math.min(geometry.w, window.innerWidth))),
+    y: Math.max(0, Math.min(geometry.y, window.innerHeight - Math.min(geometry.h, window.innerHeight)))
+  };
+  const panelStyle: React.CSSProperties = expanded ? {} : fit
+    ? (empty
+      ? { left: fit.x, bottom: Math.max(0, window.innerHeight - (fit.y + fit.h)), width: fit.w }
+      : { left: fit.x, top: fit.y, width: fit.w, height: minimised ? undefined : fit.h })
+    : { [position.includes('top') ? 'top' : 'bottom']: place === 'pdf' ? 16 : 34, [position.includes('left') ? 'left' : 'right']: 18 };
+  if (!expanded) panelStyle.transformOrigin = corner;
 
   const messages = conversation?.messages || [];
+  const current = providers?.providers.find((item) => item.id === (activeProvider || providers.resolved));
+  const optionsChanged = mode !== 'auto' || scope !== 'auto' || reasoning !== 'standard' || web || (settings?.rag?.enabled !== false && !rag);
 
   return (
     <>
       <button type="button" className={`oo-launcher${appearance.autoHide && !open && activity === 'idle' ? ' auto-hide' : ''}${open ? ' open' : ''}`}
-        style={launcherStyle} onClick={() => { setOpen((value) => !value); setMinimised(false); }}
+        style={launcherStyle} tabIndex={open ? -1 : undefined}
+        onClick={() => { setOpen((value) => !value); setMinimised(false); window.setTimeout(() => inputRef.current?.focus(), 60); }}
         title={`OO-shee${activity !== 'idle' ? ` — ${activity}` : ''}`} aria-label="OO-shee assistant" aria-expanded={open}>
         <OOsheeIcon style={appearance.style as IconStyle} size={appearance.size} speed={appearance.speed} glow={appearance.glow}
           animations={appearance.animations} colours={appearance.colours as IconColours} state={pending ? stateForStage(pending.stage) : activity} />
       </button>
 
       {open && (
-        <div ref={panelRef} className={`oo-panel${expanded ? ' expanded' : ''}${minimised ? ' minimised' : ''}`} style={panelStyle} role="dialog" aria-label="OO-shee">
+        <div ref={panelRef} className={`oo-panel${expanded ? ' expanded' : ''}${minimised ? ' minimised' : ''}${empty ? ' empty' : ''}`} style={panelStyle} role="dialog" aria-label="OO-shee">
           <div className="oo-head" onPointerDown={expanded ? undefined : onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd}>
             <OOsheeIcon style={appearance.style as IconStyle} size={22} speed={appearance.speed} glow={appearance.glow} animations={appearance.animations}
               colours={appearance.colours as IconColours} state={pending ? stateForStage(pending.stage) : activity} />
@@ -496,7 +562,8 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
           </div>
 
           {!minimised && (
-            <div className="oo-body">
+            <div className={`oo-body${empty ? '' : ' has-chat'}`}>
+              {!empty && <span className="oo-sheet-shadow" aria-hidden="true" />}
               {showHistory && (
                 <div className="oo-history">
                   {!history.length && <div className="muted">No conversations yet.</div>}
@@ -526,8 +593,8 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
               {review ? (
                 <ReviewReport projectId={projectId} bridge={bridge} provider={activeProvider} reportId={review.reportId} autoStart={review.autoStart}
                   onClose={() => setReview(null)} onActivity={(state, detail) => showActivity(state, detail)} />
-              ) : (
-                <div className="oo-messages" ref={listRef}>
+              ) : empty ? null : (
+                <div className="oo-messages" ref={listRef} onScroll={onListScroll}>
                   {!messages.length && !pending && (
                     <div className="oo-welcome">
                       <p><b>Ask OO-shee about this project.</b> It reads the open file, your selection and — when needed — the rest of the project, the bibliography, the PDF and the LaTeX documentation.</p>
@@ -542,6 +609,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
                   )}
                   {messages.map((message) => (
                     <MessageView key={message.id} message={message} projectId={projectId} bridge={bridge} codeActions={codeActions}
+                      typing={message.id === typingId} onTyped={() => setTypingId('')} onTypeProgress={followTyping}
                       proposalStates={proposalStates} onProposalState={setProposalState(message.id)}
                       onApproval={(decision) => decideApproval(message, decision)} busy={Boolean(pending)} />
                   ))}
@@ -557,60 +625,80 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
 
               {!review && (
                 <div className="oo-composer">
-                  {pdfContext && (
-                    <div className="oo-chip">PDF p. {pdfContext.page}: “{pdfContext.text.slice(0, 60)}{pdfContext.text.length > 60 ? '…' : ''}”
-                      <button type="button" className="oo-mini" onClick={() => setPdfContext(null)} aria-label="Remove">✕</button></div>
+                  {!empty && !atBottom && (
+                    <button type="button" className="oo-jump" onClick={jumpToLatest} title="Jump to the latest message" aria-label="Jump to the latest message">
+                      <Chevron />
+                    </button>
                   )}
-                  {attachments.length > 0 && (
+                  {(pdfContext || attachments.length > 0) && (
                     <div className="oo-chips">
+                      {pdfContext && (
+                        <span className="oo-chip">PDF p. {pdfContext.page}: “{pdfContext.text.slice(0, 60)}{pdfContext.text.length > 60 ? '…' : ''}”
+                          <button type="button" className="oo-chip-x" onClick={() => setPdfContext(null)} aria-label="Remove">✕</button></span>
+                      )}
                       {attachments.map((item) => (
                         <span key={item.id} className="oo-chip">
                           {item.thumb ? <img src={item.thumb} alt="" /> : '📎'} {item.name}
-                          <button type="button" className="oo-mini" onClick={() => setAttachments((current) => current.filter((a) => a.id !== item.id))} aria-label={`Remove ${item.name}`}>✕</button>
+                          <button type="button" className="oo-chip-x" onClick={() => setAttachments((list) => list.filter((a) => a.id !== item.id))} aria-label={`Remove ${item.name}`}>✕</button>
                         </span>
                       ))}
                     </div>
                   )}
-                  <div className="oo-ask">
-                    <div className="oo-wheel-wrap">
+                  <div className={`oo-ask${dragOver ? ' drag-over' : ''}`}
+                    onDragEnter={(event) => { if (event.dataTransfer.types.includes('Files')) setDragOver(true); }}
+                    onDragOver={(event) => { event.preventDefault(); }}
+                    onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDragOver(false); }}
+                    onDrop={(event) => { event.preventDefault(); setDragOver(false); void addFiles(event.dataTransfer.files); }}>
+                    <div className={`oo-wheel-wrap${current?.external ? ' external' : ''}`}>
                       <ProviderWheel providers={providers?.providers || []} active={providers?.active || 'auto'} resolved={providers?.resolved || ''}
                         onChange={(id) => { void switchProvider(id); }} disabled={Boolean(pending)} />
                     </div>
                     <div className="oo-input-wrap">
-                      <textarea ref={inputRef} value={input} rows={2} placeholder="Ask OO-shee…  (Enter sends, Shift+Enter: new line)"
-                        onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown}
-                        onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); void addFiles(event.dataTransfer.files); }} />
+                      <textarea ref={inputRef} value={input} rows={1} placeholder="Ask OO-Shee" title="Enter sends, Shift+Enter starts a new line"
+                        aria-label="Ask OO-shee" onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} />
                       {suggestion && <div className="oo-ghost" aria-hidden="true"><span>{input}</span>{suggestion}<kbd>Tab</kbd></div>}
                     </div>
+                    <button type="button" className={`oo-chevron${showOptions ? ' on' : ''}${optionsChanged ? ' changed' : ''}`} onClick={() => setShowOptions((value) => !value)}
+                      title={showOptions ? 'Hide the options' : 'Options: mode, context, reasoning, RAG, Web, attachments'} aria-expanded={showOptions} aria-label="Options">
+                      <Chevron />
+                    </button>
                     {pending ? (
-                      <button type="button" className="btn oo-send stop" onClick={() => pending.controller.abort()} title="Stop (Esc)">■</button>
+                      <button type="button" className="oo-round oo-send stop" onClick={() => pending.controller.abort()} title="Stop (Esc)" aria-label="Stop">
+                        <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true"><rect x="3" y="3" width="10" height="10" rx="2" fill="currentColor" /></svg>
+                      </button>
                     ) : (
-                      <button type="button" className="btn nm-primary oo-send" onClick={() => ask(input)} disabled={!input.trim() && !attachments.length} title="Send (Enter)">↑</button>
+                      <button type="button" className="oo-round oo-send" onClick={() => ask(input)} disabled={!input.trim() && !attachments.length} title="Send (Enter)" aria-label="Send">
+                        <svg viewBox="0 0 16 16" width="15" height="15" aria-hidden="true"><path d="M8 13V3.5M3.5 7.5 8 3l4.5 4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>
+                      </button>
                     )}
                   </div>
-                  <div className="oo-provider-caption"><b>{caption.name}</b>{caption.model ? ` · ${caption.model}` : ''}
-                    {providers?.providers.find((item) => item.id === (activeProvider || providers.resolved))?.external ? <span className="oo-ext" title="Requests go to this provider over the internet"> · external</span> : <span className="oo-local"> · on this Mac</span>}
-                  </div>
-                  <div className="oo-toolbar">
-                    <button type="button" className="oo-mini" onClick={() => fileRef.current?.click()} title="Attach files (pictures, PDFs, tables, text)">📎</button>
-                    <input ref={fileRef} type="file" multiple accept={ATTACH_ACCEPT} hidden onChange={(event) => { void addFiles(event.target.files); event.target.value = ''; }} />
-                    <select value={scope} onChange={(event) => setScope(event.target.value)} aria-label="Project context">
-                      {SCOPES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-                    </select>
-                    <select value={mode} onChange={(event) => setMode(event.target.value)} aria-label="Mode">
-                      {MODES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
-                    </select>
-                    <select value={reasoning} onChange={(event) => setReasoning(event.target.value)} aria-label="Reasoning">
-                      <option value="fast">Fast</option><option value="standard">Standard</option><option value="deep">Deep reasoning</option>
-                    </select>
-                    <label className={`oo-toggle${rag ? ' on' : ''}`} title="Adaptive RAG: search the project, bibliography, PDF and LaTeX documentation when it helps">
-                      <input type="checkbox" checked={rag} disabled={settings?.rag?.enabled === false} onChange={(event) => setRag(event.target.checked)} /> RAG
-                    </label>
-                    <label className={`oo-toggle${web ? ' on' : ''}`}
-                      title={settings?.web?.enabled ? 'Search the web for this question' : 'Web search is off — set it up in Settings → OO-shee → Web Search'}>
-                      <input type="checkbox" checked={web} disabled={!settings?.web?.enabled || settings?.privacy?.localOnly} onChange={(event) => setWeb(event.target.checked)} /> Web
-                    </label>
-                  </div>
+                  {showOptions && (
+                    <div className="oo-options">
+                      <div className="oo-toolbar">
+                        <button type="button" className="oo-mini" onClick={() => fileRef.current?.click()} title="Attach files (pictures, PDFs, tables, text)">📎 Attach</button>
+                        <select value={scope} onChange={(event) => setScope(event.target.value)} aria-label="Project context">
+                          {SCOPES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                        </select>
+                        <select value={mode} onChange={(event) => setMode(event.target.value)} aria-label="Mode">
+                          {MODES.map(([value, name]) => <option key={value} value={value}>{name}</option>)}
+                        </select>
+                        <select value={reasoning} onChange={(event) => setReasoning(event.target.value)} aria-label="Reasoning">
+                          <option value="fast">Fast</option><option value="standard">Standard</option><option value="deep">Deep reasoning</option>
+                        </select>
+                        <label className={`oo-toggle${rag ? ' on' : ''}`} title="Adaptive RAG: search the project, bibliography, PDF and LaTeX documentation when it helps">
+                          <input type="checkbox" checked={rag} disabled={settings?.rag?.enabled === false} onChange={(event) => setRag(event.target.checked)} /> RAG
+                        </label>
+                        <label className={`oo-toggle${web ? ' on' : ''}`}
+                          title={settings?.web?.enabled ? 'Search the web for this question' : 'Web search is off — set it up in Settings → OO-shee → Web Search'}>
+                          <input type="checkbox" checked={web} disabled={!settings?.web?.enabled || settings?.privacy?.localOnly} onChange={(event) => setWeb(event.target.checked)} /> Web
+                        </label>
+                      </div>
+                      <div className="oo-provider-caption"><b>{caption.name}</b>{caption.model ? ` · ${caption.model}` : ''}
+                        {current?.external ? <span className="oo-ext" title="Requests go to this provider over the internet"> · external</span> : <span className="oo-local"> · on this Mac</span>}
+                      </div>
+                    </div>
+                  )}
+                  <input ref={fileRef} type="file" multiple accept={ATTACH_ACCEPT} hidden onChange={(event) => { void addFiles(event.target.files); event.target.value = ''; }} />
                 </div>
               )}
             </div>
@@ -622,16 +710,46 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
 }
 
 // ── One message ──
+function Chevron() {
+  return <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true"><path d="M3.5 6 8 10.5 12.5 6" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" /></svg>;
+}
+
+/** Reveals an answer word by word (about 9 a second); a click shows the rest at once. */
+function useTypewriter(text: string, active: boolean, onDone: () => void, onProgress: () => void) {
+  const parts = useMemo(() => text.split(/(\s+)/), [text]);
+  const [shown, setShown] = useState(active ? 0 : parts.length);
+  const done = useRef(onDone); done.current = onDone;
+  const progress = useRef(onProgress); progress.current = onProgress;
+  useEffect(() => {
+    if (!active) { setShown(parts.length); return; }
+    setShown(0);
+    const timer = window.setInterval(() => {
+      setShown((count) => {
+        // One word plus the space after it per tick.
+        const next = Math.min(parts.length, count + 2);
+        if (next >= parts.length) { window.clearInterval(timer); window.setTimeout(() => done.current(), 0); }
+        return next;
+      });
+    }, 1000 / WORDS_PER_SECOND);
+    return () => window.clearInterval(timer);
+  }, [active, parts]);
+  useEffect(() => { if (active) progress.current(); }, [shown, active]);
+  const finish = () => { setShown(parts.length); done.current(); };
+  return { text: shown >= parts.length ? text : parts.slice(0, shown).join(''), typing: active && shown < parts.length, finish };
+}
+
 type MessageProps = {
   message: Message; projectId: string; bridge: EditorBridge | null; busy: boolean;
+  typing?: boolean; onTyped?: () => void; onTypeProgress?: () => void;
   codeActions?: { onInsert: (code: string) => void; onReplace: (code: string) => void; canReplace: boolean };
   proposalStates: Record<string, ProposalState>;
   onProposalState: (id: string, state: ProposalState) => void;
   onApproval: (decision: 'allow' | 'allow-all' | 'deny') => void;
 };
 
-function MessageView({ message, projectId, bridge, codeActions, proposalStates, onProposalState, onApproval, busy }: MessageProps) {
+function MessageView({ message, projectId, bridge, codeActions, proposalStates, onProposalState, onApproval, busy, typing = false, onTyped, onTypeProgress }: MessageProps) {
   const meta = message.meta || {};
+  const typed = useTypewriter(message.role === 'assistant' ? message.content : '', typing, onTyped || (() => {}), onTypeProgress || (() => {}));
   if (message.role === 'user') {
     return (
       <div className="oo-msg user">
@@ -645,8 +763,10 @@ function MessageView({ message, projectId, bridge, codeActions, proposalStates, 
   const sources = meta.sources || [];
   const waiting = meta.status === 'approval';
   return (
-    <div className="oo-msg assistant">
-      <Markdown text={message.content} actions={codeActions} />
+    <div className={`oo-msg assistant${typed.typing ? ' typing' : ''}`} onClick={typed.typing ? typed.finish : undefined}
+      title={typed.typing ? 'Click to show the whole answer' : undefined}>
+      <Markdown text={typed.text} actions={codeActions} />
+      {!typed.typing && <>
       {meta.warnings?.length ? <div className="oo-warnings">{meta.warnings.map((warning, index) => <div key={index} className="oo-warn">⚠ {warning}</div>)}</div> : null}
       {waiting && meta.approval && (
         <div className="oo-approval">
@@ -706,6 +826,7 @@ function MessageView({ message, projectId, bridge, codeActions, proposalStates, 
         {meta.mode && <span> · {meta.mode}</span>}
         {meta.disclosure && <span className="oo-ext" title={`Sent: ${meta.disclosure.sent.join(', ')}`}> · sent to {meta.disclosure.to}: {meta.disclosure.sent.join(', ')}</span>}
       </div>
+      </>}
     </div>
   );
 }
