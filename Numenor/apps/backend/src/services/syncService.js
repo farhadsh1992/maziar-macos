@@ -19,7 +19,7 @@ const FILE = () => path.join(STATE_DIR, 'sync-targets.json');
 const MANIFEST_DIR = () => path.join(STATE_DIR, 'sync-manifests');
 const DEBOUNCE_MS = Number(process.env.NUMENOR_SYNC_DEBOUNCE_MS || 4000);
 // Numenor's own bookkeeping stays out of the copies.
-const SKIP = new Set(['.compile', '.numenor-history', 'project.json', '.DS_Store', '.git', 'node_modules']);
+const SKIP = new Set(['.compile', '.numenor-history', '.numenor-trash', 'project.json', '.DS_Store', '.git', 'node_modules']);
 
 let cache = null;
 async function load() {

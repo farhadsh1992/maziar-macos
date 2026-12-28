@@ -7,7 +7,7 @@ Keywords: settings, preferences, theme, dark mode, light, colour style, green, b
 Open **Settings** in the editor's top bar. The tabs are:
 
 - **General** — colour style, where this project is saved (Show in Finder, Copy path, check the folder again)
-  and the interface language.
+  the interface language and the lock password (owner only; see Projects and folders → Lock files and folders).
 - **Editor & LaTeX** — editor appearance (font, size, colour, bold), PDF dimming, automatic labels, and the LaTeX
   highlighting / folding / preview / Outline switches.
 - **Comments** — the inline chat commands and the comment heading rules.

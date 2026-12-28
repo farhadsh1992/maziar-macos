@@ -134,6 +134,7 @@ export default function HistoryPage() {
       case 'create': return t('created');
       case 'upload': return t('uploaded');
       case 'delete': return t('deleted');
+      case 'restore': return t('put back');
       case 'rename': return t('renamed');
       case 'folder': return t('made folder');
       default: return t('edited');

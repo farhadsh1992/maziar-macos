@@ -27,6 +27,7 @@ import { registerShareRoutes } from './routes/share.js';
 import { registerMailRoutes } from './routes/mail.js';
 import { registerInviteRoutes } from './routes/invites.js';
 import { registerHistoryRoutes } from './routes/history.js';
+import { registerProjectSafetyRoutes } from './routes/projectSafety.js';
 import { registerSharedWithMeRoutes } from './routes/sharedWithMe.js';
 import { registerSyncRoutes } from './routes/sync.js';
 import { registerPresenceRoutes } from './routes/presence.js';
@@ -100,6 +101,7 @@ registerInviteRoutes(fastify);
 try { await registerAgenticRoutes(fastify); }
 catch (error) { fastify.log.warn({ err: error }, 'Could not enable MAX Agentic integration'); }
 registerHistoryRoutes(fastify);
+registerProjectSafetyRoutes(fastify);
 registerSharedWithMeRoutes(fastify);
 registerSyncRoutes(fastify);
 registerPresenceRoutes(fastify);

@@ -9,6 +9,11 @@ export function safeJoin(root, targetPath) {
   return resolved;
 }
 
+/** A path of the project as its key in project.json: relative, with "/". */
+export function projectKey(root, targetPath) {
+  return path.relative(root, safeJoin(root, String(targetPath || ''))).split(path.sep).join('/');
+}
+
 export function sanitizeUploadPath(filename) {
   if (!filename) return '';
   const normalized = filename.replace(/\\/g, '/').replace(/^\/+/, '');

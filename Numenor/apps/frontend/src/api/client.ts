@@ -159,10 +159,8 @@ export function deleteProject(id: string) {
   });
 }
 
-export function permanentDeleteProject(id: string) {
-  return request<{ ok: boolean }>(`/api/projects/${id}/permanent`, {
-    method: 'DELETE'
-  });
+export function permanentDeleteProject(id: string, password?: string) {
+  return safetyRequest<{ ok: true }>(`/api/projects/${id}/permanent`, { method: 'DELETE' }, password);
 }
 
 export function updateProjectTags(id: string, tags: string[]) {
@@ -202,7 +200,7 @@ export function addSourceComment(id: string, anchor: CommentAnchor, note: string
 }
 
 export function getProjectTree(id: string) {
-  return request<{ items: FileItem[]; sourceComments?: SourceComment[]; fileOrder?: FileOrderMap; mainFile?: string; mainFiles?: string[]; tags?: ProjectTags }>(`/api/projects/${id}/tree`);
+  return request<{ items: FileItem[]; sourceComments?: SourceComment[]; fileOrder?: FileOrderMap; mainFile?: string; mainFiles?: string[]; tags?: ProjectTags; locks?: string[] }>(`/api/projects/${id}/tree`);
 }
 
 /** Settings → Tags: the project's tag list, and the tags on sections (by file and heading title) and TXT files. */
@@ -248,13 +246,64 @@ export function createFolder(id: string, folderPath: string, agent = false) {
   });
 }
 
-export async function renamePath(id: string, from: string, to: string) {
-  const res = await request<{ ok: boolean; error?: string }>(`/api/projects/${id}/rename`, {
-    method: 'POST',
-    body: JSON.stringify({ from, to })
+/** A refusal from the lock and Trash routes; `code`: 'locked' | 'no-password' | 'wrong-password' | 'locked-by-owner'. */
+export class SafetyError extends Error {
+  constructor(message: string, readonly code = '', readonly lock = '') { super(message); }
+}
+
+async function safetyRequest<T>(url: string, options: RequestInit = {}, password?: string): Promise<T> {
+  const res = await fetch(`${API_BASE}${url}`, {
+    ...options,
+    headers: {
+      'x-lang': getLangHeader(),
+      ...getAuthHeader(),
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(password ? { 'x-numenor-lock-password': encodeURIComponent(password) } : {})
+    }
   });
-  if (!res.ok) throw new Error(res.error || 'Couldn’t move the file.');
-  return res;
+  const body = await res.json().catch(() => null);
+  if (!res.ok || !body || body.ok === false) {
+    throw new SafetyError(body?.error || body?.message || `HTTP ${res.status}`, body?.code, body?.lock);
+  }
+  return body as T;
+}
+
+export function renamePath(id: string, from: string, to: string, password?: string) {
+  return safetyRequest<{ ok: true }>(`/api/projects/${id}/rename`, { method: 'POST', body: JSON.stringify({ from, to }) }, password);
+}
+
+/** Something deleted from the project; `expiresAt`: emptied from the Trash, can be brought back until then. */
+export type TrashItem = {
+  id: string; path: string; type: 'file' | 'dir'; time: string; author: string; files: number; bytes: number;
+  locked: boolean; replaced?: boolean; expiresAt?: string;
+};
+
+export async function getProjectTrash(id: string) {
+  return (await safetyRequest<{ items: TrashItem[] }>(`/api/projects/${id}/deleted`)).items;
+}
+
+export function restoreTrashItem(id: string, item: string) {
+  return safetyRequest<{ path: string; renamed: { from: string; to: string }[] }>(`/api/projects/${id}/deleted/${item}/restore`, { method: 'POST' });
+}
+
+export function emptyProjectTrash(id: string, items: string[], password?: string) {
+  return safetyRequest<{ emptied: number }>(`/api/projects/${id}/deleted/empty`, { method: 'POST', body: JSON.stringify({ items }) }, password);
+}
+
+export function deleteTrashItemNow(id: string, item: string, password?: string) {
+  return safetyRequest<{ ok: true }>(`/api/projects/${id}/deleted/${item}`, { method: 'DELETE' }, password);
+}
+
+export function setPathLock(id: string, path: string, locked: boolean, password?: string) {
+  return safetyRequest<{ locks: string[] }>(`/api/projects/${id}/lock`, { method: 'POST', body: JSON.stringify({ path, locked }) }, password);
+}
+
+export async function getLockPasswordSet() {
+  return (await safetyRequest<{ set: boolean }>('/api/lock-password')).set;
+}
+
+export function setLockPassword(password: string, current?: string) {
+  return safetyRequest<{ set: true }>('/api/lock-password', { method: 'PUT', body: JSON.stringify({ password, current }) });
 }
 
 /** A file the last compile couldn't find, and what the project's history says happened to it. */
@@ -268,18 +317,9 @@ export type MissingFile = {
   folderMove?: { from: string; to: string };
 };
 
-export async function deleteFile(id: string, filePath: string) {
-  const qs = new URLSearchParams({ path: filePath }).toString();
-  const res = await fetch(`/api/projects/${id}/file?${qs}`, {
-    method: 'DELETE',
-    headers: {
-      'x-lang': getLangHeader()
-    }
-  });
-  if (!res.ok) {
-    throw new Error(await res.text());
-  }
-  return res.json() as Promise<{ ok: boolean; error?: string }>;
+/** Moves a file or folder to the project's Trash. */
+export function deleteFile(id: string, filePath: string, password?: string) {
+  return safetyRequest<{ ok: true; deleted: string }>(`/api/projects/${id}/file?${new URLSearchParams({ path: filePath })}`, { method: 'DELETE' }, password);
 }
 
 export function updateFileOrder(id: string, folder: string, order: string[]) {
@@ -893,7 +933,7 @@ export function whoAmI() {
 
 export type HistoryEntry = {
   id: string; time: string; author: string; kind: 'owner' | 'guest';
-  action: 'edit' | 'create' | 'upload' | 'delete' | 'rename' | 'folder';
+  action: 'edit' | 'create' | 'upload' | 'delete' | 'restore' | 'rename' | 'folder';
   path: string; to?: string; added: number; removed: number;
 };
 export type DiffPart = { value: string; added: boolean; removed: boolean };

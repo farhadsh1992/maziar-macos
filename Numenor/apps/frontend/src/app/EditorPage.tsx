@@ -16,9 +16,11 @@ import {
 } from '../latex/inlineChat';
 import { chatPrefixes, onChatPrefixesChange, type ChatTrigger } from '../latex/chatPrefixes';
 import CommentSettings from './CommentSettings';
+import ProjectTrash from './ProjectTrash';
+import { LockPasswordField, useLockPassword } from './LockPassword';
 import ShortcutSettings from './ShortcutSettings';
 import AskAIWindow, { type AskAIRequest } from './AskAIWindow';
-import { formatKey, loadShortcuts, saveShortcuts, type ShortcutId, type Shortcuts } from './shortcuts';
+import { formatKey, loadShortcuts, matchesShortcut, saveShortcuts, type ShortcutId, type Shortcuts } from './shortcuts';
 import AIModels, { AIIndicator, TaskModelPicker, useAIStatus } from './AIModels';
 import HelpCenter from './HelpCenter';
 import { ATTACH_ACCEPT, AttachmentError, attachmentParts, attachmentSummary, readAttachment, type ChatAttachment } from './chatAttachments';
@@ -74,7 +76,7 @@ import {
   NumenorMark, IconSidebar, IconArrowLeft, IconChevronRight, IconChevronLeft, IconChevronDown, IconUpload,
   IconSearch, IconSection, IconList, IconSigma, IconInsert, IconUndo, IconRedo, IconPlus, IconMinus, IconSync,
   IconDownload, IconDots, IconCheckCircle, IconAlert, IconLayers, IconLog, IconSpinner, IconClose,
-  IconShare, IconHistory, IconPopOut, IconPopIn, IconCopy, IconCloud, IconCheck
+  IconShare, IconHistory, IconPopOut, IconPopIn, IconCopy, IconCloud, IconCheck, IconLock
 } from './icons';
 import ShareDialog from './ShareDialog';
 import AgenticProjects from './AgenticProjects';
@@ -102,6 +104,7 @@ import {
   plotFromTable,
   callLLM,
   uploadFiles,
+  setPathLock,
   visionToLatex,
   writeFile,
   flushCollabFile
@@ -1371,6 +1374,7 @@ export default function EditorPage() {
   // The compile file saved in the project (project.json) and the files that can be compiled.
   const [projectMainFile, setProjectMainFileState] = useState('');
   const [mainFiles, setMainFiles] = useState<string[]>([]);
+  const [locks, setLocks] = useState<string[]>([]);
   const [fileFilter, setFileFilter] = useState('');
   const [inlineEdit, setInlineEdit] = useState<InlineEdit | null>(null);
   const [fileContextMenu, setFileContextMenu] = useState<{ x: number; y: number; path?: string } | null>(null);
@@ -1502,6 +1506,7 @@ export default function EditorPage() {
   const acceptChunkRef = useRef<() => void>(() => {});
   const clearSuggestionRef = useRef<() => void>(() => {});
   const saveActiveFileRef = useRef<() => Promise<void>>(async () => {});
+  const saveAndCompileRef = useRef<() => void>(() => {});
   const saveActiveFileSilentRef = useRef<() => Promise<void>>(async () => {});
   const gridRef = useRef<HTMLDivElement | null>(null);
   const editorSplitRef = useRef<HTMLDivElement | null>(null);
@@ -1509,6 +1514,7 @@ export default function EditorPage() {
   const fileTreeRef = useRef<HTMLDivElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const folderInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadIntoRef = useRef('');
   const saveTimerRef = useRef<number | null>(null);
   const collabProviderRef = useRef<CollabProvider | null>(null);
   const collabDocRef = useRef<{ doc: Y.Doc; text: Y.Text; awareness: Awareness } | null>(null);
@@ -1683,6 +1689,7 @@ export default function EditorPage() {
     setComments(res.sourceComments ?? []);
     setProjectTags(res.tags ?? emptyTags);
     setFileOrder(res.fileOrder || {});
+    setLocks(res.locks || []);
     setMainFiles(res.mainFiles || []);
     setProjectMainFileState(res.mainFile || '');
     if (!keepActive || !activePath || !res.items.find((item) => item.path === activePath)) {
@@ -2419,15 +2426,15 @@ export default function EditorPage() {
   };
   askAIAllowedRef.current = !isGuest;
   openAskAIRef.current = openAskAI;
+  // Cmd/Ctrl+S saves, then compiles so the PDF shows what was just saved (compiling reads the files on disk).
+  saveAndCompileRef.current = () => {
+    (async () => {
+      await saveActiveFileRef.current();
+      if (!viewOnly) await compileRef.current();
+    })().catch(() => {});
+  };
   shortcutActionsRef.current = {
-    // Cmd/Ctrl+S saves, then compiles so the PDF shows what was just saved (compiling reads the files on disk).
-    save: () => {
-      (async () => {
-        await saveActiveFileRef.current();
-        if (!viewOnly) await compileRef.current();
-      })().catch(() => {});
-      return true;
-    },
+    save: () => { saveAndCompileRef.current(); return true; },
     toggleComment: (view) => toggleComment(view),
     forwardSync: () => { forwardSyncRef.current(); return true; },
     commentMenu: (view) => startCommentLine(view, '%%', true),
@@ -2507,6 +2514,17 @@ export default function EditorPage() {
   useEffect(() => {
     cmViewRef.current?.dispatch({ effects: shortcutCompartment.reconfigure(shortcutKeymap(shortcuts, shortcutActionsRef)) });
   }, [shortcuts, shortcutCompartment]);
+  // Save and compile also works when the text editor isn't focused (after a click in the PDF, the file tree, a
+  // button…). In the text its keymap has already handled the key (defaultPrevented).
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || !matchesShortcut(e, shortcuts.save)) return;
+      e.preventDefault();
+      if (!e.repeat) saveAndCompileRef.current();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shortcuts.save]);
   // Settings → Comments changed the chat prefixes: an empty update redraws the chat lines.
   useEffect(() => onChatPrefixesChange(() => cmViewRef.current?.dispatch({})), []);
 
@@ -2687,11 +2705,11 @@ export default function EditorPage() {
     };
   }, [activePath, editorValue, isDirty, saveActiveFile, collabEnabled, externalChange]);
 
-  const createBibFile = async () => {
+  const createBibFile = async (folder?: string) => {
     if (!projectId) return;
-    const parent = selectedPath && tree.find((item) => item.path === selectedPath && item.type === 'dir')
+    const parent = folder ?? (selectedPath && tree.find((item) => item.path === selectedPath && item.type === 'dir')
       ? selectedPath
-      : getParentPath(selectedPath || activePath || '');
+      : getParentPath(selectedPath || activePath || ''));
     const path = parent ? `${parent}/references.bib` : 'references.bib';
     const content = '% Add BibTeX entries here\n';
     await writeFileCompat(path, content);
@@ -3387,49 +3405,88 @@ export default function EditorPage() {
     insertAtCursor(visionResult, { block: true });
   };
 
-  const beginInlineCreate = (kind: 'new-file' | 'new-folder') => {
+  const beginInlineCreate = (kind: 'new-file' | 'new-folder', folder?: string) => {
     if (!projectId) return;
     const selectedIsDir = selectedPath && tree.find((item) => item.path === selectedPath && item.type === 'dir');
-    const parent = selectedIsDir ? selectedPath : getParentPath(selectedPath || activePath || '');
+    const parent = folder ?? (selectedIsDir ? selectedPath : getParentPath(selectedPath || activePath || ''));
     setInlineEdit({ kind, parent, value: '' });
     if (parent) {
       setOpenFolders((prev) => ({ ...prev, [parent]: true }));
     }
   };
 
-  const beginInlineRename = () => {
+  const beginInlineRename = (target: string) => {
     if (!projectId) return;
-    const target = selectedPath || activePath;
     if (!target) return;
     const name = target.split('/').pop() || target;
     setInlineEdit({ kind: 'rename', path: target, value: name });
   };
 
-  const handleDeleteFile = async () => {
+  const lockPassword = useLockPassword();
+  /** The lock that covers a path: its own or a parent folder's. */
+  const lockCovering = (path: string) => locks.find((lock) => path === lock || path.startsWith(`${lock}/`));
+
+  const toggleLock = async (path: string, locked: boolean) => {
     if (!projectId) return;
-    const target = selectedPath || activePath;
-    if (!target) return;
-
-    const confirmMessage = t('确定要删除 "{name}" 吗？此操作不可恢复。', { name: target.split('/').pop() || target });
-    if (!window.confirm(confirmMessage)) return;
-
     try {
-      const result = await deleteFile(projectId, target);
-      if (result.ok) {
-        // If deleted file was the active file, clear it
-        if (target === activePath) {
-          setActivePath('');
-          setContent('');
-        }
-        // Refresh the file tree
-        refreshTree();
-      } else {
-        alert(result.error || t('删除失败'));
-      }
+      const result = await lockPassword.run((password) => setPathLock(projectId, path, locked, password));
+      if (!result) return;
+      setLocks(result.locks);
+      setStatus(locked ? t('“{{path}}” is locked.', { path }) : t('“{{path}}” is unlocked.', { path }));
     } catch (err) {
-      console.error('Delete error:', err);
-      alert(t('删除失败') + ': ' + String(err));
+      setStatus(t((err as Error).message));
     }
+  };
+
+  /** Moves a file or folder to the project's Trash (ProjectTrash.tsx); nothing is asked, because it can be put back. */
+  const moveToTrash = async (target: string) => {
+    if (!projectId || !target) return;
+    const inside = (path: string) => path === target || path.startsWith(`${target}/`);
+    try {
+      // The open file goes with its last edits.
+      const conflict = externalChangeRef.current?.path === activePathRef.current;
+      if (inside(activePathRef.current) && isDirtyRef.current && !collabActiveRef.current && !conflict) await saveActiveFileSilentRef.current();
+      await saveChainRef.current;
+      if (!await lockPassword.run((password) => deleteFile(projectId, target, password))) return;
+      if (inside(activePathRef.current)) {
+        // Nothing may write it back: no pending autosave, and no "save before switching" when the next file opens.
+        if (saveTimerRef.current) { window.clearTimeout(saveTimerRef.current); saveTimerRef.current = null; }
+        setExternalChange(null);
+        setIsDirty(false);
+        isDirtyRef.current = false;
+        setActivePath('');
+        activePathRef.current = '';
+      }
+      setFiles((prev) => Object.fromEntries(Object.entries(prev).filter(([path]) => !inside(path))));
+      for (const path of Object.keys(diskTextRef.current)) if (inside(path)) delete diskTextRef.current[path];
+      if (inside(selectedPath)) setSelectedPath('');
+      setStatus(t('“{{name}}” is in the Trash, at the end of the file list.', { name: target.split('/').pop() }));
+      await refreshTree();
+    } catch (err) {
+      const message = t('Couldn’t delete it: {{error}}', { error: t((err as Error).message) });
+      setStatus(message);
+      setUploadError(message);
+    }
+  };
+
+  const afterRestore = async ({ path, renamed }: { path: string; renamed: { from: string; to: string }[] }) => {
+    await refreshTree();
+    setSelectedPath(path);
+    setOpenFolders((prev) => {
+      const next = { ...prev };
+      const parts = path.split('/').slice(0, -1);
+      parts.forEach((_, index) => { next[parts.slice(0, index + 1).join('/')] = true; });
+      return next;
+    });
+    setStatus(renamed.length
+      ? t('Put back. The name was taken, so it is now “{{path}}”.', { path: renamed.map((item) => item.to).join(', ') })
+      : t('“{{path}}” is back.', { path }));
+  };
+
+  /** Opens the file picker; what is chosen goes into `folder` ('' = the project's top folder). */
+  const pickUpload = (kind: 'files' | 'folder', folder: string) => {
+    uploadIntoRef.current = folder;
+    (kind === 'files' ? fileInputRef : folderInputRef).current?.click();
   };
 
   const confirmInlineEdit = async () => {
@@ -3445,7 +3502,7 @@ export default function EditorPage() {
       const to = parent ? `${parent}/${value}` : value;
       const entry = tree.find((item) => item.path === from);
       const fromName = from.split('/').pop() || '';
-      await renamePath(projectId, from, to);
+      if (!await lockPassword.run((password) => renamePath(projectId, from, to, password))) { setInlineEdit(null); return; }
       if (activePath === from) {
         setActivePath(to);
         activePathRef.current = to;
@@ -3492,7 +3549,7 @@ export default function EditorPage() {
     if (!fileName) return;
     const target = folderPath ? `${folderPath}/${fileName}` : fileName;
     if (target === fromPath) return;
-    await renamePath(projectId, fromPath, target);
+    if (!await lockPassword.run((password) => renamePath(projectId, fromPath, target, password))) return;
     if (activePath === fromPath) {
       setActivePath(target);
       activePathRef.current = target;
@@ -3738,6 +3795,8 @@ export default function EditorPage() {
 
   const writingStatuses = useMemo(() => new Map(tree.map((item) => [item.path, item.writingStatus])), [tree]);
 
+  const lockMark = <span className="nm-lock-mark" role="img" title={t('Locked')} aria-label={t('Locked')}><IconLock size={12} /></span>;
+
   const renderTree = (nodes: TreeNode[], depth = 0) =>
     nodes.map((node) => {
       const isDir = node.type === 'dir';
@@ -3751,6 +3810,7 @@ export default function EditorPage() {
         return (
           <div key={node.path} className="tree-node">
             <button
+              data-file-path={node.path}
               className={`tree-row folder ${isOpen ? 'open' : ''} ${isSelected ? 'selected' : ''} ${isDragOver ? 'drag-over' : ''}`}
               style={{ paddingLeft }}
               onClick={() => toggleFolder(node.path)}
@@ -3813,6 +3873,7 @@ export default function EditorPage() {
               ) : (
                 <span className="tree-label">{node.name}</span>
               )}
+              {locks.includes(node.path) && lockMark}
             </button>
             {isOpen && (
               <div className="tree-children">
@@ -3917,6 +3978,7 @@ export default function EditorPage() {
               <span className="tree-label">{node.name}</span>
               {mainFile === node.path && <span className="nm-main-file-star" title={t('Main file')}
                 role="img" aria-label={t('Main file')}>★</span>}
+              {locks.includes(node.path) && lockMark}
               {isFigureFile(node.path) && <span className="tree-tag">FIG</span>}
               {node.path.endsWith('.bib') && <span className="tree-tag">BIB</span>}
             </button>
@@ -4240,6 +4302,8 @@ export default function EditorPage() {
         window.focus();
       } else if (msg.type === 'nm-pdf:compile') {
         compileRef.current().catch(() => {});
+      } else if (msg.type === 'nm-pdf:save-compile') {
+        saveAndCompileRef.current();
       } else if (msg.type === 'nm-pdf:dock' || msg.type === 'nm-pdf:closed') {
         pdfWinRef.current = null;
         setPdfPopped(false);
@@ -5868,7 +5932,7 @@ export default function EditorPage() {
                   <div className="nm-pane-title">{t('Project Files')}</div>
                   <button
                     className="nm-icon-btn nm-upload"
-                    onClick={() => fileInputRef.current?.click()}
+                    onClick={() => pickUpload('files', uploadFolder)}
                     title={t('Upload into {{folder}} — or drop files onto a folder', { folder: uploadFolder || t('project root') })}
                   >
                     <IconPlus size={14} /> {t('Upload')}
@@ -5889,7 +5953,7 @@ export default function EditorPage() {
                   multiple
                   style={{ display: 'none' }}
                   onChange={(event) => {
-                    handleUpload(event.target.files, uploadFolder).catch((err) => setStatus(t('上传失败: {{error}}', { error: String(err) })));
+                    handleUpload(event.target.files, uploadIntoRef.current).catch((err) => setStatus(t('上传失败: {{error}}', { error: String(err) })));
                     if (event.target) {
                       event.target.value = '';
                     }
@@ -5902,7 +5966,7 @@ export default function EditorPage() {
                   style={{ display: 'none' }}
                   {...({ webkitdirectory: 'true', directory: 'true' } as Record<string, string>)}
                   onChange={(event) => {
-                    handleUpload(event.target.files, uploadFolder).catch((err) => setStatus(t('上传失败: {{error}}', { error: String(err) })));
+                    handleUpload(event.target.files, uploadIntoRef.current).catch((err) => setStatus(t('上传失败: {{error}}', { error: String(err) })));
                     if (event.target) {
                       event.target.value = '';
                     }
@@ -5926,11 +5990,7 @@ export default function EditorPage() {
                     const row = (event.target as Element).closest<HTMLElement>('[data-file-path]');
                     const path = row?.dataset.filePath;
                     if (path) setSelectedPath(path);
-                    const menuH = path && mainCandidates.includes(path) && !viewOnly ? 416 : 380;
-                    const menuW = 180;
-                    const y = event.clientY + menuH > window.innerHeight ? Math.max(8, window.innerHeight - menuH - 8) : event.clientY;
-                    const x = event.clientX + menuW > window.innerWidth ? Math.max(8, window.innerWidth - menuW - 8) : event.clientX;
-                    setFileContextMenu({ x, y, path });
+                    setFileContextMenu({ x: Math.max(8, Math.min(event.clientX, window.innerWidth - 228)), y: event.clientY, path });
                   }}
                   onDragOver={(event) => {
                     event.preventDefault();
@@ -5964,6 +6024,9 @@ export default function EditorPage() {
                   )}
                   {inlineEdit && inlineEdit.kind !== 'rename' && inlineEdit.parent === '' && inlineInputRow(0)}
                   {renderTree(treeRoot.children)}
+                  {projectId && <ProjectTrash key={projectId} projectId={projectId} version={tree} canRestore={!viewOnly} canEmpty={!isGuest}
+                    run={lockPassword.run} onRestored={afterRestore} onStatus={setStatus}
+                    onDropPath={viewOnly ? undefined : (path) => { setDragHint(null); void moveToTrash(path); }} />}
                 </div>
                 {settings.latex.outline && (
                   <div ref={outlinePanel} className={`outline-panel nm-outline-resizable${outlineCollapsed ? ' collapsed' : ''}`}
@@ -7393,7 +7456,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                                   if (!projectId) return;
                                   setMissingBusy(m.file);
                                   try {
-                                    await renamePath(projectId, back.from, back.to);
+                                    if (!await lockPassword.run((password) => renamePath(projectId, back.from, back.to, password))) return;
                                     await refreshTree();
                                     setStatus(t('Moved {{from}} back to {{to}}', { from: back.from, to: back.to }));
                                     setMissingFiles((list) => list.filter((x) => x.file !== m.file));
@@ -7878,9 +7941,20 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
         </div>
       )}
 
-      {fileContextMenu && (
+      {lockPassword.dialog}
+      {fileContextMenu && (() => {
+        const { path } = fileContextMenu;
+        // Create and upload go into the folder clicked, the clicked file's folder, or the project's top folder.
+        const folder = !path ? '' : tree.some((item) => item.path === path && item.type === 'dir') ? path : getParentPath(path);
+        const lock = path ? lockCovering(path) : undefined;
+        const item = (label: string, action: () => void, danger = false) => (
+          <button type="button" className={`ctx-menu-item${danger ? ' ctx-menu-danger' : ''}`} onClick={() => { setFileContextMenu(null); action(); }}>{label}</button>
+        );
+        const failed = (err: unknown) => setStatus(t('操作失败: {{error}}', { error: String(err) }));
+        return (
         <div className="ctx-menu-backdrop" onClick={() => setFileContextMenu(null)} onContextMenu={(e) => { e.preventDefault(); setFileContextMenu(null); }}>
-          <div className="ctx-menu" style={{ left: fileContextMenu.x, top: fileContextMenu.y }} onClick={(e) => e.stopPropagation()}>
+          <div className="ctx-menu nm-file-menu" style={{ left: fileContextMenu.x, top: fileContextMenu.y }} onClick={(e) => e.stopPropagation()}
+            ref={(menu) => { if (menu) menu.style.top = `${Math.max(8, Math.min(fileContextMenu.y, window.innerHeight - menu.offsetHeight - 8))}px`; }}>
             {!viewOnly && fileContextMenu.path && mainCandidates.includes(fileContextMenu.path) && (
               <button type="button" className="ctx-menu-item" disabled={fileContextMenu.path === mainFile}
                 onClick={async () => {
@@ -7894,24 +7968,30 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                   } catch (error) { setStatus(String(error)); }
                 }}>{t('Set as main file')}</button>
             )}
-            <div className="ctx-menu-group">{t('创建')}</div>
-            <button className="ctx-menu-item" onClick={() => { beginInlineCreate('new-file'); setFileContextMenu(null); }}>{t('新建文件')}</button>
-            <button className="ctx-menu-item" onClick={() => { beginInlineCreate('new-folder'); setFileContextMenu(null); }}>{t('新建文件夹')}</button>
-            <button className="ctx-menu-item" onClick={() => { createBibFile(); setFileContextMenu(null); }}>{t('新建 Bib')}</button>
-            <div className="ctx-menu-sep" />
-            <div className="ctx-menu-group">{t('上传')}</div>
-            <button className="ctx-menu-item" onClick={() => { fileInputRef.current?.click(); setFileContextMenu(null); }}>{t('上传文件')}</button>
-            <button className="ctx-menu-item" onClick={() => { folderInputRef.current?.click(); setFileContextMenu(null); }}>{t('上传文件夹')}</button>
-            <div className="ctx-menu-sep" />
-            <button className="ctx-menu-item" onClick={() => { setAllFolders(true); setFileContextMenu(null); }}>{t('展开全部')}</button>
-            <button className="ctx-menu-item" onClick={() => { setAllFolders(false); setFileContextMenu(null); }}>{t('收起全部')}</button>
-            <button className="ctx-menu-item" onClick={() => { beginInlineRename(); setFileContextMenu(null); }}>{t('重命名')}</button>
-            <div className="ctx-menu-sep" />
-            <button className="ctx-menu-item ctx-menu-danger" onClick={() => { handleDeleteFile(); setFileContextMenu(null); }}>{t('删除')}</button>
-            <button className="ctx-menu-item" onClick={() => { refreshTree(); setFileContextMenu(null); }}>{t('刷新')}</button>
+            {!viewOnly && <>
+              <div className="ctx-menu-group">{t('创建')}</div>
+              {item(t('新建文件'), () => beginInlineCreate('new-file', folder))}
+              {item(t('新建文件夹'), () => beginInlineCreate('new-folder', folder))}
+              {item(t('新建 Bib'), () => { createBibFile(folder).catch(failed); })}
+              <div className="ctx-menu-sep" />
+              <div className="ctx-menu-group">{t('Upload into {{folder}}', { folder: folder.split('/').pop() || t('project root') })}</div>
+              {item(t('上传文件'), () => pickUpload('files', folder))}
+              {item(t('上传文件夹'), () => pickUpload('folder', folder))}
+              <div className="ctx-menu-sep" />
+            </>}
+            {path && !viewOnly && item(t('重命名'), () => beginInlineRename(path))}
+            {path && !isGuest && (lock && lock !== path
+              ? <button type="button" className="ctx-menu-item" disabled>{t('Locked with “{{folder}}”', { folder: lock })}</button>
+              : item(lock ? t('Unlock…') : t('Lock'), () => { void toggleLock(path, !lock); }))}
+            {path && !viewOnly && item(t('Move to Trash'), () => { void moveToTrash(path); }, true)}
+            {path && !viewOnly && <div className="ctx-menu-sep" />}
+            {item(t('展开全部'), () => setAllFolders(true))}
+            {item(t('收起全部'), () => setAllFolders(false))}
+            {item(t('刷新'), () => { refreshTree().catch(failed); })}
           </div>
         </div>
-      )}
+        );
+      })()}
       {previewMenu && (
         <div className="ctx-menu-backdrop" onClick={() => setPreviewMenu(null)}
           onContextMenu={(event) => { event.preventDefault(); setPreviewMenu(null); }}
@@ -8136,6 +8216,7 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                 </select>
                 <div className="muted">{t('The language of Numenor’s menus and buttons.')}</div>
               </div>
+              {!isGuest && <LockPasswordField />}
               </>}
               {settingsTab === 'editor' && <>
               <fieldset className="nm-latex-settings">

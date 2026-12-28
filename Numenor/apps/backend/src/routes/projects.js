@@ -1,5 +1,7 @@
 import { updateProjectMetadata, writingStatus, remapWritingStatuses, remapSourceComments, validSourceComment, projectTags, remapTags, tagLibrary, tagIds } from '../services/projectMetadata.js';
 import { projectChanged } from '../services/projectEvents.js';
+import { lockFor, lockRefusal, locksOf, remapLocks } from '../services/lockService.js';
+import { isReservedPath, moveToTrash } from '../services/projectTrash.js';
 import path from 'path';
 import { promises as fs, createWriteStream } from 'fs';
 import { pipeline } from 'stream/promises';
@@ -10,7 +12,7 @@ import { DATA_DIR, TEMPLATE_DIR, OWNER_NAME } from '../config/constants.js';
 import { recordEdit, recordEvent, authorOf } from '../services/historyService.js';
 import { keepLocalVersion, keepReplacedVersion } from '../services/localVersionService.js';
 import { ensureDir, readJson, writeJson, copyDir, listFilesRecursive } from '../utils/fsUtils.js';
-import { safeJoin, sanitizeUploadPath, projectAgentPath } from '../utils/pathUtils.js';
+import { safeJoin, sanitizeUploadPath, projectAgentPath, projectKey } from '../utils/pathUtils.js';
 import { isTextFile, extractDocumentBody, mergeTemplateBody } from '../utils/texUtils.js';
 import { readTemplateManifest, copyTemplateIntoProject } from '../services/templateService.js';
 import { getProjectRoot, getProjectCopies, getProjectFolders, resolveTargetFolder, expandHome } from '../services/projectService.js';
@@ -18,6 +20,10 @@ import { buildZip } from '../utils/zipWriter.js';
 import { isLocalRequest } from '../utils/authUtils.js';
 import { downloadArxivSource, extractArxivId } from '../services/arxivService.js';
 import { getLang, t } from '../i18n/index.js';
+
+async function readLocks(projectRoot) {
+  return locksOf(await readJson(path.join(projectRoot, 'project.json')));
+}
 
 /**
  * Files that can be compiled: every .tex file, plus .ltx / .txt files that start a document
@@ -338,9 +344,12 @@ export function registerProjectRoutes(fastify) {
     return { ok: true, folder: target };
   });
 
-  fastify.delete('/api/projects/:id/permanent', async (req) => {
+  fastify.delete('/api/projects/:id/permanent', async (req, reply) => {
     const { id } = req.params;
     const projectRoot = await getProjectRoot(id);
+    const [lock] = await readLocks(projectRoot);
+    const refusal = lock && await lockRefusal(req, lock);
+    if (refusal) return reply.code(refusal.status).send(refusal.body);
     await fs.rm(projectRoot, { recursive: true, force: true });
     return { ok: true };
   });
@@ -384,9 +393,11 @@ export function registerProjectRoutes(fastify) {
     let sourceComments = [];
     let mainFile = '';
     let tags = projectTags({});
+    let locks = [];
     try {
       const meta = await readJson(path.join(projectRoot, 'project.json'));
       tags = projectTags(meta);
+      locks = locksOf(meta);
       fileOrder = meta?.fileOrder || {};
       statuses = meta?.writingStatuses || {};
       if (Array.isArray(meta?.sourceComments)) sourceComments = meta.sourceComments.filter(validSourceComment);
@@ -399,7 +410,7 @@ export function registerProjectRoutes(fastify) {
       const saved = writingStatus(statuses[item.path]);
       if (saved) item.writingStatus = saved;
     }
-    return { items, fileOrder, sourceComments, mainFile, mainFiles: await mainFileCandidates(projectRoot, items), tags };
+    return { items, fileOrder, sourceComments, mainFile, mainFiles: await mainFileCandidates(projectRoot, items), tags, locks };
   });
 
   // A cheap fingerprint of every file (modified time + size), polled by the open editor so changes made
@@ -634,6 +645,12 @@ export function registerProjectRoutes(fastify) {
         }
         const abs = createOnly ? await projectAgentPath(projectRoot, relPath) : safeJoin(projectRoot, relPath);
         await ensureDir(path.dirname(abs));
+        // Uploading over a locked file replaces it, but the old one can be brought back.
+        const key = projectKey(projectRoot, relPath);
+        if (!createOnly && lockFor(await readLocks(projectRoot), key)) {
+          await moveToTrash(projectRoot, key, authorOf(req, OWNER_NAME), { replaced: true })
+            .catch((error) => { if (error.code !== 'ENOENT') throw error; });
+        }
         if (createOnly) {
           const handle = await fs.open(abs, 'wx');
           try {
@@ -781,7 +798,7 @@ export function registerProjectRoutes(fastify) {
     return { ok: true };
   });
 
-  fastify.post('/api/projects/:id/rename', async (req) => {
+  fastify.post('/api/projects/:id/rename', async (req, reply) => {
     const { id } = req.params;
     const { from, to } = req.body || {};
     if (!from || !to) return { ok: false };
@@ -790,6 +807,10 @@ export function registerProjectRoutes(fastify) {
     const absTo = safeJoin(projectRoot, to);
     const keyFrom = path.relative(projectRoot, absFrom).split(path.sep).join('/');
     const keyTo = path.relative(projectRoot, absTo).split(path.sep).join('/');
+    if (isReservedPath(keyFrom) || isReservedPath(keyTo)) return { ok: false, error: 'Invalid path' };
+    const lock = lockFor(await readLocks(projectRoot), keyFrom);
+    const refusal = lock && await lockRefusal(req, lock);
+    if (refusal) return reply.code(refusal.status).send(refusal.body);
     let conflict = false;
     await updateProjectMetadata(projectRoot, async (meta) => {
       const existing = await fs.lstat(absTo).catch((error) => {
@@ -804,7 +825,7 @@ export function registerProjectRoutes(fastify) {
           return meta;
         }
       }
-      const next = remapTags(remapSourceComments(remapWritingStatuses(meta, keyFrom, keyTo), keyFrom, keyTo), keyFrom, keyTo);
+      const next = remapLocks(remapTags(remapSourceComments(remapWritingStatuses(meta, keyFrom, keyTo), keyFrom, keyTo), keyFrom, keyTo), keyFrom, keyTo);
       await ensureDir(path.dirname(absTo));
       await fs.rename(absFrom, absTo);
       return next;
@@ -814,26 +835,27 @@ export function registerProjectRoutes(fastify) {
     return { ok: true };
   });
 
-  fastify.delete('/api/projects/:id/file', async (req) => {
+  /** Moves a file or folder to the project's Recently deleted (services/projectTrash.js). */
+  fastify.delete('/api/projects/:id/file', async (req, reply) => {
     const { id } = req.params;
     const { path: filePath } = req.query || {};
     if (!filePath) return { ok: false, error: 'Missing file path' };
     const projectRoot = await getProjectRoot(id);
-    const abs = safeJoin(projectRoot, filePath);
-    const key = path.relative(projectRoot, abs).split(path.sep).join('/');
+    const key = projectKey(projectRoot, filePath);
+    if (isReservedPath(key)) return { ok: false, error: 'Invalid path' };
+    const lock = lockFor(await readLocks(projectRoot), key);
+    const refusal = lock && await lockRefusal(req, lock);
+    if (refusal) return reply.code(refusal.status).send(refusal.body);
+    let entry;
     try {
-      await updateProjectMetadata(projectRoot, async (meta) => {
-        const stat = await fs.stat(abs);
-        await fs.rm(abs, { recursive: stat.isDirectory() });
-        return remapTags(remapSourceComments(remapWritingStatuses(meta, key), key), key);
-      });
+      entry = await moveToTrash(projectRoot, key, authorOf(req, OWNER_NAME));
     } catch (err) {
       if (err.code === 'ENOENT') {
         return { ok: false, error: 'File not found' };
       }
       throw err;
     }
-    recordEvent(projectRoot, 'delete', filePath, authorOf(req, OWNER_NAME));
-    return { ok: true };
+    recordEvent(projectRoot, 'delete', key, authorOf(req, OWNER_NAME));
+    return { ok: true, deleted: entry.id };
   });
 }

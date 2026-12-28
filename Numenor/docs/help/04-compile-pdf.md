@@ -13,6 +13,8 @@ the one still running (useful when a document loops forever, for example because
 
 **Cmd+S** (Ctrl+S on Windows/Linux) saves the open file and then compiles, so the PDF always shows what you
 just saved. (Saving comes first because the compile reads the files on disk.) The **Save** button only saves.
+It works wherever you last clicked: in the text, in the PDF, or in the PDF's own window (the editor window then saves
+and compiles, and the new PDF appears in the PDF window).
 You can change the key in Settings → Shortcuts ("Save and compile").
 
 ## Installing a TeX compiler
@@ -31,7 +33,7 @@ Maziar and in Chrome/Edge; other browsers use their download setting).
 ## PDF in its own window
 
 The pop-out button in the PDF toolbar moves the preview into a separate window and gives the editor the full width.
-Compile, SyncTeX, Download and "Back to editor" work from both windows.
+Compile, Cmd/Ctrl + S (save and compile), SyncTeX, Download and "Back to editor" work from both windows.
 
 **Outline** in that window's toolbar shows the PDF's outline beside it (open or closed is remembered). Click a
 heading to go to it in the PDF; while you read, the section you are in is highlighted (its parent headings in

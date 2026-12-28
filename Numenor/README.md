@@ -46,6 +46,10 @@ but it runs perfectly well on its own.
   Google Drive folder uploads it to Google Drive; moving it out removes it from there); **Download**
   saves it as a .zip you can import again; **Delete** moves it to Trash (with Undo), and **Delete
   forever** in Trash removes it from disk.
+- **Trash inside each project** — deleted files and folders go to **Trash** at the end of Project Files and can be put
+  back complete (tags, comments, writing status). After **Empty Trash** they can still be put back for one day.
+- **Locks** — right-click a file or folder → **Lock**: deleting, renaming, moving or unlocking it then asks for your
+  lock password (Settings → General). Right-click also uploads files or a whole folder into the folder you clicked.
 - **Compile and preview** — pdfLaTeX, XeLaTeX, LuaLaTeX, latexmk or Tectonic, with bibliography passes.
   BibTeX runs from the project folder like on Overleaf, so paths such as `\bibliography{./references}` work.
   The main file can be any `.tex` file, or a `.txt` / `.ltx` file that starts with `\documentclass` (as some

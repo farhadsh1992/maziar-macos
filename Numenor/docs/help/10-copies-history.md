@@ -16,6 +16,11 @@ Every save, by you or the people you share with, is recorded in the project (`.n
 file, when, and the exact lines added and removed. Click **History** in the editor's top bar to see it, and use **Restore** to bring back any
 version. The history travels with the project folder.
 
+## Recovering a deleted file
+
+Open **Trash**, the last row of Project Files, and click **Put back**. After emptying the Trash this still works for
+one day (see Projects and folders → The Trash of a project).
+
 ## Recovering a deleted project
 
 Deleted projects go to **Trash** on the Projects page, where you can restore them (or Undo right after deleting).

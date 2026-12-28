@@ -31,6 +31,7 @@ import {
   getCollaboration,
   setCollaboration
 } from '../api/client';
+import { useLockPassword } from './LockPassword';
 import type { ProjectMeta, TemplateMeta, TemplateCategory, ProjectFolder } from '../api/client';
 import TransferPanel from './TransferPanel';
 import FolderPicker from './FolderPicker';
@@ -520,10 +521,13 @@ export default function ProjectPage() {
     }
   };
 
+  const lockPassword = useLockPassword();
+  const deleteForever = (id: string) => lockPassword.run((password) => permanentDeleteProject(id, password));
+
   const handlePermanentDelete = async (id: string, name: string) => {
     if (!window.confirm(t('Delete “{{name}}” forever? Its folder and all its files are removed from disk. This can’t be undone.', { name }))) return;
     try {
-      await permanentDeleteProject(id);
+      await deleteForever(id);
       await loadProjects();
     } catch (err) {
       setStatus(t('删除失败: {{error}}', { error: String(err) }));
@@ -534,7 +538,7 @@ export default function ProjectPage() {
     if (!window.confirm(t('确定清空回收站？所有项目将被永久删除。'))) return;
     const trashItems = projects.filter((p) => p.trashed);
     for (const p of trashItems) {
-      try { await permanentDeleteProject(p.id); } catch {}
+      try { await deleteForever(p.id); } catch (err) { setStatus(t('删除失败: {{error}}', { error: String(err) })); }
     }
     await loadProjects();
   };
@@ -551,7 +555,7 @@ export default function ProjectPage() {
 
   const bulkDeleteForever = async () => {
     if (!window.confirm(t('Delete {{count}} projects forever? Their folders are removed from disk. This can’t be undone.', { count: selectedIds.size }))) return;
-    await bulkRun((id) => permanentDeleteProject(id));
+    await bulkRun(deleteForever);
   };
 
   const handleAddTag = async (id: string, tag: string) => {
@@ -1629,6 +1633,7 @@ export default function ProjectPage() {
           </div>
         </div>
       )}
+      {lockPassword.dialog}
     </div>
   );
 }

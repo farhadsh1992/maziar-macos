@@ -95,7 +95,7 @@ export function recordEdit(projectRoot, filePath, before, after, author) {
   });
 }
 
-/** Non-text events: 'upload' | 'delete' | 'rename' | 'folder'. */
+/** Non-text events: 'upload' | 'delete' | 'restore' | 'rename' | 'folder'. */
 export function recordEvent(projectRoot, action, filePath, author, extra = {}) {
   projectChanged(projectRoot);
   return serial(projectRoot, async () => {

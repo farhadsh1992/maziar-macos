@@ -91,6 +91,14 @@ export function keyFromEvent(event: Pick<KeyboardEvent, 'code' | 'metaKey' | 'ct
   return [...mods, base].join('-');
 }
 
+/** True when a key press is the shortcut `key`, for places outside the text editor (which has its own keymap).
+ *  A letter counts as typed, so it also works on layouts such as Dvorak. */
+export function matchesShortcut(event: KeyboardEvent, key: string) {
+  const code = /^[a-z]$/i.test(event.key) ? `Key${event.key.toUpperCase()}` : event.code;
+  const { metaKey, ctrlKey, altKey, shiftKey } = event;
+  return sameKey(keyFromEvent({ code, metaKey, ctrlKey, altKey, shiftKey }) ?? '', key);
+}
+
 /** "Mod-Shift-i" → "⌘⇧I" on a Mac, "Ctrl+Shift+I" elsewhere. */
 export function formatKey(key: string) {
   if (!key) return '';

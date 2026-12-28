@@ -45,6 +45,7 @@ function broadcast(doc, payload, origin) {
 }
 
 async function flushDoc(doc) {
+  if (doc.removed) return;
   const text = doc.text.toString();
   await ensureDir(path.dirname(doc.absPath));
   let before = null;
@@ -70,7 +71,7 @@ async function flushDoc(doc) {
 }
 
 function scheduleFlush(doc) {
-  if (doc.flushTimer) return;
+  if (doc.flushTimer || doc.removed) return;
   doc.flushTimer = setTimeout(async () => {
     doc.flushTimer = null;
     try {
@@ -200,7 +201,7 @@ export function setupConnection(doc, socket, who = {}) {
     }
     if (doc.conns.size === 0) {
       doc.cleanupTimer = setTimeout(() => {
-        docs.delete(doc.key);
+        if (docs.get(doc.key) === doc) docs.delete(doc.key);
       }, 60_000);
     }
   });
@@ -233,6 +234,21 @@ export function disconnectInvite(inviteId) {
         try { conn.socket.close(4401, 'Access removed'); } catch { /* gone */ }
       }
     }
+  }
+}
+
+/** Before a file or folder goes to the Trash: writes unsaved typing, then lets go of its live documents, so an editor
+ *  that still has one open doesn't write the file back. Opening the file again later starts from the disk. */
+export async function discardDocs(absPath) {
+  for (const doc of [...docs.values()]) {
+    if (doc.absPath !== absPath && !doc.absPath.startsWith(absPath + path.sep)) continue;
+    if (doc.flushTimer) {
+      clearTimeout(doc.flushTimer);
+      doc.flushTimer = null;
+      await flushDoc(doc);
+    }
+    doc.removed = true;
+    if (docs.get(doc.key) === doc) docs.delete(doc.key);
   }
 }
 

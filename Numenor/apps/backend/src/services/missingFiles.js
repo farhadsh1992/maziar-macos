@@ -87,6 +87,7 @@ export async function findMissingFiles(projectRoot, log) {
         if (!existsSync(path.join(projectRoot, item.movedTo))) item.movedTo = undefined;
         break;
       }
+      if (e.action === 'restore') break; // brought back since: what happened before no longer explains it
       if (e.action === 'delete') {
         Object.assign(item, { file: hit, deleted: true, by: e.author, at: e.time });
         break;

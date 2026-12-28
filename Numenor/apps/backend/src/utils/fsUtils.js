@@ -33,7 +33,7 @@ export async function listFilesRecursive(root, rel = '') {
   const entries = await fs.readdir(dirPath, { withFileTypes: true });
   const items = [];
   for (const entry of entries) {
-    if (entry.name === 'project.json' || entry.name === '.compile' || entry.name === '.numenor-history') continue;
+    if (entry.name === 'project.json' || entry.name === '.compile' || entry.name === '.numenor-history' || entry.name === '.numenor-trash') continue;
     if (!rel && /^\.numenor-project-.*\.tmp$/.test(entry.name)) continue;
     const itemRel = path.join(rel, entry.name);
     const full = path.join(root, itemRel);

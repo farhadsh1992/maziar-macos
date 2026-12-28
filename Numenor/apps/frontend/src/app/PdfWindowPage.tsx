@@ -11,6 +11,7 @@ import PdfOutlinePanel from './PdfOutlinePanel';
 import PdfFindBar, { type PdfFindBarHandle } from './PdfFindBar';
 import { IconChevronLeft, IconChevronRight, IconDownload, IconMinus, IconOutline, IconPlus, IconPopIn, IconSearch, IconSync } from './icons';
 import { savePdf } from './savePdf';
+import { loadShortcuts, matchesShortcut } from './shortcuts';
 import { useCloseWithOpener } from './closeWithOpener';
 import type { ProjectTags } from '../api/client';
 import OOshee from './ooshee/OOshee';
@@ -26,6 +27,7 @@ export type PdfWindowMessage =
   | { type: 'nm-pdf:reverse'; page: number; x: number; y: number }
   | { type: 'nm-pdf:reverse-request' }
   | { type: 'nm-pdf:compile' }
+  | { type: 'nm-pdf:save-compile' }
   | { type: 'nm-pdf:dock' }
   | { type: 'nm-pdf:closed' }
   | { type: 'nm-pdf:editor-closed' }
@@ -97,6 +99,18 @@ export default function PdfWindowPage() {
       setOrphan(true);
     }
   }, []);
+
+  // Save and compile (Cmd/Ctrl + S, or the key set in Settings → Shortcuts) works here too: the editor does it.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (!matchesShortcut(e, loadShortcuts().save)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (!e.repeat) send({ type: 'nm-pdf:save-compile' });
+    };
+    window.addEventListener('keydown', onKey, true);
+    return () => window.removeEventListener('keydown', onKey, true);
+  }, [send]);
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {

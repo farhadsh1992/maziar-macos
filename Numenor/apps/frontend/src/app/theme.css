@@ -5092,3 +5092,30 @@ html:root[data-style="glass"][data-lg-ooshee="follow"] {
 .lg-preview-actions .btn:hover { transform: scale(var(--lg-hover)); }
 .lg-preview-actions .btn:active { transform: scale(var(--lg-press)); transition-duration: .09s; }
 @media (max-width: 820px) { .lg-layout { grid-template-columns: 1fr; } }
+
+/* Locks and the project's Trash (LockPassword.tsx, ProjectTrash.tsx) */
+.nm-lock-mark { flex: none; display: inline-flex; color: var(--nm-gold-text); }
+.nm-file-open:has(.nm-lock-mark) .tree-label { flex: 0 1 auto; }
+.nm-lock-backdrop { z-index: 10010; }
+.modal.nm-lock-modal { width: min(400px, calc(100vw - 32px)); }
+.nm-lock-modal .modal-header svg { vertical-align: -2px; }
+.nm-lock-modal .modal-body { display: flex; flex-direction: column; gap: 10px; }
+.nm-lock-modal p { margin: 0; font-size: 13px; line-height: 1.45; overflow-wrap: anywhere; }
+.nm-lock-error { color: var(--nm-danger, #d1453b); font-size: 12.5px; }
+.nm-lock-row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.nm-lock-row .input { flex: 1 1 170px; width: auto; min-width: 0; }
+.nm-lock-note { font-size: 12.5px; }
+.ctx-menu.nm-file-menu { max-height: calc(100vh - 16px); overflow-y: auto; }
+.ctx-menu-item:disabled { opacity: .5; cursor: default; }
+.nm-trash { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--nm-line); }
+.nm-trash-row > svg { flex: none; color: var(--nm-text-2); }
+.nm-trash-count { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--nm-muted); }
+.nm-trash-item { display: flex; align-items: center; gap: 6px; padding: 3px 4px 3px 26px; border-radius: 7px; font-size: 12.5px; color: var(--nm-text-2); }
+.nm-trash-item:hover { background: var(--nm-hover); }
+.nm-trash-item > svg { flex: none; }
+.nm-trash-item .icon-btn { flex: none; }
+.nm-trash-name { flex: 1; min-width: 0; overflow-wrap: anywhere; line-height: 1.25; }
+.nm-trash-name > svg { margin-left: 4px; vertical-align: -1px; }
+.nm-trash-name small { display: block; font-size: 11px; color: var(--nm-muted); }
+.nm-trash-note { padding: 6px 8px 3px 26px; font-size: 11.5px; color: var(--nm-muted); }
+.btn.nm-trash-empty { margin: 4px 0 4px 26px; }

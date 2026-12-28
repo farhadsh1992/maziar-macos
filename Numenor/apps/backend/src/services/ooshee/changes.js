@@ -16,6 +16,9 @@ import { OWNER_NAME, STATE_DIR } from '../../config/constants.js';
 import { reloadDocFromDisk } from '../collab/docStore.js';
 import { recordEdit } from '../historyService.js';
 import { getProjectRoot } from '../projectService.js';
+import { moveToTrash } from '../projectTrash.js';
+import { lockFor, locksOf } from '../lockService.js';
+import { readJson } from '../../utils/fsUtils.js';
 import { isProjectRelativePath, safeJoin } from '../../utils/pathUtils.js';
 import { isTextFile } from '../../utils/texUtils.js';
 
@@ -254,7 +257,12 @@ export async function restoreCheckpoint(projectId, checkpointId, { only, force =
     const current = await readText(root, entry.path);
     if (current !== entry.after && !force) { conflicts.push(entry.path); continue; }
     if (!entry.existed) {
-      await fs.rm(safeJoin(root, entry.path), { force: true });
+      // Undoing a file OO-shee made removes it (to Recently deleted) — unless it was locked since.
+      if (current !== null) {
+        const locks = locksOf(await readJson(path.join(root, 'project.json')).catch(() => null));
+        if (lockFor(locks, entry.path)) { conflicts.push(entry.path); continue; }
+        await moveToTrash(root, entry.path, author);
+      }
       restored.push(entry.path);
       continue;
     }

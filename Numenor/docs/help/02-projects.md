@@ -1,6 +1,6 @@
 # Projects and folders
 
-Keywords: project, create, new, template, import, zip, arXiv, folder, Google Drive, iCloud, Dropbox, move, download, delete, trash, restore, rename, main file
+Keywords: project, create, new, template, import, zip, arXiv, folder, Google Drive, iCloud, Dropbox, move, download, delete, trash, restore, rename, main file, right-click, upload folder, lock, unlock, password, protect, empty trash, put back, recently deleted
 
 ## Create a project
 
@@ -44,6 +44,32 @@ Numenor uses the most recently changed copy and says where the older one is in t
 Use the file tree on the left: create files and folders, rename, move by dragging, and upload images by dragging
 them onto a folder (or with the upload button; uploads go to the selected folder). Moving a file onto one that
 already exists is refused.
+
+**Right-click** a file or folder for everything you can do with it: create a file or folder there, **Upload files** or
+**Upload folder** into it (right-clicking a file uses its folder; the empty space below the files means the project's
+top folder), rename, **Lock** and **Move to Trash**.
+
+## The Trash of a project (deleted files)
+
+**Move to Trash** in the right-click menu (or dragging a file onto the Trash) puts a file or folder in **Trash**, the
+last row of Project Files. Click it to see what is there:
+
+- **Put back** (the arrow) returns an item to where it was, with its tags, comments, writing status and lock. Nothing
+  is overwritten: if the name is taken by a different file, it comes back as `name (restored)`.
+- **Empty Trash**, or the bin next to one item, removes things from the Trash. For **one day** they stay under
+  *Emptied*, where **Put back** still works; after that they are gone for good. **Delete now** skips that day.
+
+Things that you don't empty stay in the Trash. People you invited with edit rights can delete and put back; only you,
+on your computer, can empty the Trash. The Trash is kept inside the project (`.numenor-trash`) and is not part of
+Copies.
+
+## Lock files and folders
+
+Right-click a file or folder → **Lock** so it can't be deleted, renamed or moved by mistake; a small lock shows next
+to its name, and a locked folder covers everything in it. The first time, you choose the **lock password** (also in
+Settings → General); it is asked for when you delete, rename, move or **Unlock…** something locked. Locked files can
+still be edited. Uploading over a locked file puts the old version in the Trash. People you invited can't unlock or
+remove locked files. The lock guards against mistakes inside Numenor; it does not encrypt the files.
 
 ## Choosing the main file
 

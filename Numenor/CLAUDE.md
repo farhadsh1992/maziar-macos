@@ -120,6 +120,13 @@ scripts/bump-version.mjs
   `share-settings.json` (fixed ngrok domain, `resume` = restart sharing after a restart/update),
   `mail-settings.json` (mode 0600, app password — never returned by the API), `spell-vocabulary.json`,
   `sync-targets.json` + `sync-manifests/` (Copies).
+- Deleting in the editor = `services/projectTrash.js` `moveToTrash` → `<project>/.numenor-trash/<id>/` (item + info.json
+  with its tags/comments/locks); never `fs.rm` a project file. Emptying only sets `emptiedAt`: it can be put back for
+  24 h (`GRACE_MS`), then `listTrash` removes it. `discardDocs` (docStore) stops live documents from writing a deleted
+  file back. UI: `app/ProjectTrash.tsx`. Tests: `node --test test/safety.test.js` in `apps/backend`.
+- Locks = `project.json` `locks` + the hashed password in `STATE_DIR/lock-password.json` (`services/lockService.js`). Any
+  route that deletes, renames or moves must call `lockRefusal`; in the UI wrap the call in `useLockPassword().run`
+  (`app/LockPassword.tsx`), which asks for the password and retries.
 - Change events: `historyService.recordEdit/recordEvent` and a finished compile call
   `projectEvents.projectChanged` → `syncService` updates the project's Copies a few seconds later.
 
@@ -190,7 +197,9 @@ scripts/bump-version.mjs
   `PdfViewer.onViewPosition` + `scrollToPoint` drive the current-section highlight and jumps; headings are folded
   by default and the opened ones are kept per project by title path, `latex/outlineFolds.ts`, synced pref
   `numenor-pdf-outline-open-v1`) and `PdfFindBar`
-  (its own Cmd/Ctrl+F). The docked PDF's find bar still lives in EditorPage.
+  (its own Cmd/Ctrl+F). The docked PDF's find bar still lives in EditorPage. Save and compile (the `save` shortcut)
+  there posts `nm-pdf:save-compile`; the editor runs `saveAndCompileRef`, as its own window-level key listener does
+  when the text editor isn't focused.
 
 ## OO-shee (the AI assistant)
 
