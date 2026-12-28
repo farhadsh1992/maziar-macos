@@ -65,6 +65,11 @@ export function appendMessages(projectId, id, messages) {
       conversation = { id: id && /^[0-9a-f-]{36}$/.test(id) ? id : randomUUID(), title: first.replace(/\s+/g, ' ').slice(0, 80), created: now, updated: now, messages: [] };
       list.unshift(conversation);
     }
+    // A new chat is named after its first question, so it can be found in the history.
+    if (!conversation.messages.length && (!conversation.title || conversation.title === 'New conversation')) {
+      const first = messages.find((message) => message.role === 'user')?.content || '';
+      conversation.title = first.replace(/\s+/g, ' ').trim().slice(0, 80) || conversation.title;
+    }
     for (const message of messages) {
       conversation.messages.push({ id: randomUUID(), at: now, role: message.role === 'assistant' ? 'assistant' : 'user', content: String(message.content ?? '').slice(0, 200000), meta: message.meta || {} });
     }

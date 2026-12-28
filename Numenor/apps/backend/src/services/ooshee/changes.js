@@ -18,7 +18,7 @@ import { recordEdit } from '../historyService.js';
 import { getProjectRoot } from '../projectService.js';
 import { moveToTrash } from '../projectTrash.js';
 import { lockFor, locksOf } from '../lockService.js';
-import { readJson } from '../../utils/fsUtils.js';
+import { listFilesRecursive, readJson } from '../../utils/fsUtils.js';
 import { isProjectRelativePath, safeJoin } from '../../utils/pathUtils.js';
 import { isTextFile } from '../../utils/texUtils.js';
 
@@ -52,8 +52,11 @@ export function locate(text, find, line) {
   return hits.sort((a, b) => Math.abs(lineOf(a) - line) - Math.abs(lineOf(b) - line))[0];
 }
 
-/** Applies find/replace edits ({ find, replace, line? }, or { append } / { prepend }) to a text; reports what didn't fit. */
-export function applyEditsToText(text, edits) {
+/**
+ * Applies find/replace edits ({ find, replace, line?, all? }, or { append } / { prepend }) to a text; reports what
+ * didn't fit. `all` (or `everywhere`, for a request about "all …") changes every occurrence of a repeated text.
+ */
+export function applyEditsToText(text, edits, { everywhere = false } = {}) {
   let next = text;
   const failed = [];
   // Apply from the end of the file backwards so earlier offsets stay valid.
@@ -61,9 +64,14 @@ export function applyEditsToText(text, edits) {
   for (const edit of edits) {
     if (typeof edit.append === 'string') { placed.push({ at: Infinity, edit }); continue; }
     if (typeof edit.prepend === 'string') { placed.push({ at: -1, edit }); continue; }
+    if (edit.find && (edit.all === true || (everywhere && !edit.line && edit.all !== false))) {
+      const hits = [];
+      for (let at = next.indexOf(edit.find); at >= 0; at = next.indexOf(edit.find, at + edit.find.length)) hits.push(at);
+      if (hits.length) { for (const at of hits) placed.push({ at, edit }); continue; }
+    }
     const at = locate(next, edit.find, edit.line);
-    if (at === -2) failed.push({ edit, reason: 'The text appears several times; give a longer, unique excerpt.' });
-    else if (at < 0) failed.push({ edit, reason: 'The text to change was not found (the file may have changed).' });
+    if (at === -2) failed.push({ edit, reason: `“${edit.find.trim().slice(0, 60)}” appears several times, and it is not clear which one to change.` });
+    else if (at < 0) failed.push({ edit, reason: `“${String(edit.find).trim().slice(0, 60)}” was not found in the file.` });
     else placed.push({ at, edit });
   }
   placed.sort((a, b) => b.at - a.at);
@@ -90,14 +98,25 @@ export function applyEditsToText(text, edits) {
   return { text: next, failed };
 }
 
+/** The project's own spelling of a path a model gave: "11-results.txt" → "sections/11-results.txt" when only one fits. */
+async function existingPath(root, file) {
+  const wanted = String(file).replace(/^\.?\//, '');
+  if (!isProjectRelativePath(wanted) || await readText(root, wanted).catch(() => null) !== null) return wanted;
+  const matches = (await listFilesRecursive(root)).filter((item) => item.type === 'file').map((item) => item.path.split(path.sep).join('/'))
+    .filter((item) => item.toLowerCase() === wanted.toLowerCase() || item.toLowerCase().endsWith(`/${wanted.toLowerCase()}`));
+  return matches.length === 1 ? matches[0] : wanted;
+}
+
 /**
- * A proposal to change (or create) one file. Give `after` (the whole new text) or `edits`. Returns the proposal as
+ * A proposal to change (or create) one file. Give `after` (the whole new text) or `edits`. `live`: the open file and
+ * its text in the editor ({ file, fileText }). Returns the proposal as
  * the client shows it: { id, path, diff, explanation, create, before?, after, stats, failed }.
  */
-export async function propose(projectId, { path: file, after, edits, explanation = '', origin = 'chat', create = false, liveText }) {
+export async function propose(projectId, { path: file, after, edits, explanation = '', origin = 'chat', create = false, live, everywhere = false }) {
   sweep();
-  checkPath(file);
   const root = await getProjectRoot(projectId);
+  if (!create) file = await existingPath(root, file);
+  checkPath(file);
   const disk = await readText(root, file);
   if (create && disk !== null) throw new Error(`${file} already exists; propose an edit instead.`);
   if (!create && disk === null) throw new Error(`${file} does not exist; use create_file.`);
@@ -107,9 +126,13 @@ export async function propose(projectId, { path: file, after, edits, explanation
   if (typeof text !== 'string') {
     if (!Array.isArray(edits) || !edits.length) throw new Error('A proposal needs the new text or edits.');
     // Unsaved editor text can't be the base: the change would be applied to a different text than the one on disk.
-    if (typeof liveText === 'string' && liveText !== before) throw new Error(`${file} has unsaved changes in the editor — save it first.`);
-    ({ text, failed } = applyEditsToText(before, edits));
-    if (failed.length === edits.length) throw new Error(failed[0].reason);
+    const liveText = live?.file === file ? live.fileText : undefined;
+    const crlf = before.includes('\r\n');
+    const plain = crlf ? before.replace(/\r\n/g, '\n') : before; // the editor and the model know only \n
+    if (typeof liveText === 'string' && liveText.replace(/\r\n/g, '\n') !== plain) throw new Error(`${file} has unsaved changes in the editor — save it first.`);
+    ({ text, failed } = applyEditsToText(plain, edits, { everywhere }));
+    if (text === plain && failed.length) throw new Error(failed[0].reason);
+    if (crlf) text = text.replace(/\n/g, '\r\n');
   }
   if (text === before) throw new Error('The proposed text is the same as the file.');
   const diff = createTwoFilesPatch(file, file, before, text, 'current', 'proposed', { context: 3 });

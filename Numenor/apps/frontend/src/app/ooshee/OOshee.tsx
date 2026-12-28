@@ -20,6 +20,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from 'react';
 import OOsheeIcon, { type IconColours, type IconStyle } from './OOsheeIcon';
 import Markdown from './Markdown';
+import ChatHistory from './ChatHistory';
+import { IconHistory } from '../icons';
 import ProviderWheel, { providerCaption } from './ProviderWheel';
 import ProposalCard, { type ProposalState } from './ProposalCard';
 import ReviewReport from './ReviewReport';
@@ -169,11 +171,20 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     if (!enabled || !projectId) return;
     (async () => {
       const list = await loadHistory();
+      // The editor starts with a new chat (earlier ones are in the history); the PDF window and OO-shee's own window
+      // continue the chat that is open in the editor.
+      if (place === 'editor') return;
       const remembered = rememberedConversation(projectId);
-      const id = list.some((item) => item.id === remembered) ? remembered : list[0]?.id || '';
-      if (id) await loadConversation(id);
+      if (list.some((item) => item.id === remembered)) await loadConversation(remembered);
     })();
-  }, [enabled, projectId, loadHistory, loadConversation]);
+  }, [enabled, projectId, place, loadHistory, loadConversation]);
+  // OO-shee's own window closed: the next one starts a new chat.
+  useEffect(() => {
+    if (!windowed) return;
+    const onHide = () => rememberConversation(projectId, '');
+    window.addEventListener('pagehide', onHide);
+    return () => window.removeEventListener('pagehide', onHide);
+  }, [windowed, projectId]);
 
   // The other panel (editor ↔ PDF window) changed the conversation or is working.
   const conversationRef = useRef(conversation);
@@ -182,7 +193,7 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     if (!enabled || !projectId) return;
     const handle = syncPanels(projectId, {
       onConversation: (id) => { void loadConversation(id); void loadHistory(); },
-      onChanged: (id) => { if (!conversationRef.current || conversationRef.current.id === id) void loadConversation(id); void loadHistory(); },
+      onChanged: (id) => { if (conversationRef.current?.id === id) void loadConversation(id); void loadHistory(); },
       onActivity: (state) => { if (!pendingRef.current) setActivity(state); }
     });
     sync.current = handle;
@@ -277,6 +288,8 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
       const conversationId = await ensureConversation();
       // The question shows right away; the server stores it with the answer.
       setConversation((current) => current && ({ ...current, messages: [...current.messages, { id: `local-${id}`, role: 'user', content: question, meta: { origin: opts.pdf ? 'pdf' : 'chat' } }] }));
+      // Changes are proposed against the saved file, so what was just typed is saved first.
+      await bridge?.save().catch(() => {});
       const ctx = bridge ? await bridge.context() : {};
       const pdfSelection = opts.pdf || pdfContext || null;
       const past = (conversationRef.current?.messages || []).filter((m) => !m.id.startsWith('local-')).slice(-8).map((m) => ({ role: m.role, content: m.content.slice(0, 4000) }));
@@ -455,18 +468,24 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
     }
   };
 
-  const newConversation = async () => {
-    try {
-      const { conversation: created } = await ooshee.newConversation(projectId);
-      setConversation(created);
-      rememberConversation(projectId, created.id);
-      setReview(null);
-      setError('');
-      sync.current?.conversation(created.id);
-      void loadHistory();
-      inputRef.current?.focus();
-    } catch (err) { setError(err instanceof Error ? err.message : String(err)); }
+  /** A new chat. It is stored with its first question, so no empty chats pile up in the history. */
+  const newConversation = () => {
+    setConversation(null);
+    conversationRef.current = null;
+    rememberConversation(projectId, '');
+    setReview(null);
+    setShowHistory(false);
+    setError('');
+    setPdfContext(null);
+    window.setTimeout(() => inputRef.current?.focus(), 30);
   };
+  /** Closing ends the chat: opening again starts a new one. While an answer is being written the chat stays. */
+  const closePanel = () => {
+    setOpen(false);
+    setShowHistory(false);
+    if (!pendingRef.current) newConversation();
+  };
+  const openHistory = () => { setReview(null); setShowHistory((value) => !value); void loadHistory(); };
 
   // ── Dragging and resizing ──
   // With no conversation only the capsule shows (no sheet). It sits where the bottom of the sheet will be, so the
@@ -559,7 +578,8 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
         style={launcherStyle} tabIndex={open ? -1 : undefined}
         onClick={() => {
           if (toWindow) { openOOsheeWindow(projectId); return; }
-          setOpen((value) => !value); setMinimised(false); window.setTimeout(() => inputRef.current?.focus(), 60);
+          if (open) { closePanel(); return; }
+          setOpen(true); setMinimised(false); window.setTimeout(() => inputRef.current?.focus(), 60);
         }}
         title={`OO-shee${activity !== 'idle' ? ` — ${activity}` : ''}`} aria-label="OO-shee assistant" aria-expanded={open}>
         <OOsheeIcon style={appearance.style as IconStyle} size={appearance.size} speed={appearance.speed} glow={appearance.glow}
@@ -572,11 +592,12 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
             <OOsheeIcon style={appearance.style as IconStyle} size={22} speed={appearance.speed} glow={appearance.glow} animations={appearance.animations}
               colours={appearance.colours as IconColours} state={pending ? stateForStage(pending.stage) : activity} />
             <b className="oo-title">OO-shee</b>
-            <button type="button" className="oo-conv-title" onClick={() => { setShowHistory((value) => !value); void loadHistory(); }} title="Conversations">
-              {conversation?.title || 'New conversation'} ▾
+            <button type="button" className="oo-conv-title" onClick={openHistory} title="Chat history">
+              {conversation?.title || 'New chat'}
             </button>
             <span className="oo-spacer" />
-            <button type="button" className="nm-icon-btn borderless" onClick={newConversation} title="New conversation" aria-label="New conversation">＋</button>
+            <button type="button" className="nm-icon-btn borderless" onClick={openHistory} title="Chat history" aria-label="Chat history" aria-pressed={showHistory}><IconHistory size={15} /></button>
+            <button type="button" className="nm-icon-btn borderless" onClick={newConversation} disabled={Boolean(pending)} title="New chat" aria-label="New chat">＋</button>
             <button type="button" className="nm-icon-btn borderless" onClick={() => { setExpanded(true); setReview({}); }} title="Project is Done — review the whole project">✓</button>
             {onOpenSettings && <button type="button" className="nm-icon-btn borderless" onClick={onOpenSettings} title="Settings → OO-shee" aria-label="OO-shee settings">⚙</button>}
             {!windowed && <>
@@ -585,42 +606,31 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
               <button type="button" className="nm-icon-btn borderless" onClick={() => setMinimised((value) => !value)} title={minimised ? 'Restore' : 'Minimise'} aria-label={minimised ? 'Restore' : 'Minimise'}>{minimised ? '▢' : '–'}</button>
               <button type="button" className="nm-icon-btn borderless" onClick={() => { setExpanded((value) => !value); setMinimised(false); }} title={expanded ? 'Compact' : 'Expand'} aria-label={expanded ? 'Compact' : 'Expand'}>{expanded ? '⤡' : '⤢'}</button>
             </>}
-            <button type="button" className="nm-icon-btn borderless" onClick={() => (windowed ? window.close() : setOpen(false))} title="Close" aria-label="Close">✕</button>
+            <button type="button" className="nm-icon-btn borderless" onClick={() => (windowed ? window.close() : closePanel())} title="Close" aria-label="Close">✕</button>
           </div>
 
           {!minimised && (
             <div className={`oo-body${empty ? '' : ' has-chat'}`}>
               {!empty && <span className="oo-sheet-shadow" aria-hidden="true" />}
               {showHistory && (
-                <div className="oo-history">
-                  {!history.length && <div className="muted">No conversations yet.</div>}
-                  {history.map((item) => (
-                    <div key={item.id} className={`oo-history-item${item.id === conversation?.id ? ' on' : ''}`}>
-                      <button type="button" className="oo-link" onClick={() => { void loadConversation(item.id); sync.current?.conversation(item.id); setShowHistory(false); }}>
-                        {item.title || 'Conversation'} <small className="muted">· {item.count} · {new Date(item.updated).toLocaleDateString()}</small>
-                      </button>
-                      <button type="button" className="oo-mini" title="Rename" onClick={async () => {
-                        const title = window.prompt('Name of the conversation', item.title);
-                        if (title === null) return;
-                        await ooshee.renameConversation(projectId, item.id, title).catch(() => {});
-                        void loadHistory();
-                        if (item.id === conversation?.id) void loadConversation(item.id);
-                      }}>✎</button>
-                      <button type="button" className="oo-mini" title="Delete" onClick={async () => {
-                        if (!window.confirm(`Delete “${item.title || 'this conversation'}”?`)) return;
-                        await ooshee.deleteConversation(projectId, item.id).catch(() => {});
-                        if (item.id === conversation?.id) setConversation(null);
-                        void loadHistory();
-                      }}>🗑</button>
-                    </div>
-                  ))}
-                </div>
+                <ChatHistory items={history} current={conversation?.id || ''} busy={Boolean(pending)} onClose={() => setShowHistory(false)}
+                  onOpen={(id) => { void loadConversation(id); sync.current?.conversation(id); setShowHistory(false); }}
+                  onRename={async (item, title) => {
+                    await ooshee.renameConversation(projectId, item.id, title).catch(() => {});
+                    void loadHistory();
+                    if (item.id === conversation?.id) void loadConversation(item.id);
+                  }}
+                  onDelete={async (item) => {
+                    await ooshee.deleteConversation(projectId, item.id).catch(() => {});
+                    if (item.id === conversation?.id) setConversation(null);
+                    void loadHistory();
+                  }} />
               )}
 
               {review ? (
                 <ReviewReport projectId={projectId} bridge={bridge} provider={activeProvider} reportId={review.reportId} autoStart={review.autoStart}
                   onClose={() => setReview(null)} onActivity={(state, detail) => showActivity(state, detail)} />
-              ) : empty ? null : (
+              ) : empty || showHistory ? null : (
                 <div className="oo-messages" ref={listRef} onScroll={onListScroll}>
                   {!messages.length && !pending && (
                     <div className="oo-welcome">
@@ -685,6 +695,9 @@ export default function OOshee({ projectId, bridge, place, onOpenSettings, enabl
                         aria-label="Ask OO-shee" onChange={(event) => setInput(event.target.value)} onKeyDown={onKeyDown} />
                       {suggestion && <div className="oo-ghost" aria-hidden="true"><span>{input}</span>{suggestion}<kbd>Tab</kbd></div>}
                     </div>
+                    {empty && history.some((item) => item.count > 0) && (
+                      <button type="button" className="oo-chevron" onClick={openHistory} title="Chat history" aria-label="Chat history"><IconHistory size={14} /></button>
+                    )}
                     <button type="button" className={`oo-chevron${showOptions ? ' on' : ''}${optionsChanged ? ' changed' : ''}`} onClick={() => setShowOptions((value) => !value)}
                       title={showOptions ? 'Hide the options' : 'Options: mode, context, reasoning, RAG, Web, attachments'} aria-expanded={showOptions} aria-label="Options">
                       <Chevron />

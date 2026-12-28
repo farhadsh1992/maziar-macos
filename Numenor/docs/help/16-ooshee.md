@@ -1,12 +1,12 @@
 # OO-shee, the AI assistant
 
-Keywords: OO-shee, assistant, AI assistant, separate window, popup window, pop out, floating icon, orbit ring, sun, star, chat panel, ask box, glass, options, jump to latest, provider, Apple Intelligence, Claude, Codex, %%fix:, %%rewrite:, %%cite:, %%math:, %%latex:, %%explain:, %%translate:, %%summarize:, %%review:, %%search:, %%compile:, %%project:, ghost text, autocomplete, RAG, retrieval, knowledge base, web search, arXiv, Crossref, BibTeX, Project is Done, review, proofreading, approve, checkpoint, undo, revert
+Keywords: OO-shee, chat history, history button, previous chats, new chat, change all, replace everywhere, figure paths, htbp, assistant, AI assistant, separate window, popup window, pop out, floating icon, orbit ring, sun, star, chat panel, ask box, glass, options, jump to latest, provider, Apple Intelligence, Claude, Codex, %%fix:, %%rewrite:, %%cite:, %%math:, %%latex:, %%explain:, %%translate:, %%summarize:, %%review:, %%search:, %%compile:, %%project:, ghost text, autocomplete, RAG, retrieval, knowledge base, web search, arXiv, Crossref, BibTeX, Project is Done, review, proofreading, approve, checkpoint, undo, revert
 
 ## What OO-shee is
 
 OO-shee is Númenor's assistant. It knows the project: the open file, the selection, the other chapters, the
 bibliography, the compile log and the PDF. Its icon floats in the editor and in the PDF window. Click the icon to open
-the chat. The editor and the PDF window show the same conversation.
+the chat. The PDF window continues the conversation you have in the editor.
 
 OO-shee works only on the computer that owns the project, not for invited people. It **never changes a file without
 your approval**. Each change it suggests is shown as a diff with **Approve**, **Reject** and **Edit**. Applying a
@@ -61,7 +61,11 @@ round **⌄** button above the box jumps back to the newest message.
 
 - **Header (the small glass bar on top):** drag it to move the panel. Drag the bottom-right corner to resize it. **−**
   minimises the panel and **⤢** makes it larger. **⧉** opens OO-shee in a separate window instead.
-- **Conversations:** the title opens the list of past conversations (rename or delete them). **+** starts a new one.
+- **New chat:** closing OO-shee and opening it again starts a new chat, and so does **+**. If an answer is still being
+  written when you close it, the chat is kept so you don't lose the answer. **−** (minimise) also keeps the chat.
+- **Chat history:** the clock button in the header, or in the empty ask box, opens the history window. It lists your
+  previous chats by day. Click one to continue it, or rename or delete it. A search box appears when there are more
+  than five chats.
 - **The box:** Enter sends and Shift+Enter makes a new line. While an answer is being written, Esc or the red button
   stops it. Drop files on the box to attach them; they show as chips above it.
 - **⌄ in the box:** shows or hides the options below. A small dot on it means an option differs from the default. The
@@ -80,6 +84,18 @@ Answers render Markdown, mathematics (KaTeX) and highlighted LaTeX/BibTeX code. 
 - its sources (`file:line`, documentation pages, papers);
 - the steps the agent took;
 - which provider answered, and what was sent to it.
+
+## Asking for a change in a file
+
+Say what to change and name the file, for example:
+
+- "Change the address of the figures from Figures/ to ../assets/figures2/ in 11-evaluation.txt"
+- "Change htbp to t! for all tables and figures in 11-evaluation.txt"
+
+You don't need the folder name if only one file has that name. If you name no file, OO-shee uses the open one. It
+changes every matching place in one go and shows them together as one diff. Nothing is written until you press
+**Approve**. If a suggested change doesn't fit the file, OO-shee tries once more by itself; if that fails too, it says
+that nothing was changed.
 
 ## Choosing the AI provider
 

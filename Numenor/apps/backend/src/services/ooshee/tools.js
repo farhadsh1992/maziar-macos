@@ -157,24 +157,24 @@ export const TOOLS = [
   },
   {
     name: 'propose_file_edit', permission: 'edit',
-    args: z.object({ path, edits: z.array(z.object({ find: z.string().min(1).max(60000), replace: z.string().max(60000), line: z.number().int().optional() })).min(1).max(60), explanation: z.string().max(2000) }).strict(),
-    description: 'Propose changes to one file as exact find → replace pairs (find must be copied exactly from the file; add line when the text occurs more than once). Nothing is written until the author approves.',
+    args: z.object({ path, edits: z.array(z.object({ find: z.string().min(1).max(60000), replace: z.string().max(60000), line: z.number().int().optional(), all: z.boolean().optional() })).min(1).max(60), explanation: z.string().max(2000) }).strict(),
+    description: 'Propose changes to one file as exact find → replace pairs (find must be copied exactly from the file; add line when the text occurs more than once, or all: true to change every occurrence in the file). Nothing is written until the author approves.',
     output: 'the proposal id and a diff summary',
     run: async (ctx, { path: file, edits, explanation }) => {
-      const proposal = await propose(ctx.projectId, { path: file, edits, explanation, origin: ctx.origin, liveText: file === ctx.request.file ? ctx.request.fileText : undefined });
+      const proposal = await propose(ctx.projectId, { path: file, edits, explanation, origin: ctx.origin, live: ctx.request, everywhere: ctx.everywhere });
       ctx.proposals.push(proposal);
       return `Proposal ${proposal.id} for ${file}: +${proposal.stats.added} −${proposal.stats.removed} lines${proposal.failed.length ? `; not applied: ${proposal.failed.join(' ')}` : ''}. Waiting for the author's approval.`;
     }
   },
   {
     name: 'propose_multiple_file_edits', permission: 'edit',
-    args: z.object({ changes: z.array(z.object({ path, edits: z.array(z.object({ find: z.string().min(1), replace: z.string(), line: z.number().int().optional() })).min(1), explanation: z.string().max(2000) })).min(1).max(30) }).strict(),
+    args: z.object({ changes: z.array(z.object({ path, edits: z.array(z.object({ find: z.string().min(1), replace: z.string(), line: z.number().int().optional(), all: z.boolean().optional() })).min(1), explanation: z.string().max(2000) })).min(1).max(30) }).strict(),
     description: 'Propose changes to several files at once (one proposal per file).', output: 'proposal ids',
     run: async (ctx, { changes }) => {
       const out = [];
       for (const change of changes) {
         try {
-          const proposal = await propose(ctx.projectId, { path: change.path, edits: change.edits, explanation: change.explanation, origin: ctx.origin, liveText: change.path === ctx.request.file ? ctx.request.fileText : undefined });
+          const proposal = await propose(ctx.projectId, { path: change.path, edits: change.edits, explanation: change.explanation, origin: ctx.origin, live: ctx.request, everywhere: ctx.everywhere });
           ctx.proposals.push(proposal);
           out.push(`${change.path}: proposal ${proposal.id} (+${proposal.stats.added} −${proposal.stats.removed})`);
         } catch (error) { out.push(`${change.path}: failed — ${error.message}`); }

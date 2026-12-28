@@ -213,6 +213,7 @@ User docs: `docs/help/16-ooshee.md`.
 | `credentials.js` | Keychain through `nativeAI`, provider 'openai' + a SHA-256 scope; no new helper actions, because Maziar's bundled helper lags behind |
 | `providers.js` | one adapter per provider; adding a provider = adding an adapter |
 | `agent.js` | intent → router → retrieval/tools → synthesis → validation, plus the JSON step-protocol agent |
+| `editRequests.js` | recognises "change X to Y in file Z", finds the files, picks the lines to send (whole file or every relevant line), parses edit blocks |
 | `tools.js` | zod schemas, permission levels |
 | `changes.js` | proposals, checkpoints, apply, undo |
 | `review.js` | Project is Done |
@@ -235,6 +236,11 @@ Per-computer state is in `STATE_DIR/ooshee/`: `conversations/`, `checkpoints/`, 
 - The CLI prompt suffix in `services/ai/inlineChat.js` must not say "do not edit files" without saying how to propose
   changes. With that wording Claude Code described changes instead of proposing them.
 - A model's own BibTeX is stripped (`validateAnswer`).
+- An edit's `find` must occur once, unless it has `all: true` or the request itself says all/every (`everywhere`).
+  `agent.js` retries once when an edit doesn't fit or none is proposed, then says "Nothing was changed".
+  Tests: `node --test test/oosheeEdits.test.js` in `apps/backend` (fake OpenAI-compatible server).
+- A chat is stored with its first question, so there are no empty chats. `closePanel()` starts a new one unless an
+  answer is pending; the PDF and OO-shee windows continue the remembered chat.
 
 **Frontend: `app/ooshee/`.**
 
@@ -244,6 +250,7 @@ Per-computer state is in `STATE_DIR/ooshee/`: `conversations/`, `checkpoints/`, 
 | `bridge.ts` | the editor bridge, served over `BroadcastChannel('numenor-ooshee:<project>')` so the PDF window can insert, open files and compile through the editor; `openOOshee` / `onOOsheeRequest`, `reportActivity` / `onActivity` |
 | `OOshee.tsx` | launcher and panel; place `'window'` fills OO-shee's own window, and `appearance.openIn === 'window'` hands requests to it |
 | `../OOsheeWindowPage.tsx` | the `/ooshee-window/:projectId` page (remote bridge, `serveRequests`, closes with its opener) |
+| `ChatHistory.tsx` | history window: previous chats by day, search, rename, delete |
 | `OOsheeIcon.tsx` | canvas icon and its states |
 | `ProviderWheel.tsx` | provider logo and list |
 | `providerLogos.ts` | provider logo paths (Simple Icons, CC0), generated from the npm package — regenerate, don't hand-edit |

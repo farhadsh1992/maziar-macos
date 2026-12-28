@@ -4580,12 +4580,18 @@ html:root:is([data-style="green"], [data-style="blue"]) {
   content: ''; position: absolute; inset: 40px 40px 56px; border-radius: 0 0 28px 28px; box-shadow: 0 8px 36px var(--oo-sheet-shadow);
 }
 .oo-history {
-  position: absolute; z-index: 3; left: 8px; right: 8px; top: 4px; max-height: 60%; overflow-y: auto;
-  border-radius: 16px; padding: 6px;
+  flex: 1; min-height: 200px; display: flex; flex-direction: column; gap: 6px; margin: 4px 8px 8px; padding: 10px; border-radius: 16px; overflow: hidden;
 }
-.oo-history-item { display: flex; align-items: center; gap: 4px; padding: 3px 6px; border-radius: 10px; }
+.oo-history-head { display: flex; align-items: center; gap: 8px; }
+.oo-history-head b { flex: 1; font-family: var(--nm-serif); font-size: 15px; }
+.oo-history-search { width: 100%; box-sizing: border-box; }
+.oo-history-list { flex: 1; min-height: 0; overflow-y: auto; }
+.oo-history-day { padding: 8px 6px 2px; font-size: 11px; font-weight: 600; color: var(--nm-muted); }
+.oo-history-item { display: flex; align-items: center; gap: 4px; padding: 5px 6px; border-radius: 10px; }
+.oo-history-item:hover { background: var(--nm-hover); }
 .oo-history-item.on { background: var(--nm-selected); }
-.oo-history-item .oo-link { flex: 1; color: var(--nm-text); }
+.oo-history-item .oo-link { flex: 1; min-width: 0; color: var(--nm-text); text-align: left; }
+.oo-history-item .oo-link span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .oo-messages {
   flex: 1; overflow-y: auto; padding: 40px 14px 10px; display: flex; flex-direction: column; gap: 12px;
