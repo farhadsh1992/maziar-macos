@@ -1,4 +1,3 @@
-import crypto from 'crypto';
 import path from 'path';
 import { promises as fs } from 'fs';
 import { spawn } from 'child_process';
@@ -7,6 +6,8 @@ import { safeJoin } from '../utils/pathUtils.js';
 import { getProjectRoot } from './projectService.js';
 import { projectChanged } from './projectEvents.js';
 import { findMissingFiles } from './missingFiles.js';
+import { explainCompileFailure } from './compileFailure.js';
+import { bibliographyTool, biberState, cacheDirFor, helperState, mirrorFolders, newBuildDir, saveBuild, seedBuild } from './buildCache.js';
 
 const SUPPORTED_ENGINES = ['pdflatex', 'xelatex', 'lualatex', 'latexmk', 'tectonic'];
 
@@ -30,6 +31,13 @@ export { SUPPORTED_ENGINES };
 
 // Engines that need multiple passes + bibtex for citations
 const MULTI_PASS_ENGINES = ['pdflatex', 'xelatex', 'lualatex'];
+
+// A pass that only updates the helper files: it skips writing the PDF, which saves about a third of the time.
+const DRAFT_FLAG = { pdflatex: '-draftmode', lualatex: '--draftmode', xelatex: '-no-pdf' };
+// Cold: 3 passes and one more if page numbers still moved. Warm: usually 1.
+const MAX_PASSES = 4;
+const FATAL = /==> Fatal error occurred|^! Emergency stop|no output PDF file produced/m;
+const RERUN = /Rerun to get|Rerun LaTeX|Please rerun LaTeX/;
 
 // Maziar: TeX wraps log lines at 79 characters by default, which splits file names and messages and
 // breaks error parsing. A wide limit keeps every message on one line.
@@ -89,23 +97,26 @@ export async function runCompile({ projectId, mainFile, engine = 'pdflatex' }) {
 
   const buildRoot = path.join(projectRoot, '.compile');
   await ensureDir(buildRoot);
-  const runId = crypto.randomUUID();
-  const outDir = path.join(buildRoot, runId);
-  await ensureDir(outDir);
+  let outDir = await newBuildDir();
 
-  const logChunks = [];
-  const MAX_LOG_BYTES = 200_000;
+  // One entry per program run. Room for long documents: the error that stopped LaTeX is at the very end.
+  const runs = [];
+  const MAX_RUN_LOG = 2_000_000;
+  const startLog = (tool) => runs.push({ tool, text: '' });
   const pushLog = (chunk) => {
-    if (!chunk) return;
-    const next = chunk.toString();
-    const currentSize = logChunks.reduce((sum, item) => sum + item.length, 0);
-    if (currentSize >= MAX_LOG_BYTES) return;
-    const remaining = MAX_LOG_BYTES - currentSize;
-    logChunks.push(next.slice(0, remaining));
+    const current = runs[runs.length - 1];
+    if (chunk && current && current.text.length < MAX_RUN_LOG) current.text += chunk.toString();
+  };
+  // The bibliography run goes before the last LaTeX pass, whose messages are the ones that count.
+  const fullLog = () => {
+    const tex = runs.filter((r) => r.tool === 'tex');
+    const last = tex.pop();
+    return [...tex, ...runs.filter((r) => r.tool === 'bib'), last].filter(Boolean).map((r) => r.text).join('\n');
   };
 
-  const { cmd, args } = buildCommand(engine, outDir, mainFile);
-  const needsBibPass = MULTI_PASS_ENGINES.includes(engine);
+  const base = path.basename(mainFile, path.extname(mainFile));
+  const multiPass = MULTI_PASS_ENGINES.includes(engine);
+  const cacheDir = cacheDirFor(projectRoot, mainFile, engine);
 
   const previous = activeRuns.get(projectId);
   if (previous) stopRun(previous, 'replaced');
@@ -118,63 +129,91 @@ export async function runCompile({ projectId, mainFile, engine = 'pdflatex' }) {
   };
 
   let code;
+  let passes = 0;
+  /** One LaTeX pass; false when LaTeX gave up (no point in running it again). */
+  const pass = async (draft = false) => {
+    const { cmd, args } = buildCommand(engine, outDir, mainFile);
+    startLog('tex');
+    passes += 1;
+    code = await runSpawn(cmd, draft ? [DRAFT_FLAG[engine], ...args] : args, projectRoot, pushLog, undefined, run);
+    return !FATAL.test(runs[runs.length - 1].text);
+  };
+  const bibliography = async () => {
+    const tool = await bibliographyTool(outDir, base);
+    if (!tool) return;
+    const stateFile = path.join(outDir, 'numenor-biber.state');
+    const state = tool === 'biber' ? await biberState(projectRoot, outDir, base) : '';
+    if (state && state === await fs.readFile(stateFile, 'utf8').catch(() => '')) return;
+    startLog('bib');
+    const env = {
+      ...process.env,
+      BIBINPUTS: `${projectRoot}:`,
+      BSTINPUTS: `${projectRoot}:`,
+      // BibTeX writes main.bbl next to the .aux in the build folder, which is outside its working
+      // folder (the project); TeX Live blocks that unless writes may go anywhere.
+      openout_any: 'a'
+    };
+    // BibTeX runs in the project folder, like on Overleaf, so \bibliography{./references} and
+    // \bibliography{refs/main} find the .bib files where they are; it reads the .aux from the build folder.
+    // Biber gets the project as its input directory instead.
+    try {
+      const bibCode = tool === 'biber'
+        ? await runSpawn('biber', [`--input-directory=${projectRoot}`, base], outDir, pushLog, env, run)
+        : await runSpawn('bibtex', [path.join(outDir, base)], projectRoot, pushLog, env, run);
+      if (state && bibCode === 0) await fs.writeFile(stateFile, state);
+    } catch (err) {
+      if (err instanceof CompileStopped) throw err;
+      // bibtex/biber not installed or failed — continue without it
+      pushLog(`[warn] ${tool} not available, skipping bibliography pass.\n`);
+    }
+  };
+
   try {
-    // Pass 1: generate .aux with \citation{} entries
-    code = await runSpawn(cmd, args, projectRoot, pushLog, undefined, run);
-
-    if (needsBibPass) {
-      const base = path.basename(mainFile, path.extname(mainFile));
-      const auxPath = path.join(outDir, `${base}.aux`);
-
-      // Detect whether to use biber or bibtex by checking .aux / source for biblatex
-      let useBiber = false;
-      try {
-        const auxContent = await fs.readFile(auxPath, 'utf8');
-        // biblatex writes \abx@aux@... commands in .aux; traditional bibtex does not
-        useBiber = auxContent.includes('\\abx@aux@');
-      } catch { /* .aux missing — skip bib pass */ }
-
-      // Also check the source .tex for \usepackage{biblatex} as a fallback
-      if (!useBiber) {
-        try {
-          const texContent = await fs.readFile(safeJoin(projectRoot, mainFile), 'utf8');
-          useBiber = /\\usepackage(\[.*?\])?\{biblatex\}/.test(texContent);
-        } catch { /* ignore */ }
+    if (!multiPass) {
+      await pass();
+    } else {
+      await mirrorFolders(projectRoot, outDir);
+      let before = '';
+      let alive = true;
+      let warm = await seedBuild(cacheDir, outDir);
+      if (warm) {
+        before = await helperState(outDir);
+        alive = await pass();
+        if (!alive) {
+          // Helper files from an older version of the document can break LaTeX by themselves: start clean.
+          warm = false;
+          await fs.rm(outDir, { recursive: true, force: true });
+          outDir = await newBuildDir();
+          await mirrorFolders(projectRoot, outDir);
+        }
       }
-
-      const bibCmd = useBiber ? 'biber' : 'bibtex';
-      const bibEnv = {
-        ...process.env,
-        BIBINPUTS: `${projectRoot}:`,
-        BSTINPUTS: `${projectRoot}:`,
-        // BibTeX writes main.bbl next to the .aux in the build folder, which is outside its working
-        // folder (the project); TeX Live blocks that unless writes may go anywhere.
-        openout_any: 'a',
-      };
-      // BibTeX runs in the project folder, like on Overleaf, so \bibliography{./references} and
-      // \bibliography{refs/main} find the .bib files where they are; it reads the .aux from the build folder.
-      // Biber gets the project as its input directory instead.
-      const bibCwd = useBiber ? outDir : projectRoot;
-      const bibArgs = useBiber
-        ? [`--input-directory=${projectRoot}`, base]
-        : [path.join(outDir, base)];
-
-      try {
-        await runSpawn(bibCmd, bibArgs, bibCwd, pushLog, bibEnv, run);
-      } catch (err) {
-        if (err instanceof CompileStopped) throw err;
-        // bibtex/biber not installed or failed — continue without it
-        pushLog(Buffer.from(`[warn] ${bibCmd} not available, skipping bibliography pass.\n`));
+      if (!warm) {
+        passes = 0;
+        alive = await pass(true);
+        if (alive) {
+          await bibliography();
+          alive = await pass(true);
+        }
+        if (alive) {
+          before = await helperState(outDir);
+          alive = await pass();
+        }
+      } else {
+        await bibliography();
       }
-
-      // Pass 2 + 3: resolve citations and cross-references
-      code = await runSpawn(cmd, args, projectRoot, pushLog, undefined, run);
-      code = await runSpawn(cmd, args, projectRoot, pushLog, undefined, run);
+      // Again only while something the next pass reads (page numbers, contents, citations) is still changing.
+      while (alive && passes < MAX_PASSES) {
+        const after = await helperState(outDir);
+        const text = runs.filter((r) => r.tool === 'tex').pop().text;
+        if (after === before && !RERUN.test(text)) break;
+        before = after;
+        alive = await pass();
+      }
     }
   } catch (err) {
     finish();
     await fs.rm(outDir, { recursive: true, force: true }).catch(() => {});
-    const log = logChunks.join('');
+    const log = fullLog();
     if (err instanceof CompileStopped && err.reason === 'replaced') {
       return { ok: false, replaced: true, error: 'Stopped — a newer compile of this project started.', log };
     }
@@ -185,14 +224,14 @@ export async function runCompile({ projectId, mainFile, engine = 'pdflatex' }) {
         timedOut: true,
         status: -1,
         error: `LaTeX was still running after ${secs} seconds and was stopped — the document probably sends it into an endless loop (often an environment that is never closed, e.g. \\begin{longtable} without \\end{longtable}). Fix the first error in the log and compile again.`,
-        log
+        log,
+        failure: await explainCompileFailure(projectRoot, log, { timedOut: true, mainFile }).catch(() => undefined)
       };
     }
     return { ok: false, error: `${engine} not available: ${err.message}` };
   }
   finish();
 
-  const base = path.basename(mainFile, path.extname(mainFile));
   const pdfPath = path.join(outDir, `${base}.pdf`);
   let pdfBase64 = '';
   try {
@@ -201,10 +240,11 @@ export async function runCompile({ projectId, mainFile, engine = 'pdflatex' }) {
   } catch {
     pdfBase64 = '';
   }
-  const log = logChunks.join('');
+  const log = fullLog();
   if (pdfBase64) {
     // Maziar: keep the latest PDF and its SyncTeX data for source <-> PDF navigation (see routes/synctex.js).
     await keepLastBuild({ buildRoot, outDir, base, mainFile }).then(() => projectChanged(projectRoot, 'compile')).catch(() => {});
+    if (multiPass) await saveBuild(cacheDir, outDir, base).catch(() => {});
   }
   await fs.rm(outDir, { recursive: true, force: true });
   // Files LaTeX/BibTeX couldn't open (e.g. a section dragged into another folder by mistake).
@@ -213,7 +253,8 @@ export async function runCompile({ projectId, mainFile, engine = 'pdflatex' }) {
     const error = missing.length
       ? `No PDF: ${missing.length === 1 ? `the file ${missing[0].file} is missing` : `${missing.length} files are missing (${missing.map((m) => m.file).join(', ')})`}.`
       : 'No PDF generated.';
-    return { ok: false, error, log, status: code ?? -1, missing };
+    const failure = await explainCompileFailure(projectRoot, log, { missing, mainFile }).catch(() => undefined);
+    return { ok: false, error, log, status: code ?? -1, missing, failure };
   }
   return { ok: true, pdf: pdfBase64, log, status: code ?? 0, missing };
 }

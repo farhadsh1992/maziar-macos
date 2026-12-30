@@ -7,6 +7,9 @@
 //    moment later.
 //  * Pinch-to-zoom (Safari gesture events and Chrome's ctrl+wheel), Cmd/Ctrl + wheel, all anchored on the
 //    pointer; plain wheel/trackpad scrolling is left alone. Space+drag or middle-button drag pans.
+//  * Only pages near the view keep their bitmap. A long document used to keep one for every page scrolled past
+//    (gigabytes); the system then took that memory back and the pages turned white until the next compile. Pages
+//    that lose their bitmap anyway (WebKit's graphics process restarts, the Mac sleeps) are noticed and redrawn.
 //  * Selecting text never moves the editor. Right-click offers Translate, Copy and Show in editor (SyncTeX);
 //    Cmd/Ctrl+click is a shortcut for Show in editor. `revealBox` scrolls to and briefly highlights a SyncTeX
 //    position coming the other way.
@@ -115,6 +118,9 @@ type PageSlot = {
   wrapper: HTMLDivElement;
   canvas: HTMLCanvasElement | null;
   renderedScale: number;
+  /** Scale being drawn right now (0 = none), so a second request for the same page doesn't restart it. */
+  pendingScale: number;
+  failures: number;
   rendering: { cancel: () => void } | null;
   textLayerDone: boolean;
 };
@@ -125,7 +131,41 @@ const PAGE_GAP = 12;
 const PADDING = 12;
 const ZOOM_STEP = 1.2;
 const MAX_CANVAS_PIXELS = 16_000_000;
+/** Pages further than this from the ones on screen give their bitmap back. */
+const KEEP_PAGES = 4;
+const LOST_CHECK_MS = 5000;
+/** After being away this long, the pages on screen are redrawn without asking. */
+const AWAY_REDRAW_MS = 60_000;
+const RELOAD_GAP_MS = 30_000;
 const STORE_KEY = 'maziar.pdfViewer.zoom';
+
+/** Removing a canvas isn't enough in WebKit: its memory stays in use until the size is zero. */
+function releaseCanvas(canvas: HTMLCanvasElement | null) {
+  if (!canvas) return;
+  canvas.remove();
+  canvas.width = 0;
+  canvas.height = 0;
+}
+
+let probe: CanvasRenderingContext2D | null = null;
+/** pdf.js paints the paper white first, so a drawn page is opaque everywhere; a wiped bitmap is transparent. */
+function isWiped(canvas: HTMLCanvasElement) {
+  if (!canvas.width || !canvas.height) return true;
+  try {
+    if (!probe) {
+      const small = document.createElement('canvas');
+      small.width = 1;
+      small.height = 1;
+      probe = small.getContext('2d', { willReadFrequently: true });
+    }
+    if (!probe) return false;
+    probe.clearRect(0, 0, 1, 1);
+    probe.drawImage(canvas, Math.floor(canvas.width / 2), Math.floor(canvas.height / 2), 1, 1, 0, 0, 1, 1);
+    return probe.getImageData(0, 0, 1, 1).data[3] === 0;
+  } catch {
+    return false;
+  }
+}
 
 function clampScale(value: number) {
   return Math.min(MAX_SCALE, Math.max(MIN_SCALE, value));
@@ -158,6 +198,9 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
   const visibleRef = useRef<Set<number>>(new Set());
   const rerenderTimerRef = useRef<number | null>(null);
   const loadSeqRef = useRef(0);
+  const [reloadKey, setReloadKey] = useState(0);
+  const lastReloadRef = useRef(0);
+  const retryRef = useRef<() => void>(() => {});
   const lastClickRef = useRef<{ page: number; x: number; y: number } | null>(null);
   const spreadRef = useRef(spread);
   const rememberKeyRef = useRef(rememberKey);
@@ -308,73 +351,137 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     }
   };
 
-  const renderSlot = useCallback(async (slot: PageSlot, scale: number, seq: number) => {
+  /** `force` redraws a page that already has a bitmap at this scale; the old one stays until the new one is ready. */
+  const renderSlot = useCallback(async (slot: PageSlot, scale: number, seq: number, force = false) => {
     const doc = docRef.current;
     if (!doc) return;
-    if (slot.canvas && Math.abs(slot.renderedScale - scale) < 0.001) {
-      if (!slot.textLayerDone) await addTextLayer(slot, doc);
-      return;
+    if (!force) {
+      if (slot.canvas && Math.abs(slot.renderedScale - scale) < 0.001) {
+        if (!slot.textLayerDone) await addTextLayer(slot, doc);
+        return;
+      }
+      if (slot.pendingScale && Math.abs(slot.pendingScale - scale) < 0.001) return;
     }
     slot.rendering?.cancel();
-    let page: PDFPageProxy;
+    slot.pendingScale = scale;
+    let canvas: HTMLCanvasElement | null = null;
+    let cancelled = false;
+    const rendering = { cancel: () => { cancelled = true; } };
+    slot.rendering = rendering;
     try {
-      page = await doc.getPage(slot.number);
-    } catch {
-      return;
-    }
-    if (seq !== loadSeqRef.current) return;
-    const dpr = window.devicePixelRatio || 1;
-    let pixelRatio = dpr;
-    const cssW = slot.width * scale;
-    const cssH = slot.height * scale;
-    if (cssW * cssH * pixelRatio * pixelRatio > MAX_CANVAS_PIXELS) {
-      pixelRatio = Math.sqrt(MAX_CANVAS_PIXELS / (cssW * cssH));
-    }
-    const viewport = page.getViewport({ scale: scale * pixelRatio });
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.floor(viewport.width);
-    canvas.height = Math.floor(viewport.height);
-    canvas.className = 'pdf-canvas';
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const task = page.render({ canvasContext: ctx, viewport });
-    slot.rendering = { cancel: () => task.cancel() };
-    try {
+      const page: PDFPageProxy = await doc.getPage(slot.number);
+      if (cancelled || seq !== loadSeqRef.current) return;
+      const dpr = window.devicePixelRatio || 1;
+      let pixelRatio = dpr;
+      const cssW = slot.width * scale;
+      const cssH = slot.height * scale;
+      if (cssW * cssH * pixelRatio * pixelRatio > MAX_CANVAS_PIXELS) {
+        pixelRatio = Math.sqrt(MAX_CANVAS_PIXELS / (cssW * cssH));
+      }
+      const viewport = page.getViewport({ scale: scale * pixelRatio });
+      canvas = document.createElement('canvas');
+      canvas.width = Math.floor(viewport.width);
+      canvas.height = Math.floor(viewport.height);
+      canvas.className = 'pdf-canvas';
+      const ctx = canvas.getContext('2d');
+      if (!ctx) throw new Error('No memory for this page');
+      const task = page.render({ canvasContext: ctx, viewport });
+      rendering.cancel = () => { cancelled = true; task.cancel(); };
       await task.promise;
-    } catch {
-      return; // cancelled or failed — a later pass will redo it
+      if (cancelled || seq !== loadSeqRef.current) return;
+      if (slot.canvas) {
+        slot.canvas.replaceWith(canvas);
+        releaseCanvas(slot.canvas);
+      } else slot.wrapper.prepend(canvas);
+      slot.canvas = canvas;
+      slot.renderedScale = scale;
+      slot.failures = 0;
+      canvas = null;
+      page.cleanup();
+    } catch (err) {
+      if (!cancelled && seq === loadSeqRef.current) {
+        slot.failures += 1;
+        console.warn(`PDF page ${slot.number} could not be drawn:`, err);
+        // Try again shortly; when that keeps failing (e.g. pdf.js's worker died), open the PDF anew.
+        if (slot.failures <= 3) window.setTimeout(() => retryRef.current(), 400 * slot.failures);
+        else if (Date.now() - lastReloadRef.current > RELOAD_GAP_MS) {
+          lastReloadRef.current = Date.now();
+          setReloadKey((key) => key + 1);
+        }
+      }
+      return;
+    } finally {
+      releaseCanvas(canvas); // not used: cancelled, replaced or failed
+      if (slot.rendering === rendering) {
+        slot.rendering = null;
+        slot.pendingScale = 0;
+      }
     }
-    slot.rendering = null;
-    if (seq !== loadSeqRef.current) return;
-    if (slot.canvas) slot.canvas.replaceWith(canvas);
-    else slot.wrapper.prepend(canvas);
-    slot.canvas = canvas;
-    slot.renderedScale = scale;
-
     await addTextLayer(slot, doc);
   }, []);
 
-  const renderVisible = useCallback(() => {
+  const renderVisible = useCallback((force = false) => {
     const slots = slotsRef.current;
     if (!slots.length) return;
     const scale = effectiveScale(slots);
     const seq = loadSeqRef.current;
+    const visible = visibleRef.current;
+    if (!visible.size) return; // hidden: keep what is there
     const wanted = new Set<number>();
-    visibleRef.current.forEach((n) => {
+    visible.forEach((n) => {
       wanted.add(n);
       wanted.add(n - 1);
       wanted.add(n + 1);
     });
+    const first = Math.min(...visible) - KEEP_PAGES;
+    const last = Math.max(...visible) + KEEP_PAGES;
     for (const slot of slots) {
       if (wanted.has(slot.number)) {
-        renderSlot(slot, scale, seq);
-      } else if (slot.canvas && Math.abs(slot.renderedScale - scale) > 0.001) {
-        // Far away and stale: drop the bitmap to save memory; it is re-rendered when it comes into view.
-        slot.canvas.remove();
+        renderSlot(slot, scale, seq, force || Boolean(slot.canvas && !slot.pendingScale && isWiped(slot.canvas)));
+        continue;
+      }
+      const far = slot.number < first || slot.number > last;
+      if (far) slot.rendering?.cancel();
+      if (slot.canvas && (far || Math.abs(slot.renderedScale - scale) > 0.001)) {
+        // Given back to save memory; it is drawn again when it comes near the view.
+        releaseCanvas(slot.canvas);
         slot.canvas = null;
+        slot.renderedScale = 0;
       }
     }
   }, [effectiveScale, renderSlot]);
+  retryRef.current = () => renderVisible();
+
+  // Pages can lose their bitmap while nothing happens in the page: look now and then, and on coming back.
+  useEffect(() => {
+    let awaySince = document.hidden ? Date.now() : 0;
+    const check = () => {
+      if (document.hidden) return;
+      const visible = visibleRef.current;
+      if (slotsRef.current.some((slot) => visible.has(slot.number) && !slot.pendingScale && (!slot.canvas || isWiped(slot.canvas)))) renderVisible();
+    };
+    const leave = () => { awaySince = awaySince || Date.now(); };
+    const back = () => {
+      if (document.hidden) return;
+      const long = awaySince && Date.now() - awaySince > AWAY_REDRAW_MS;
+      awaySince = 0;
+      if (long) renderVisible(true);
+      else check();
+    };
+    const onVisibility = () => (document.hidden ? leave() : back());
+    const timer = window.setInterval(check, LOST_CHECK_MS);
+    document.addEventListener('visibilitychange', onVisibility);
+    window.addEventListener('blur', leave);
+    window.addEventListener('focus', back);
+    window.addEventListener('pageshow', back);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', onVisibility);
+      window.removeEventListener('blur', leave);
+      window.removeEventListener('focus', back);
+      window.removeEventListener('pageshow', back);
+    };
+  }, [renderVisible]);
 
   const scheduleRender = useCallback((delay = 120) => {
     if (rerenderTimerRef.current) window.clearTimeout(rerenderTimerRef.current);
@@ -488,7 +595,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
           const wrapper = document.createElement('div');
           wrapper.className = 'pdf-page';
           wrapper.dataset.pageNumber = String(n);
-          slots.push({ number: n, width: vp.width, height: vp.height, wrapper, canvas: null, renderedScale: 0, rendering: null, textLayerDone: false });
+          slots.push({ number: n, width: vp.width, height: vp.height, wrapper, canvas: null, renderedScale: 0, pendingScale: 0, failures: 0, rendering: null, textLayerDone: false });
         }
         if (cancelled || seq !== loadSeqRef.current) {
           doc.destroy();
@@ -527,7 +634,8 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
         if (cancelled || seq !== loadSeqRef.current) return;
 
         const inner = buildInner(slots);
-        slotsRef.current.forEach((slot) => slot.rendering?.cancel());
+        const previousSlots = slotsRef.current;
+        previousSlots.forEach((slot) => slot.rendering?.cancel());
         if (innerRef.current && innerRef.current.parentNode === container) container.replaceChild(inner, innerRef.current);
         else {
           container.innerHTML = '';
@@ -541,6 +649,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
         reportZoom();
         reportPage();
         reportPosition();
+        previousSlots.forEach((slot) => releaseCanvas(slot.canvas));
         previousDoc?.destroy();
 
         const onOutline = callbacksRef.current.onOutline;
@@ -591,7 +700,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
       cancelled = true;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pdfUrl]);
+  }, [pdfUrl, reloadKey]);
 
   // Switching single/two-page layout re-flows the same pages.
   useEffect(() => {

@@ -80,6 +80,7 @@ import {
 } from './icons';
 import ShareDialog from './ShareDialog';
 import AgenticProjects from './AgenticProjects';
+import { CompileFailureNotice, CompileFailureWindow } from './CompileFailure';
 import SyncDialog from './SyncDialog';
 import StyleSwitch from './StyleSwitch';
 import type { PdfWindowMessage } from './PdfWindowPage';
@@ -89,6 +90,7 @@ import {
   arxivSearch,
   createFolder as createFolderApi,
   compileProject,
+  type CompileFailureInfo,
   getCollabServer,
   getFile,
   askAIApply,
@@ -990,7 +992,7 @@ function parseCompileErrors(log: string): CompileError[] {
 
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
-    const fileLineMatch = line.match(/([A-Za-z0-9_./-]+\.tex):(\d+)/);
+    const fileLineMatch = line.match(/([A-Za-z0-9_./-]+\.(?:tex|ltx|txt)):(\d+)/);
     if (fileLineMatch) {
       pushError({
         message: line.trim(),
@@ -1560,6 +1562,9 @@ export default function EditorPage() {
   const pdfFindTimerRef = useRef<number | undefined>(undefined);
   // Files the last compile couldn't find (moved or deleted by mistake), shown above the PDF.
   const [missingFiles, setMissingFiles] = useState<MissingFile[]>([]);
+  const [compileFailure, setCompileFailure] = useState<CompileFailureInfo | null>(null);
+  const [failureView, setFailureView] = useState<'' | 'window' | 'notice'>('');
+  const lastFailureRef = useRef('');
   const [missingBusy, setMissingBusy] = useState('');
   const forwardSyncRef = useRef<() => void>(() => {});
 
@@ -4007,8 +4012,20 @@ export default function EditorPage() {
       );
     });
 
-  const compile = async () => {
+  // No PDF at all: explain it in a window, or in a corner notice after a compile the user didn't start. The
+  // automatic compile doesn't repeat a notice for the same problem.
+  const showFailure = (failure: CompileFailureInfo, background: boolean) => {
+    const key = `${failure.file || ''}|${failure.title}`;
+    setCompileFailure(failure);
+    if (!background) setFailureView('window');
+    else if (key !== lastFailureRef.current) setFailureView((view) => view || 'notice');
+    lastFailureRef.current = key;
+  };
+
+  /** `how`: 'background' for a compile the user didn't start (a click passes its event, which is ignored). */
+  const compile = async (how?: unknown) => {
     if (!projectId) return;
+    const background = how === 'background';
     editedSinceCompileRef.current = false;
     setIsCompiling(true);
     setStatus(t('编译中...'));
@@ -4018,6 +4035,7 @@ export default function EditorPage() {
       // A newer compile of this project took over (e.g. Compile clicked again): that one reports back.
       if (res.replaced) return { ok: false, error: 'Superseded by another compile.' };
       setMissingFiles(res.missing || []);
+      if (!res.ok && res.failure) showFailure(res.failure, background);
       if (!res.ok && res.missing?.length) {
         setCompileLog(`${res.error}\n\n${res.log || ''}`.trim());
         setCompileState('failed');
@@ -4029,6 +4047,13 @@ export default function EditorPage() {
         setCompileLog(`${res.error}\n\n${res.log || ''}`.trim());
         setCompileState('failed');
         setStatus(t('Compile stopped: LaTeX seemed stuck in a loop — see the first errors in Problems.'));
+        return res;
+      }
+      if (!res.ok && res.failure) {
+        const { title, file, line } = res.failure;
+        setCompileLog(`${res.error}\n\n${res.log || ''}`.trim());
+        setCompileState('failed');
+        setStatus(t('编译失败: {{error}}', { error: `${title}${file ? ` (${file}${line ? `:${line}` : ''})` : ''}` }));
         return res;
       }
       if (!res.ok || !res.pdf) {
@@ -4057,6 +4082,9 @@ export default function EditorPage() {
       setPdfUrl(nextUrl);
       setRightView('pdf');
       setCompileState('ok');
+      setCompileFailure(null);
+      setFailureView('');
+      lastFailureRef.current = '';
       setStatus(t('编译完成 ({{engine}})', { engine: result.engine }));
       return { ok: true, log: result.log, status: result.status };
     } catch (err) {
@@ -4064,6 +4092,11 @@ export default function EditorPage() {
       setCompileLog(`${t('编译错误: {{error}}', { error: String(err) })}\n${(err as Error).stack || ''}`);
       setCompileState('failed');
       setStatus(t('编译失败: {{error}}', { error: String(err) }));
+      showFailure({
+        title: t('The compile couldn’t run'), explain: String((err as Error).message || err).slice(0, 600),
+        fix: t('Check that the main file exists and that the chosen LaTeX compiler is installed, then compile again.'),
+        excerpt: [], message: '', otherErrors: 0
+      }, background);
       return { ok: false, error: String(err) };
     } finally {
       setIsCompiling(false);
@@ -4100,7 +4133,7 @@ export default function EditorPage() {
       if (document.hidden || externalChangeRef.current) return;
       (async () => {
         try { await saveActiveFileSilentRef.current(); } catch { /* compile still uses what's on disk */ }
-        await compileRef.current();
+        await compileRef.current('background');
       })().catch(() => {});
     }, 2 * 60 * 1000);
     return () => window.clearInterval(timer);
@@ -5537,8 +5570,8 @@ export default function EditorPage() {
         mode: 'direct',
         projectId,
         activePath,
-        compileLog: (diagnostics.filter((item) => item.severity === 'error')
-          .map((item) => `${item.file}:${item.line ?? '?'} ${item.message}`).join('\n') || compileLog.slice(-2500)).slice(0, 2500),
+        compileLog: ((compileFailure ? `Most likely cause: ${compileFailure.file || ''}:${compileFailure.line ?? '?'} ${compileFailure.title}. ${compileFailure.explain}\n` : '') + (diagnostics.filter((item) => item.severity === 'error')
+          .map((item) => `${item.file}:${item.line ?? '?'} ${item.message}`).join('\n') || compileLog.slice(-2500))).slice(0, 2500),
         interaction: 'agent',
         history: nextHistory.flatMap(({ role, content }) => role === 'system' ? [] : [{ role, content }]).slice(-8)
       });
@@ -5733,6 +5766,27 @@ export default function EditorPage() {
             </div>
           </div>
         </div>
+      )}
+      {compileFailure && failureView === 'window' && (
+        <CompileFailureWindow
+          failure={compileFailure}
+          onClose={() => setFailureView('')}
+          onGoTo={compileFailure.file && projectFileSet.has(compileFailure.file) ? () => {
+            setFailureView('');
+            goToSource(compileFailure.file, compileFailure.line).catch(() => {});
+          } : undefined}
+          onLog={() => { setFailureView(''); setRightView('log'); }}
+          onAskAI={isGuest || viewOnly || !activePath || diagnoseBusy ? undefined : () => {
+            setFailureView('');
+            setSidebarOpen(true);
+            setActiveSidebar('agent');
+            setAssistantMode('agent');
+            void diagnoseCompile();
+          }}
+        />
+      )}
+      {compileFailure && failureView === 'notice' && (
+        <CompileFailureNotice failure={compileFailure} onOpen={() => setFailureView('window')} onClose={() => setFailureView('')} />
       )}
       {syncOpen && projectId && (
         <SyncDialog projectId={projectId} projectName={projectName || t('Project')} onClose={() => setSyncOpen(false)} />
@@ -7768,7 +7822,9 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
       <footer className="nm-statusbar" role="status">
         <span className={`nm-stat ${isCompiling ? 'busy' : compileState === 'failed' ? 'bad' : compileState === 'ok' ? 'good' : ''}`}>
           {isCompiling ? <IconSpinner size={15} className="nm-spin" /> : compileState === 'failed' ? <IconAlert size={15} /> : compileState === 'ok' ? <IconCheckCircle size={15} /> : <IconAlert size={15} />}
-          {isCompiling ? t('Compiling…') : compileState === 'failed' ? t('Compile failed') : compileState === 'ok' ? t('Compiled') : t('Not compiled')}
+          {isCompiling ? t('Compiling…') : compileState === 'failed' ? (compileFailure
+            ? <button type="button" className="nm-stat-failed" title={t('Show what went wrong')} onClick={() => setFailureView('window')}>{t('Compile failed')}</button>
+            : t('Compile failed')) : compileState === 'ok' ? t('Compiled') : t('Not compiled')}
         </span>
         <span className="nm-stat-sep" />
         <span className={`nm-stat ${isSaving ? 'busy' : isDirty ? 'warn' : 'good'} ${savePulse ? 'pulse' : ''}`}>

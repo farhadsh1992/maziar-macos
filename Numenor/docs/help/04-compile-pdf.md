@@ -9,6 +9,15 @@ next to Compile in the top bar), with the bibliography passes (BibTeX or Biber).
 paths such as `\bibliography{./references}` work. A compile stops after 3 minutes, and starting a new compile stops
 the one still running (useful when a document loops forever, for example because of an unclosed environment).
 
+## Make compiling faster
+
+Numenor keeps LaTeX's helper files from the last good compile, so a normal recompile needs one LaTeX pass. The first
+compile after a restart, a new citation, or a change that moves many page numbers takes longer. For a large project:
+
+- Close apps you don't need: when the computer runs out of memory, every compile slows down a lot.
+- Put a `%` in front of the `\input{…}` lines of chapters you aren't working on, and remove it for the final PDF.
+- Keep images close to the size they are printed at, and save PNG files without transparency.
+
 ## Save and compile with Cmd+S
 
 **Cmd+S** (Ctrl+S on Windows/Linux) saves the open file and then compiles, so the PDF always shows what you
@@ -75,6 +84,16 @@ it is remembered), **Copy**, **Show in editor**.
 
 The **Problems** panel in the bottom bar lists errors and warnings with file and line; click one to jump there.
 Lines with problems glow in the editor.
+
+## When the compile fails and there is no PDF
+
+A window explains what went wrong: the cause, the file and line (with that part of the source), and how to fix it.
+**Go to line** opens the place in the editor, **Full log** shows everything LaTeX wrote, and **Ask AI to fix it** sends
+the error to the agent. Mistakes that LaTeX notices late, such as a `{` or a `\begin{…}` that is never closed, are
+traced back to the line where they start.
+
+If the automatic compile (every 2 minutes) fails, a small notification appears in the corner instead; **Show details**
+opens the window. After closing it, click **Compile failed** in the bottom bar to open it again.
 
 ## Missing files
 

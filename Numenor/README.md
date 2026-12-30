@@ -57,6 +57,10 @@ but it runs perfectly well on its own.
   Opening a project compiles it and shows the PDF where you last left it. Edits save on their own a moment
   after you stop typing, and every 2 minutes the editor saves and recompiles if anything changed since the
   last compile (not while the window is hidden, or while a change from another computer is waiting for you).
+- **Fast recompiles** — the helper files of the last compile are reused, so a normal recompile is one LaTeX pass, and
+  temporary files stay out of the project folder.
+- **Clear compile errors** — when a compile makes no PDF, a window explains the cause, the file and line, and how to
+  fix it, also for mistakes LaTeX reports far from where they are (an unclosed `{` or `\begin{…}`).
 - **PDF viewer** — keeps your page, position and zoom across recompiles; pinch or Cmd/Ctrl + scroll zooms
   around the pointer; fit width / fit page; Space + drag to pan. **Download PDF** asks where to save the
   file (a save dialog in Maziar and in Chrome/Edge; other browsers use their own download setting). It is also in

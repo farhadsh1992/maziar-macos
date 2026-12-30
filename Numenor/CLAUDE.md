@@ -143,14 +143,23 @@ scripts/bump-version.mjs
 
 ## Compile pipeline (`services/compileService.js`)
 
-- pdflatex/xelatex/lualatex: pass 1 → BibTeX (or Biber) → 2 more passes; latexmk/tectonic run once.
-  Output goes to `.compile/<run id>/` with `-output-directory`.
+- pdflatex/xelatex/lualatex: the first compile is draft pass → BibTeX/Biber → draft pass → full pass (+1 if page numbers
+  still moved); later ones start from the last good compile's helper files (`services/buildCache.js`: .aux, .toc, .bbl …)
+  and repeat only while those change, so usually one pass. A fatal error with reused files retries once from nothing.
+  latexmk/tectonic run once. Tests: `node --test test/compileSpeed.test.js` in `apps/backend` (needs pdflatex).
+- Builds run in the system's temporary folder (`numenor-build-<uid>/`), never in the project (it may be in Google
+  Drive); only the finished PDF and SyncTeX data go to `.compile/last/`.
+- `PdfViewer.tsx` keeps bitmaps only near the view, frees canvases by setting their size to 0 (WebKit needs that), and
+  redraws pages whose bitmap was wiped (`isWiped`). Don't keep a canvas per page: long PDFs then turn white.
 - **BibTeX runs with the project as its working folder** (`openout_any=a`, reading the `.aux` from the build
   folder) so `\bibliography{./references}` works like on Overleaf.
 - A compile is limited to 3 minutes (`NUMENOR_COMPILE_TIMEOUT_SEC`), and a new compile of the same project
   stops the running one (`replaced`) — documents with an unclosed environment can make TeX loop forever.
 - The main file can be any `.tex`, or a `.txt`/`.ltx` starting with `\documentclass` (Overleaf imports);
   the choice is saved in `project.json` `mainFile` (`PUT /api/projects/:id/main-file`).
+- No PDF → `services/compileFailure.js` explains one cause (title, file, line, excerpt, fix) from the full log and the source;
+  shown by `app/CompileFailure.tsx` (window; corner notice when `compile('background')`). Project files may be `.txt`, so
+  every log regex must accept `.txt` as well as `.tex`. Tests: `node --test test/compileFailure.test.js` in `apps/backend`.
 - `services/missingFiles.js` names files LaTeX/BibTeX couldn't open and, from the history, whether they were
   moved (where) or deleted — shown above the PDF with "Move it back". `rename` refuses to overwrite.
 

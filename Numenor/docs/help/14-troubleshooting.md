@@ -4,10 +4,16 @@ Keywords: problem, error, not working, fails, broken, help, why, can't, cannot, 
 
 ## The PDF doesn't appear or the compile fails
 
-Open the **Problems** panel (bottom bar) for errors with file and line, and the LOG for the full compile log. Check that
+When there is no PDF, a window names the most likely cause, its file and line, and the fix (click **Compile failed**
+in the bottom bar to open it again). Open the **Problems** panel (bottom bar) for all errors with file and line, and the LOG for the full compile log. Check that
 a TeX compiler is installed (**Projects page → Settings → LaTeX compilers**) and that the right main file and engine
 are chosen (XeLaTeX or LuaLaTeX for documents using `fontspec`). A compile that runs forever (often an unclosed
 environment) stops after 3 minutes; fix the source and compile again.
+
+## PDF pages turn white
+
+Pages that lose their picture, for example when the computer is short of memory, are drawn again within a few
+seconds. If a page stays white, scroll away and back. You don't need to compile again.
 
 ## "File not found" for an image, \input or .bib
 

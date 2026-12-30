@@ -16,7 +16,7 @@ export type LatexDiagnostic = {
   detail?: string;
 };
 
-const FILE_OPEN = /^\(([^\s()]+?\.(?:tex|ltx|sty|cls|clo|cfg|def|fd|aux|toc|lof|lot|bbl|out|ldf|dict|code\.tex|bib|nav|snm|vrb|ins|dtx))(?=[\s()]|$)/;
+const FILE_OPEN = /^\(([^\s()]+?\.(?:tex|ltx|txt|sty|cls|clo|cfg|def|fd|aux|toc|lof|lot|bbl|out|ldf|dict|code\.tex|bib|nav|snm|vrb|ins|dtx))(?=[\s()]|$)/;
 
 function normalizeFile(raw: string) {
   let name = raw.trim();
@@ -62,7 +62,7 @@ export function parseLatexLog(log: string, projectFiles: Set<string> = new Set()
     const line = lines[i];
 
     // file:line: message  (from -file-line-error)
-    const fle = line.match(/^(.+?\.(?:tex|ltx|sty|cls|bib|bbl)):(\d+): (.*)$/);
+    const fle = line.match(/^(.+?\.(?:tex|ltx|txt|sty|cls|bib|bbl)):(\d+): (.*)$/);
     if (fle) {
       const detail: string[] = [];
       let message = fle[3].trim();

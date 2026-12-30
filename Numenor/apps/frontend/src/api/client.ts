@@ -307,6 +307,18 @@ export function setLockPassword(password: string, current?: string) {
 }
 
 /** A file the last compile couldn't find, and what the project's history says happened to it. */
+/** Why a compile made no PDF (backend services/compileFailure.js). */
+export type CompileFailureInfo = {
+  title: string;
+  explain: string;
+  fix: string;
+  file?: string;
+  line?: number;
+  excerpt: { line: number; text: string }[];
+  message: string;
+  otherErrors: number;
+};
+
 export type MissingFile = {
   file: string;
   movedTo?: string;
@@ -541,7 +553,7 @@ export function compileProject(payload: {
   mainFile: string;
   engine: 'pdflatex' | 'xelatex' | 'lualatex' | 'latexmk' | 'tectonic';
 }) {
-  return request<{ ok: boolean; pdf?: string; log?: string; status?: number; engine?: string; error?: string; timedOut?: boolean; replaced?: boolean; missing?: MissingFile[] }>(
+  return request<{ ok: boolean; pdf?: string; log?: string; status?: number; engine?: string; error?: string; timedOut?: boolean; replaced?: boolean; missing?: MissingFile[]; failure?: CompileFailureInfo }>(
     `/api/compile`,
     {
       method: 'POST',
