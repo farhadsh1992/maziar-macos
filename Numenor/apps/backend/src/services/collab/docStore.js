@@ -118,6 +118,8 @@ export async function getOrCreateDoc({ key, absPath, metaPath, filePath = '' }) 
   } catch {
     content = '';
   }
+  // Someone else opened the same file while it was being read: everyone must share one document.
+  if (docs.has(key)) { ydoc.destroy(); return docs.get(key); }
   if (text.length === 0 && content) {
     text.insert(0, content);
   }
@@ -140,8 +142,17 @@ export async function getOrCreateDoc({ key, absPath, metaPath, filePath = '' }) 
   return doc;
 }
 
+/** Keeps what an editor sends while its file is still being read; without this its first message ("send me the text")
+ *  was lost and the editor stayed empty. `setupConnection` then handles the kept messages in order. */
+export function holdMessages(socket) {
+  const held = [];
+  const keep = (data) => { if (held.length < 200) held.push(data); };
+  socket.on('message', keep);
+  return () => { socket.off('message', keep); return held; };
+}
+
 /** who: { author: { name, kind }, inviteId?, readOnly?, canWrite? } */
-export function setupConnection(doc, socket, who = {}) {
+export function setupConnection(doc, socket, who = {}, early = []) {
   const conn = { socket, awarenessClientIds: new Set(), author: who.author || null, inviteId: who.inviteId || null, readOnly: Boolean(who.readOnly) };
   doc.conns.add(conn);
   if (doc.cleanupTimer) {
@@ -165,7 +176,7 @@ export function setupConnection(doc, socket, who = {}) {
     sendMessage(conn, encoding.toUint8Array(awarenessEncoder));
   }
 
-  socket.on('message', (data) => {
+  const onMessage = (data) => {
     const buffer = data instanceof Buffer ? data : Buffer.from(data);
     const decoder = decoding.createDecoder(buffer);
     const messageType = decoding.readVarUint(decoder);
@@ -192,7 +203,9 @@ export function setupConnection(doc, socket, who = {}) {
       clients.forEach((id) => conn.awarenessClientIds.add(id));
       awarenessProtocol.applyAwarenessUpdate(doc.awareness, update, conn);
     }
-  });
+  };
+  socket.on('message', onMessage);
+  early.forEach(onMessage);
 
   socket.on('close', () => {
     doc.conns.delete(conn);

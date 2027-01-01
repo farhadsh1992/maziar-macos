@@ -7,7 +7,7 @@ import crypto from 'crypto';
 import { verifyToken, decodeToken, verifyInviteToken, issueSessionToken, SESSION_HOURS } from '../services/collab/tokenService.js';
 import { isRevoked, getActiveInvite, normalizeCode, collaborationEnabled, setCollaborationEnabled, listInvites } from '../services/inviteService.js';
 import { OWNER_NAME } from '../config/constants.js';
-import { getOrCreateDoc, setupConnection, flushDocNow, getDocDiagnostics, disconnectInvite } from '../services/collab/docStore.js';
+import { getOrCreateDoc, holdMessages, setupConnection, flushDocNow, getDocDiagnostics, disconnectInvite } from '../services/collab/docStore.js';
 import { isLocalRequest } from '../utils/authUtils.js';
 
 const failures = new Map(); // inviteId → times of recent wrong codes
@@ -120,6 +120,7 @@ export function registerCollabRoutes(fastify) {
   });
 
   fastify.get('/api/collab', { websocket: true }, async (conn, req) => {
+    const release = holdMessages(conn.socket);
     const { token, projectId, file } = req.query || {};
     const tokenValue = Array.isArray(token) ? token[0] : token;
     const filePath = Array.isArray(file) ? file[0] : file;
@@ -176,6 +177,6 @@ export function registerCollabRoutes(fastify) {
     }
     setupConnection(doc, conn.socket, payload
       ? { author: { name: payload.name || 'Guest', kind: 'guest' }, inviteId: payload.inviteId, readOnly: payload.role === 'view', canWrite: () => verifyToken(tokenValue)?.role === 'edit' }
-      : { author: { name: OWNER_NAME, kind: 'owner' } });
+      : { author: { name: OWNER_NAME, kind: 'owner' } }, release());
   });
 }

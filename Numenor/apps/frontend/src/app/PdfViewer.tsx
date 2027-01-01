@@ -13,6 +13,8 @@
 //  * Selecting text never moves the editor. Right-click offers Translate, Copy and Show in editor (SyncTeX);
 //    Cmd/Ctrl+click is a shortcut for Show in editor. `revealBox` scrolls to and briefly highlights a SyncTeX
 //    position coming the other way.
+//  * The PDF's own links work: citations, the page numbers after a reference (hyperref's `pagebackref`), footnotes,
+//    the table of contents, and web addresses (`addLinks`).
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState, type CSSProperties, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
@@ -165,6 +167,20 @@ function isWiped(canvas: HTMLCanvasElement) {
   } catch {
     return false;
   }
+}
+
+/** The page a PDF destination (named or explicit) points to and how far down it, in points from the page's top. */
+async function resolveDest(doc: PDFDocumentProxy, raw: unknown): Promise<{ page: number; top?: number } | null> {
+  const dest = typeof raw === 'string' ? await doc.getDestination(raw) : raw;
+  if (!Array.isArray(dest) || dest.length === 0) return null;
+  const page = (typeof dest[0] === 'number' ? dest[0] : await doc.getPageIndex(dest[0])) + 1;
+  // [page, /XYZ, left, top, zoom] or [page, /FitH|/FitBH, top]: the target's height on the page
+  // (hyperref writes /XYZ). PDF y runs upwards; the viewport turns it into points from the top.
+  const kind = dest[1]?.name;
+  const y = kind === 'XYZ' ? dest[3] : kind === 'FitH' || kind === 'FitBH' ? dest[2] : null;
+  if (typeof y !== 'number' || !Number.isFinite(y)) return { page };
+  const vp = (await doc.getPage(page)).getViewport({ scale: 1 });
+  return { page, top: Math.max(0, Math.min(vp.height, vp.convertToViewportPoint(0, y)[1])) };
 }
 
 function clampScale(value: number) {
@@ -329,7 +345,65 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
     }
   };
 
+  /** Scroll so `top` (PDF points) of `page` sits a little below the view's top edge, where reportPosition() reads
+   *  the current section; `flash` briefly marks the band there. */
+  const jumpTo = (page: number, top?: number, flash?: boolean, behavior: ScrollBehavior = 'smooth') => {
+    const slot = slotsRef.current[page - 1];
+    const container = containerRef.current;
+    if (!slot || !container) return;
+    const scale = slot.wrapper.getBoundingClientRect().height / slot.height;
+    const y = Math.max(0, Math.min(slot.height, top ?? 0));
+    // The heading lands a little below the top edge, where reportPosition() reads the current section.
+    container.scrollTo({ top: Math.max(0, slotOffset(slot).top + y * scale - 24), behavior });
+    if (!flash || top === undefined) return;
+    const band = document.createElement('div');
+    band.className = 'pdf-outline-flash';
+    band.style.top = `${(Math.max(0, y - 4) / slot.height) * 100}%`;
+    band.style.height = `${(26 / slot.height) * 100}%`;
+    slot.wrapper.appendChild(band);
+    window.setTimeout(() => band.classList.add('fade'), 1200);
+    window.setTimeout(() => band.remove(), 2000);
+  };
+
   // ---------- rendering ----------
+
+  /** The PDF's own links, as see-through boxes over the page (in % of the page, so they follow zoom). */
+  const addLinks = async (slot: PageSlot, page: PDFPageProxy, doc: PDFDocumentProxy) => {
+    const vp = page.getViewport({ scale: 1 });
+    for (const note of await page.getAnnotations()) {
+      if (note.subtype !== 'Link' || (!note.dest && !note.url)) continue;
+      const [x0, y0, x1, y1] = vp.convertToViewportRectangle(note.rect);
+      const link = document.createElement('a');
+      link.className = 'pdf-link';
+      link.draggable = false;
+      link.style.left = `${(Math.min(x0, x1) / vp.width) * 100}%`;
+      link.style.top = `${(Math.min(y0, y1) / vp.height) * 100}%`;
+      link.style.width = `${(Math.abs(x1 - x0) / vp.width) * 100}%`;
+      link.style.height = `${(Math.abs(y1 - y0) / vp.height) * 100}%`;
+      if (note.url) { // pdf.js only fills `url` for safe schemes (http, https, mailto…)
+        link.href = note.url;
+        link.target = '_blank';
+        link.rel = 'noopener noreferrer';
+        link.title = note.url;
+      } else link.href = '#';
+      link.addEventListener('click', (event) => {
+        // Cmd/Ctrl+click stays "Show in editor", and a click in annotate mode places a note.
+        if (event.metaKey || event.ctrlKey || callbacksRef.current.annotateMode) {
+          event.preventDefault();
+          return;
+        }
+        if (note.url) return;
+        event.preventDefault();
+        resolveDest(doc, note.dest).then((place) => {
+          if (!place || docRef.current !== doc) return;
+          // "page.12" (a page number after a reference) means the whole page: nothing on it to mark.
+          const wholePage = typeof note.dest === 'string' && /^page\./.test(note.dest);
+          jumpTo(place.page, wholePage ? 0 : place.top, !wholePage, Math.abs(place.page - slot.number) > 3 ? 'auto' : 'smooth');
+        }).catch(() => { /* a link to nowhere */ });
+      });
+      slot.wrapper.appendChild(link);
+    }
+  };
 
   /** Selectable text over the page. Laid out once in PDF units and stretched by `--scale-factor`, so it
    *  follows zoom without being rebuilt. pdf.js reads that variable from the DOM, so the page must be
@@ -348,6 +422,11 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
       renderTextLayer({ textContentSource: textContent, container: textLayer, viewport: page.getViewport({ scale }) });
     } catch {
       /* text layer is optional */
+    }
+    try {
+      await addLinks(slot, await doc.getPage(slot.number), doc);
+    } catch {
+      /* so are links */
     }
   };
 
@@ -662,18 +741,9 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
                 let pageNumber: number | undefined;
                 let top: number | undefined;
                 try {
-                  const dest = typeof entry.dest === 'string' ? await doc.getDestination(entry.dest) : entry.dest;
-                  if (Array.isArray(dest) && dest.length > 0) {
-                    pageNumber = (await doc.getPageIndex(dest[0])) + 1;
-                    // [page, /XYZ, left, top, zoom] or [page, /FitH|/FitBH, top]: the heading's height on the page
-                    // (hyperref writes /XYZ). PDF y runs upwards; the viewport turns it into points from the top.
-                    const kind = dest[1]?.name;
-                    const y = kind === 'XYZ' ? dest[3] : kind === 'FitH' || kind === 'FitBH' ? dest[2] : null;
-                    if (typeof y === 'number' && Number.isFinite(y)) {
-                      const vp = (await doc.getPage(pageNumber)).getViewport({ scale: 1 });
-                      top = Math.max(0, Math.min(vp.height, vp.convertToViewportPoint(0, y)[1]));
-                    }
-                  }
+                  const place = await resolveDest(doc, entry.dest);
+                  pageNumber = place?.page;
+                  top = place?.top;
                 } catch {
                   pageNumber = undefined;
                 }
@@ -1066,23 +1136,7 @@ const PdfViewer = forwardRef<PdfViewerHandle, Props>(function PdfViewer(
       if (!slot || !container) return;
       container.scrollTo({ top: slotOffset(slot).top - PADDING, behavior: 'smooth' });
     },
-    scrollToPoint: (page, top, flash) => {
-      const slot = slotsRef.current[page - 1];
-      const container = containerRef.current;
-      if (!slot || !container) return;
-      const scale = slot.wrapper.getBoundingClientRect().height / slot.height;
-      const y = Math.max(0, Math.min(slot.height, top ?? 0));
-      // The heading lands a little below the top edge, where reportPosition() reads the current section.
-      container.scrollTo({ top: Math.max(0, slotOffset(slot).top + y * scale - 24), behavior: 'smooth' });
-      if (!flash || top === undefined) return;
-      const band = document.createElement('div');
-      band.className = 'pdf-outline-flash';
-      band.style.top = `${(Math.max(0, y - 4) / slot.height) * 100}%`;
-      band.style.height = `${(26 / slot.height) * 100}%`;
-      slot.wrapper.appendChild(band);
-      window.setTimeout(() => band.classList.add('fade'), 1200);
-      window.setTimeout(() => band.remove(), 2000);
-    },
+    scrollToPoint: (page, top, flash) => jumpTo(page, top, flash),
     sourcePoint: () => {
       const container = containerRef.current;
       const slots = slotsRef.current;

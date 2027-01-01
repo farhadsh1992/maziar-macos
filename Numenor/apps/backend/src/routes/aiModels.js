@@ -4,6 +4,7 @@ import {
   cancelGeneration, checkApple, configureRemote, getAIStatus, selectProvider, setTaskProvider, testRemote, uninstall
 } from '../services/ai/providers.js';
 import { applyOrder, cliModels, getInlineChatStatus, inlineChat, rewriteSelection, setInlineChatSettings, setupTool } from '../services/ai/inlineChat.js';
+import { suggestCitations } from '../services/ai/citations.js';
 import { suggestLabel } from '../services/ai/labels.js';
 import { getProjectRoot } from '../services/projectService.js';
 import { isLocalRequest } from '../utils/authUtils.js';
@@ -118,6 +119,17 @@ export function registerAIModelRoutes(fastify) {
     try {
       const { kind, text, context } = req.body || {};
       return await suggestLabel({ kind, text, context }, controller.signal);
+    } catch (error) {
+      return reply.code(400).send({ error: error.message });
+    }
+  });
+  // \cite{ suggestions: which of the project's own sources fit this sentence (services/ai/citations.js).
+  fastify.post('/api/ai/cite', { bodyLimit: 2 * 1024 * 1024 }, async (req, reply) => {
+    const controller = new AbortController();
+    reply.raw.on('close', () => { if (!reply.raw.writableFinished) controller.abort(); });
+    try {
+      const { passage, sources } = req.body || {};
+      return await suggestCitations({ passage, sources }, controller.signal);
     } catch (error) {
       return reply.code(400).send({ error: error.message });
     }

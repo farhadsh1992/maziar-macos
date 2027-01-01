@@ -1,6 +1,6 @@
 # Writing in the editor
 
-Keywords: editor, indent, indentation, Tab key, Shift+Tab, auto-indent, reindent, tabs, tab bar, open files, several files, preview tab, pin, close tab, quick open, new tab, typing, highlight, fold, autocomplete, suggestions, cite, ref, comment, search, find, replace, zoom, font, select, table, insert, txt, LaTeX mode, notes
+Keywords: editor, indent, indentation, Tab key, Shift+Tab, auto-indent, reindent, tabs, tab bar, open files, several files, preview tab, pin, close tab, quick open, new tab, typing, highlight, fold, autocomplete, suggestions, cite, ref, comment, search, find, replace, zoom, font, select, table, insert, LaTeX commands, chapter, textcolor, colour, bold, italic, alignment, theorem, footnote, symbols, Greek letters, txt, LaTeX mode, notes, image, picture, open image, view image, image path, file path, citation, bibliography, find a source
 
 ## Tabs: several files open at once
 
@@ -33,11 +33,30 @@ and tables have folds in the gutter. All of this can be switched on or off in **
 ## Suggestions while typing
 
 - `\ref{` (also `\eqref`, `\cref` …) lists the labels of all project files.
-- `\cite{` (also `\citep`, `\citet` …, and after a comma) lists the keys of the project's `.bib` files with author
-  and year.
+- `\cite{` (also `\citep`, `\citet` …, and after a comma) lists the sources of the project's `.bib` files. Type part of
+  the key, an author, a word of the title or the year, or several of them (`vaswani 2017`).
 - `\label{` proposes a name from its place (`fig:`, `tab:`, `eq:`, `sec:` plus words of the caption or heading).
-- `\includegraphics{`, `\input{`, `\include{` and `\bibliography{` complete project paths folder by folder.
+- `\includegraphics{`, `\input{`, `\include{` and `\bibliography{` list the full path of every matching file in all
+  folders. Type any part of the name or folder; a small picture of the image is shown beside the list.
 - `%%` lists the inline chat commands, the heading markers and the `%%%` note.
+
+### Ask AI for the right source
+
+Write the sentence, put `\cite{}` where the source belongs, and choose **✦ Ask AI which source fits this sentence** at
+the end of the list. The AI picks up to four sources from your own `.bib` files and puts them at the top of the list,
+each with a short reason; choose one to insert its key. It can't add a source that is not in your files. The paragraph
+and the list of your sources (keys, authors, years, titles) are sent to the AI chosen for **Ask AI** in **AI & Models → Model for
+each task**. Only on the computer that owns the project.
+
+**✦ Find new papers with OO-shee** opens OO-shee with the request filled in, for a source you don't have yet.
+
+## Opening images
+
+Click an image (PNG, JPG, SVG, PDF) in the file list to open it in the editor, over the text. **Cmd + click** (Ctrl + click
+on Windows/Linux) on a path in `\includegraphics{…}` opens that image too. Zoom with **−** / **+**, or click the
+percentage to switch between fit and actual size. **Insert figure** adds a figure with this image at the cursor, **Copy path**
+copies its path, and **Show beside** shows it in the right pane. **Esc** or a file tab returns to the text. EPS images
+can't be shown.
 
 ## Automatic labels
 
@@ -87,8 +106,33 @@ In a `.bib` file, the fields of each entry are indented and the closing brace li
 - Figures, tables and lists you insert (Insert menu, completions such as `\begin{figure}`) come out indented.
 - **Tab** inserts a tab at the cursor; with text selected it indents the selected lines. **Shift+Tab** moves
   them back out. When an AI suggestion is showing, Tab still accepts it.
+- **Cmd+Z** (Ctrl+Z on Windows/Linux) undoes your typing in the file you are in. Each file starts with its own undo steps
+  when you open it; for older versions use **History**.
 - **Cmd+Option+\\** (Ctrl+Alt+\\ on Windows/Linux) re-indents the selected lines — select all first to tidy a whole
   file that was written without indentation.
+
+## Inserting LaTeX commands
+
+Five menus above the text insert LaTeX commands:
+
+- **Section**: `\part`, `\chapter`, `\section` down to `\subparagraph`, headings without a number, abstract, table of
+  contents, appendix, `\input`, bibliography.
+- **Format**: bold, italic, underline and other text styles, `\textcolor` and other colours, text size, alignment,
+  quotes, space and page breaks.
+- **List**: itemize, enumerate, (a) (b) lists, description, nested list.
+- **Equation**: inline math, equation, align, gather, cases, matrix, fractions, sums, Greek letters, symbols, theorem,
+  proof, algorithm.
+- **Insert**: figures, tables, `\cite`, `\ref`, `\label`, `\footnote`, links, listing, minipage.
+
+**Select text first to wrap it:** select a word and choose **Format → \textcolor** to get `\textcolor{red}{word}`. With
+several lines selected, **List → Itemize** makes each line an item. Without a selection, the part to fill in is selected,
+so you can type over it.
+
+The small grey text beside a command is what it needs: a package (add `\usepackage{…}` before `\begin{document}`) or a
+document class (`\chapter` works in `book` and `report`, not in `article`). Theorem, Lemma and Definition need a line such
+as `\newtheorem{theorem}{Theorem}` there.
+
+The same commands are suggested while you type, for example after `\textc`.
 
 ## Inserting tables
 

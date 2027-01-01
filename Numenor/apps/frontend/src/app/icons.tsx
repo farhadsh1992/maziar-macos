@@ -33,6 +33,7 @@ export const IconUndo = (p: P) => <Svg {...p}><path d="M9 14L4 9l5-5" /><path d=
 export const IconRedo = (p: P) => <Svg {...p}><path d="M15 14l5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h3" /></Svg>;
 export const IconList = (p: P) => <Svg {...p}><path d="M9 6h11M9 12h11M9 18h11" /><circle cx="4.5" cy="6" r="0.9" fill="currentColor" /><circle cx="4.5" cy="12" r="0.9" fill="currentColor" /><circle cx="4.5" cy="18" r="0.9" fill="currentColor" /></Svg>;
 export const IconSection = (p: P) => <Svg {...p}><path d="M4 6h16M4 12h10M4 18h13" /></Svg>;
+export const IconFormat = (p: P) => <Svg {...p}><path d="M6 17l5.5-13h1L18 17M8.2 12h7.6" /><path d="M5 21h14" /></Svg>;
 export const IconSigma = (p: P) => <Svg {...p}><path d="M18 5H6l6 7-6 7h12" /></Svg>;
 export const IconInsert = (p: P) => <Svg {...p}><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 9v6M9 12h6" /></Svg>;
 export const IconCheckCircle = (p: P) => <Svg {...p}><circle cx="12" cy="12" r="9" fill="currentColor" stroke="none" /><path d="M8 12.3l2.7 2.7L16 9.7" stroke="var(--nm-bg)" strokeWidth={2.2} /></Svg>;

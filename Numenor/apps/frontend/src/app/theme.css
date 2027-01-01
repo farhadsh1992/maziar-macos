@@ -434,6 +434,101 @@ select.input {
   color: var(--nm-muted);
 }
 
+.nm-command-menu {
+  width: max-content;
+  min-width: 230px;
+  max-width: 340px;
+  max-height: min(68vh, 560px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.nm-command-group {
+  display: flex;
+  flex-direction: column;
+}
+
+.nm-command-menu .nm-menu-item {
+  flex: none;
+  padding-block: 5px;
+}
+
+.nm-command-needs {
+  margin-left: auto;
+  padding-left: 14px;
+  font-size: 10.5px;
+  font-weight: 400;
+  color: var(--nm-muted);
+}
+
+.nm-command-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.nm-image-view {
+  position: absolute;
+  inset: 0;
+  z-index: 15;
+  display: flex;
+  flex-direction: column;
+  background: var(--nm-pane);
+  color: var(--nm-text);
+  outline: none;
+}
+
+.nm-image-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--nm-line);
+  font: 500 12.5px var(--nm-sans);
+}
+
+.nm-image-path {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.nm-image-stage {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  padding: 16px;
+  overflow: auto;
+}
+
+.nm-image-stage > * {
+  margin: auto;
+}
+
+.nm-image-stage img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+  background: #fff;
+}
+
+.nm-image-stage object {
+  width: 100%;
+  height: 100%;
+}
+
+.nm-path-picture {
+  display: block;
+  max-width: 220px;
+  max-height: 160px;
+  background: #fff;
+}
+
+.cm-completionInfo {
+  white-space: pre-line;
+}
+
 /* =====================================================================================================
    Projects Workspace
    ===================================================================================================== */
@@ -2061,6 +2156,8 @@ button.nm-brand-btn:hover { background: var(--nm-hover); }
   position: relative;
   z-index: 20;
 }
+/* Its wide menus open over the PDF toolbar beside it. */
+.nm-insert-bar { z-index: 21; }
 .nm-file-tabs { flex-shrink: 0; }
 
 /* Project folders: full path under the label, with a copy button; chips wrap instead of scrolling. */
@@ -3907,6 +4004,11 @@ html:root:is([data-style="green"], [data-style="blue"]) {
 /* The heading jumped to from the outline, marked for a moment on the page. */
 .pdf-outline-flash { position: absolute; left: 3%; right: 3%; z-index: 3; pointer-events: none; border-radius: 3px; background: rgba(240, 200, 103, 0.28); border-left: 3px solid #e8bb4c; transition: opacity 0.8s ease; }
 .pdf-outline-flash.fade { opacity: 0; }
+/* The PDF's own links (PdfViewer.tsx addLinks), above the text layer. */
+.pdf-page .pdf-link { position: absolute; z-index: 4; border-radius: 2px; cursor: pointer; -webkit-user-select: none; user-select: none; }
+.pdf-page .pdf-link:hover { background: rgba(54, 125, 189, 0.16); }
+.pdf-page .pdf-link:focus-visible { outline: 2px solid #367dbd; }
+.pdf-preview:is(.annotate, .pan-ready, .panning) .pdf-link { pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { .pdf-outline-flash { transition: none; } }
 
 /* =====================================================================================================

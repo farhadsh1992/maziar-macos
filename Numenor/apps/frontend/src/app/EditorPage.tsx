@@ -43,9 +43,12 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useTranslation } from 'react-i18next';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { basicSetup } from 'codemirror';
+import { editorSetup, firstSyncNotUndoable, resetHistory } from '../latex/editorHistory';
 import { latex, strongComments } from '../latex/lang';
 import { selectionMark } from '../latex/selectionMark';
+import { buildSnippet, typedCommands, type LatexCommand } from '../latex/commandMenus';
+import { LatexCommandMenus } from './LatexCommandMenus';
+import { ImageView } from './ImageView';
 import { autoIndent, latexIndentation, shiftTabKey, tabKey } from '../latex/indent';
 import { autoLabels } from '../latex/autoLabels';
 import {
@@ -58,7 +61,7 @@ import { projectCompletionSource } from '../latex/projectCompletions';
 import { Compartment, EditorState, Prec, StateEffect, StateField } from '@codemirror/state';
 import { Decoration, EditorView, DecorationSet, WidgetType, keymap, gutter, GutterMarker } from '@codemirror/view';
 import { search, searchKeymap, openSearchPanel } from '@codemirror/search';
-import { autocompletion, startCompletion, CompletionContext } from '@codemirror/autocomplete';
+import { autocompletion, startCompletion, CompletionContext, type Completion } from '@codemirror/autocomplete';
 import { toggleComment, undo as cmUndo, redo as cmRedo } from '@codemirror/commands';
 import { foldKeymap, foldService, indentOnInput, language, HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { tags as hlTags } from '@lezer/highlight';
@@ -74,7 +77,7 @@ import { parseLatexLog, diagnosticsExtension, showDiagnostics, revealLine, type 
 import { spellExtension, listVocabulary, onVocabularyChange, removeFromVocabulary, type SpellStatus } from '../latex/spell';
 import {
   NumenorMark, IconSidebar, IconArrowLeft, IconChevronRight, IconChevronLeft, IconChevronDown, IconUpload,
-  IconSearch, IconSection, IconList, IconSigma, IconInsert, IconUndo, IconRedo, IconPlus, IconMinus, IconSync,
+  IconSearch, IconUndo, IconRedo, IconPlus, IconMinus, IconSync,
   IconDownload, IconDots, IconCheckCircle, IconAlert, IconLayers, IconLog, IconSpinner, IconClose,
   IconShare, IconHistory, IconPopOut, IconPopIn, IconCopy, IconCloud, IconCheck, IconLock
 } from './icons';
@@ -84,7 +87,7 @@ import { CompileFailureNotice, CompileFailureWindow } from './CompileFailure';
 import SyncDialog from './SyncDialog';
 import StyleSwitch from './StyleSwitch';
 import type { PdfWindowMessage } from './PdfWindowPage';
-import { synctexForward, synctexReverse, spellStatus, spellLanguages, blobUrl, whoAmI, presence, setProjectMainFile, getProjectLocation, revealProject, projectStat, refreshFolder, type ProjectLocation, type MissingFile, type Me, type PresencePerson } from '../api/client';
+import { suggestCitations, synctexForward, synctexReverse, spellStatus, spellLanguages, blobUrl, whoAmI, presence, setProjectMainFile, getProjectLocation, revealProject, projectStat, refreshFolder, type ProjectLocation, type MissingFile, type Me, type PresencePerson } from '../api/client';
 import {
   arxivBibtex,
   arxivSearch,
@@ -695,7 +698,7 @@ function latexCompletionSource(context: CompletionContext) {
   const prev = before.from > 0 ? context.state.doc.sliceString(before.from - 1, before.from) : ' ';
   if (prev && !/[\s({\n]/.test(prev)) return null;
   if (before.text.startsWith('/') && prev === ':') return null;
-  const options = [
+  const options: Completion[] = [
     { label: '\\section{}', type: 'keyword', apply: (view: any, _completion: any, from: number, to: number) => {
       view.dispatch({
         changes: { from, to, insert: '\\section{}' },
@@ -725,12 +728,14 @@ function latexCompletionSource(context: CompletionContext) {
         changes: { from, to, insert: '\\cite{}' },
         selection: { anchor: from + '\\cite{'.length }
       });
+      window.setTimeout(() => startCompletion(view), 0);
     }},
     { label: '\\ref{}', type: 'keyword', apply: (view: any, _completion: any, from: number, to: number) => {
       view.dispatch({
         changes: { from, to, insert: '\\ref{}' },
         selection: { anchor: from + '\\ref{'.length }
       });
+      window.setTimeout(() => startCompletion(view), 0);
     }},
     { label: '\\label{}', type: 'keyword', apply: (view: any, _completion: any, from: number, to: number) => {
       view.dispatch({
@@ -743,6 +748,21 @@ function latexCompletionSource(context: CompletionContext) {
     { label: '\\begin{figure}', type: 'keyword', apply: '\\begin{figure}[t]\n\\centering\n\\includegraphics[width=0.9\\linewidth]{}\n\\caption{}\n\\label{}\n\\end{figure}' },
     { label: '\\begin{table}', type: 'keyword', apply: '\\begin{table}[t]\n\\centering\n\\begin{tabular}{}\n\\end{tabular}\n\\caption{}\n\\label{}\n\\end{table}' }
   ];
+  // The insert bar's commands, except those listed above.
+  const listed = new Set(options.map((option) => option.label.replace(/\{\}$/, '')));
+  for (const { name, command } of typedCommands()) {
+    if (listed.has(name)) continue;
+    options.push({ label: name, detail: command.needs, type: 'keyword', apply: (view: any, _completion: any, from: number, to: number) => {
+      const snippet = buildSnippet(command);
+      view.dispatch({
+        changes: { from, to, insert: snippet.text },
+        selection: { anchor: from + snippet.from, head: from + snippet.to },
+        annotations: autoIndent.of(true),
+        userEvent: 'input.complete'
+      });
+      if (command.suggest) window.setTimeout(() => startCompletion(view), 0);
+    }});
+  }
   return {
     from: before.from,
     options,
@@ -1202,8 +1222,14 @@ export default function EditorPage() {
   const projectCompletions = useMemo(() => projectCompletionSource({
     items: () => treeRef.current,
     activePath: () => activePathRef.current,
-    read: readProjectText
-  }), [readProjectText]);
+    read: readProjectText,
+    imageUrl: (path) => blobUrl(projectIdRef.current, path),
+    citeAI: () => (askAIAllowedRef.current ? {
+      suggest: async (passage, sources) => (await suggestCitations(passage, sources)).picks,
+      findPapers: (passage) => openOOshee({ text: `Find references for: ${passage.replace(/\s+/g, ' ').slice(-600)}` }),
+      status: (message) => setStatus(t(message))
+    } : undefined)
+  }), [readProjectText, t]);
   const [editorValue, setEditorValue] = useState<string>('');
   // Text loaded from outside the editor (file open, AI edits) waits here until the effect below puts it into
   // CodeMirror. The editor's own keystrokes never round-trip back: when typing outpaced React, the stale
@@ -1361,6 +1387,8 @@ export default function EditorPage() {
   const [status, setStatus] = useState<string>('');
   const [rightView, setRightView] = useState<'pdf' | 'figures' | 'diff' | 'log' | 'toc' | 'review'>('pdf');
   const [selectedFigure, setSelectedFigure] = useState<string>('');
+  /** The image shown over the text in the editor pane (ImageView), or ''. */
+  const [openImage, setOpenImage] = useState('');
   const [diffFocus, setDiffFocus] = useState<PendingChange | null>(null);
   const [activeSidebar, setActiveSidebar] = useState<'files' | 'agent' | 'vision' | 'search' | 'websearch' | 'plot' | 'review'>(location.state?.agentMessages ? 'agent' : 'files');
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -1650,6 +1678,7 @@ export default function EditorPage() {
       suppressDirtyRef.current = true;
       view.dispatch({ changes: { from: 0, to: currentDoc.length, insert: '' } });
     }
+    resetHistory(view);
     loadEditorValue('');
     setIsDirty(false);
 
@@ -1673,7 +1702,7 @@ export default function EditorPage() {
     });
     collabProviderRef.current = provider;
     collabDocRef.current = { doc: ydoc, text: ytext, awareness };
-    view.dispatch({ effects: collabCompartment.reconfigure(yCollab(ytext, awareness)) });
+    view.dispatch({ effects: collabCompartment.reconfigure([yCollab(ytext, awareness), firstSyncNotUndoable]) });
     collabActiveRef.current = true;
     provider.connect();
 
@@ -1831,7 +1860,7 @@ export default function EditorPage() {
     const state = EditorState.create({
       doc: '',
       extensions: [
-        basicSetup,
+        editorSetup,
         latexCompartment.of([]),
         structuredLatexEditor,
         sourceCommentsExtension((ids) => selectGutterComment.current(ids)),
@@ -1841,6 +1870,24 @@ export default function EditorPage() {
         latexIndentation(() => activePathRef.current),
         foldService.of(latexFoldService),
         EditorView.domEventHandlers({
+          // Cmd + click (Ctrl elsewhere) on the path in \includegraphics{…} opens the image.
+          mousedown(event, view) {
+            if (event.button !== 0 || !(/Mac/.test(navigator.platform) ? event.metaKey : event.ctrlKey)) return false;
+            const position = view.posAtCoords({ x: event.clientX, y: event.clientY });
+            if (position == null) return false;
+            const line = view.state.doc.lineAt(position);
+            const match = [...line.text.matchAll(/\\includegraphics\*?\s*(?:\[[^\]]*\])?\{([^{}]+)\}/g)]
+              .find((item) => position >= line.from + item.index! && position <= line.from + item.index! + item[0].length);
+            if (!match) return false;
+            event.preventDefault();
+            const wanted = match[1].trim().replace(/^(?:\.{1,2}\/)+/, '');
+            const images = treeRef.current.filter((item) => item.type === 'file' && isFigureFile(item.path)).map((item) => item.path);
+            const same = (path: string, name: string) => path === name || path.replace(/\.[^./]+$/, '') === name;
+            const image = images.find((path) => same(path, wanted)) ?? images.find((path) => path.endsWith(`/${wanted}`) || path.replace(/\.[^./]+$/, '').endsWith(`/${wanted}`));
+            if (image) { setSelectedFigure(image); setOpenImage(image); }
+            else setStatus(t('No image “{{path}}” in this project.', { path: match[1].trim() }));
+            return true;
+          },
           contextmenu(event, view) {
             if (event.target instanceof Element && event.target.closest('.cm-nm-preview, .cm-gutters')) return false;
             const position = view.posAtCoords({ x: event.clientX, y: event.clientY })
@@ -1985,7 +2032,9 @@ export default function EditorPage() {
   };
 
   const openFile = async (filePath: string) => {
+    const switching = activePathRef.current !== filePath;
     flushBeforeSwitch(filePath);
+    setOpenImage('');
     setExternalChange((c) => (c && c.path !== filePath ? null : c));
     setActivePath(filePath);
     activePathRef.current = filePath;
@@ -2009,6 +2058,7 @@ export default function EditorPage() {
       setIsDirty(false);
       if (!collabTextFile) {
         setEditorDoc(cached);
+        if (switching) resetHistory(cmViewRef.current);
         restoreEditorPosition(filePath);
       }
       rememberWrite('lastFile', filePath);
@@ -2023,6 +2073,7 @@ export default function EditorPage() {
     setIsDirty(false);
     if (!collabTextFile) {
       setEditorDoc(data.content);
+      if (switching) resetHistory(cmViewRef.current);
       restoreEditorPosition(filePath);
     }
     rememberWrite('lastFile', filePath);
@@ -2249,6 +2300,9 @@ export default function EditorPage() {
   const setEditorDoc = useCallback((value: string) => {
     const view = cmViewRef.current;
     if (!view) return;
+    // Live editing: the shared text fills the editor. A file that finished loading after the connection was made would
+    // be typed into the shared text on top of what is there, doubling the document for everyone.
+    if (collabActiveRef.current) return;
     // Maziar: a new document was loaded — lets the compile-error markers be re-applied to it.
     setDocTick((n) => n + 1);
     const current = view.state.doc.toString();
@@ -2688,7 +2742,9 @@ export default function EditorPage() {
     if (pending === null) return;
     externalValueRef.current = null;
     if (collabActiveRef.current || collabEnabled) return;
+    const firstLoad = cmViewRef.current.state.doc.length === 0;
     setEditorDoc(pending);
+    if (firstLoad) resetHistory(cmViewRef.current);
   }, [editorLoadTick, setEditorDoc, collabEnabled]);
 
   useEffect(() => {
@@ -2759,23 +2815,35 @@ export default function EditorPage() {
     insertAtCursor(snippet, { block: true });
   };
 
-  const insertSectionSnippet = () => insertAtCursor('\\section{Section Title}', { block: true });
-
-  const insertSubsectionSnippet = () => insertAtCursor('\\subsection{Subsection Title}', { block: true });
-
-  const insertSubsubsectionSnippet = () => insertAtCursor('\\subsubsection{Subsubsection Title}', { block: true });
-
-  const insertItemizeSnippet = () => insertAtCursor(['\\begin{itemize}', '\\item ', '\\end{itemize}'].join('\n'), { block: true });
-
-  const insertEnumerateSnippet = () => insertAtCursor(['\\begin{enumerate}', '\\item ', '\\end{enumerate}'].join('\n'), { block: true });
-
-  const insertEquationSnippet = () => insertAtCursor(['\\begin{equation}', 'E = mc^2', '\\end{equation}'].join('\n'), { block: true });
-
-  const insertListingSnippet = () =>
-    insertAtCursor(['\\begin{lstlisting}[language=Python]', '# code here', '\\end{lstlisting}'].join('\n'), { block: true });
-
-  const insertAlgorithmSnippet = () =>
-    insertAtCursor(['\\begin{algorithm}[t]', '\\caption{Algorithm}', '\\label{alg:main}', '\\begin{algorithmic}', '\\State Initialize', '\\end{algorithmic}', '\\end{algorithm}'].join('\n'), { block: true });
+  // A command of the insert bar: wraps the selected text where the snippet has a place for it (latex/commandMenus.ts).
+  const insertLatexCommand = (command: LatexCommand) => {
+    const view = cmViewRef.current;
+    if (!view || !activePath) return;
+    if (command.action === 'table') return setTableInsertPath(activePath);
+    if (command.action === 'longtableEnd') return insertLongtableEndSnippet();
+    const { state } = view;
+    const sel = state.selection.main;
+    const { text, from, to } = buildSnippet(command, state.sliceDoc(sel.from, sel.to));
+    // Nowhere to put the selected text: keep it and insert after it.
+    const start = command.snippet.includes('«') ? sel.from : sel.to;
+    let lead = '';
+    let tail = '';
+    if (command.block) {
+      if (state.sliceDoc(state.doc.lineAt(start).from, start).trim()) lead = '\n';
+      const after = state.sliceDoc(sel.to, sel.to + 2);
+      tail = after === '\n\n' ? '' : after.startsWith('\n') ? '\n' : '\n\n';
+    }
+    const at = start + lead.length;
+    view.dispatch({
+      changes: { from: start, to: sel.to, insert: lead + text + tail },
+      selection: { anchor: at + from, head: at + to },
+      annotations: autoIndent.of(true),
+      userEvent: 'input',
+      scrollIntoView: true
+    });
+    view.focus();
+    if (command.suggest && from === to) startCompletion(view);
+  };
 
   // A bold group heading row that ends a longtable (cursor lands inside \textbf{}).
   const insertLongtableEndSnippet = () => {
@@ -2791,15 +2859,6 @@ export default function EditorPage() {
     }
     view.focus();
   };
-
-  const insertCiteSnippet = () => insertAtCursor('\\cite{citation-key}');
-
-  const insertRefSnippet = () => insertAtCursor('\\ref{label}');
-
-  const insertLabelSnippet = () => insertAtCursor('\\label{label}');
-
-  const insertFigureTemplate = () =>
-    insertAtCursor(['\\begin{figure}[t]', '\\centering', '\\includegraphics[width=0.9\\linewidth]{figures/placeholder.png}', '\\caption{Caption.}', '\\label{fig:placeholder}', '\\end{figure}'].join('\n'), { block: true });
 
   const ensureFileContent = useCallback(
     async (path: string) => {
@@ -3754,7 +3813,7 @@ export default function EditorPage() {
     setSelectedPath(path);
     if (isFigureFile(path)) {
       setSelectedFigure(path);
-      setRightView('figures');
+      setOpenImage(path);
       return;
     }
     if (!isTextFile(path)) {
@@ -4429,6 +4488,7 @@ export default function EditorPage() {
   keepTabRef.current = keepTab;
 
   const openTabFile = (path: string, intent: 'keep' | 'select') => {
+    setOpenImage('');
     if (path === activePathRef.current) {
       if (intent === 'keep') keepTab(path);
       return;
@@ -7193,71 +7253,8 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
 
         <section className="panel editor-panel">
           <div className="editor-toolbar nm-insert-bar">
-            <div className="nm-menu">
-              <button className="nm-icon-btn" onClick={() => setNmMenu(nmMenu === 'section' ? '' : 'section')} aria-haspopup="menu">
-                <IconSection size={15} /> {t('Section')} <IconChevronDown size={13} />
-              </button>
-              {nmMenu === 'section' && (
-                <>
-                  <div className="nm-menu-backdrop" onClick={() => setNmMenu('')} />
-                  <div className="nm-menu-list left" role="menu" onClick={() => setNmMenu('')}>
-                    <button className="nm-menu-item" onClick={insertSectionSnippet}>\section</button>
-                    <button className="nm-menu-item" onClick={insertSubsectionSnippet}>\subsection</button>
-                    <button className="nm-menu-item" onClick={insertSubsubsectionSnippet}>\subsubsection</button>
-                  </div>
-                </>
-              )}
-            </div>
-            <div className="nm-menu">
-              <button className="nm-icon-btn" onClick={() => setNmMenu(nmMenu === 'list' ? '' : 'list')} aria-haspopup="menu">
-                <IconList size={15} /> {t('List')} <IconChevronDown size={13} />
-              </button>
-              {nmMenu === 'list' && (
-                <>
-                  <div className="nm-menu-backdrop" onClick={() => setNmMenu('')} />
-                  <div className="nm-menu-list left" role="menu" onClick={() => setNmMenu('')}>
-                    <button className="nm-menu-item" onClick={insertItemizeSnippet}>{t('Itemize')}</button>
-                    <button className="nm-menu-item" onClick={insertEnumerateSnippet}>{t('Enumerate')}</button>
-                  </div>
-                </>
-              )}
-            </div>
-            <div className="nm-menu">
-              <button className="nm-icon-btn" onClick={() => setNmMenu(nmMenu === 'equation' ? '' : 'equation')} aria-haspopup="menu">
-                <IconSigma size={15} /> {t('Equation')} <IconChevronDown size={13} />
-              </button>
-              {nmMenu === 'equation' && (
-                <>
-                  <div className="nm-menu-backdrop" onClick={() => setNmMenu('')} />
-                  <div className="nm-menu-list left" role="menu" onClick={() => setNmMenu('')}>
-                    <button className="nm-menu-item" onClick={insertEquationSnippet}>{t('Equation')}</button>
-                    <button className="nm-menu-item" onClick={insertAlgorithmSnippet}>{t('Algorithm')}</button>
-                  </div>
-                </>
-              )}
-            </div>
-            <div className="nm-menu">
-              <button className="nm-icon-btn" onClick={() => setNmMenu(nmMenu === 'insert' ? '' : 'insert')} aria-haspopup="menu" title={t('Figure, table, listing, citation, reference, label')}>
-                <IconInsert size={15} /> <span className="nm-hide-narrow">{t('Insert')}</span> <IconChevronDown size={13} />
-              </button>
-              {nmMenu === 'insert' && (
-                <>
-                  <div className="nm-menu-backdrop" onClick={() => setNmMenu('')} />
-                  <div className="nm-menu-list left" role="menu" onClick={() => setNmMenu('')}>
-                    <button className="nm-menu-item" onClick={insertFigureTemplate}>{t('Figure')}</button>
-                    <button className="nm-menu-item" disabled={!activePath || !isTextPath(activePath) || viewOnly}
-                      onClick={() => setTableInsertPath(activePath)}>{t('Insert Table')}</button>
-                    <button className="nm-menu-item" disabled={!activePath || !isTextPath(activePath) || viewOnly}
-                      onClick={insertLongtableEndSnippet}>{t('Longtable group row + end')}</button>
-                    <button className="nm-menu-item" onClick={insertListingSnippet}>{t('Listing')}</button>
-                    <div className="nm-menu-sep" />
-                    <button className="nm-menu-item" onClick={insertCiteSnippet}>{t('Cite')}</button>
-                    <button className="nm-menu-item" onClick={insertRefSnippet}>{t('Ref')}</button>
-                    <button className="nm-menu-item" onClick={insertLabelSnippet}>{t('Label')}</button>
-                  </div>
-                </>
-              )}
-            </div>
+            <LatexCommandMenus open={nmMenu} setOpen={setNmMenu} onCommand={insertLatexCommand}
+              disabled={!activePath || !isTextPath(activePath) || viewOnly} />
             <div className="toolbar-spacer" />
             <div className="nm-zoom" title={t('Editor zoom — Cmd/Ctrl + scroll or pinch over the text, Cmd/Ctrl + = / −')}>
               <button className="nm-icon-btn borderless" onClick={() => editorZoomRef.current(-1)} aria-label={t('Zoom out')}><IconMinus size={14} /></button>
@@ -7295,6 +7292,13 @@ Be thorough. Read ALL .tex files before reporting. Group findings by category. I
                   <div>{t('No file is open.')}</div>
                   <div className="muted">{t('Pick one in the file list, or press ⌘T to open a file in a tab.')}</div>
                 </div>
+              )}
+              {openImage && (
+                <ImageView path={openImage} url={blobUrl(projectId, openImage)}
+                  onClose={() => { setOpenImage(''); cmViewRef.current?.focus(); }}
+                  onInsert={activePath && isTextPath(activePath) && !/\.bib$/i.test(activePath) && !viewOnly
+                    ? () => { insertFigureSnippet(openImage); setOpenImage(''); cmViewRef.current?.focus(); } : undefined}
+                  onBeside={() => { setRightView('figures'); setOpenImage(''); }} />
               )}
               {externalChange && externalChange.path === activePath && (
                 <div className="nm-external" role="alert">

@@ -167,6 +167,10 @@ export default function PdfWindowPage() {
   return (
     <div className="nm-pdf-window">
       <div className="pdf-toolbar nm-pdf-toolbar">
+        <button className={`nm-icon-btn${outlineOpen ? ' active' : ''}`} onClick={toggleOutline} aria-pressed={outlineOpen}
+          title={t('Show or hide the PDF outline')}>
+          <IconOutline size={15} /> {t('Outline')}
+        </button>
         <div className="nm-pager">
           <button className="nm-icon-btn borderless" disabled={!pdfUrl || page.page <= 1} onClick={() => viewerRef.current?.scrollToPage(page.page - 1)} aria-label={t('Previous page')}><IconChevronLeft size={16} /></button>
           <span className="nm-page-pill">{page.total ? `${page.page} / ${page.total}` : '– / –'}</span>
@@ -184,10 +188,6 @@ export default function PdfWindowPage() {
           <IconSync size={15} /> {t('Source')}
         </button>
         <PdfDimmingControl {...pdfDimming} disabled={!pdfUrl} />
-        <button className={`nm-icon-btn${outlineOpen ? ' active' : ''}`} onClick={toggleOutline} aria-pressed={outlineOpen}
-          title={t('Show or hide the PDF outline')}>
-          <IconOutline size={15} /> {t('Outline')}
-        </button>
         <button className="nm-icon-btn" disabled={!pdfUrl} onClick={openFind} title={t('Search in the PDF (Cmd/Ctrl + F)')} aria-label={t('Search in the PDF')}>
           <IconSearch size={15} />
         </button>

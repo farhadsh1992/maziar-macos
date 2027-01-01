@@ -67,6 +67,8 @@ but it runs perfectly well on its own.
   the toolbar of the PDF opened in a separate window, which also has an **Outline** of the PDF (click a heading to
   go there; the section you are reading is highlighted; drag its edge to resize; cut-off titles show in full in a
   glass bubble on hover; needs `hyperref`) and its own Cmd/Ctrl + F search.
+- **Links in the PDF** — click a citation to go to its reference, a page number after a reference (hyperref's
+  `pagebackref`) to go to that page, and footnotes, the table of contents and web addresses too.
 - **Source ↔ PDF (SyncTeX)** — the **→** button (or Cmd/Ctrl + Shift + J) shows the selected LaTeX in the
   PDF; **←** (or right-click the PDF → **Show in editor**, or Cmd/Ctrl-click) jumps from the PDF back to the right
   `.tex` file and line. Selecting text in the PDF never moves the editor by itself.
@@ -161,6 +163,14 @@ but it runs perfectly well on its own.
   by 5% (0–60%), with the amount shown between them.
 - **Clear selection** — selected text is highlighted on top of the coloured bands of tables, figures, equations and
   section headings, so a selection there is easy to see.
+- **LaTeX command menus** — **Section**, **Format**, **List**, **Equation** and **Insert** above the text hold the common
+  commands (`\chapter`, `\textcolor`, `align`, Greek letters, theorems, footnotes, …), with the package each one needs.
+  Selected text is wrapped in the command. The same commands are suggested while typing.
+- **Images in the editor** — click an image in the file list, or Cmd/Ctrl + click its `\includegraphics` path, to open it over
+  the text with zoom, **Insert figure** and **Copy path**.
+- **Path and citation suggestions** — `\includegraphics{` and `\input{` list full project paths (with a picture of images);
+  `\cite{` finds sources by key, author, title or year. **✦ Ask AI which source fits this sentence** picks from your own
+  `.bib` files, and **✦ Find new papers with OO-shee** looks for others.
 - **Select a whole block** — right-click inside a table, equation, figure or (sub)section in the editor →
   **Select Table / Equation / Figure / Section** selects all of it (every enclosing section level is offered).
 - **Search (Cmd/Ctrl + F)** — searches where you last clicked: in the source (`.tex`, `.txt`, `.bib` … with
@@ -209,7 +219,7 @@ but it runs perfectly well on its own.
   `\cref`, …) lists the labels of all project files; `\cite{` (and `\citep`, `\citet`, …, also after a comma)
   lists the keys of the project's `.bib` files with author and year; `\label{` proposes a name from its place
   (`fig:`, `tab:`, `eq:`, `sec:` plus words of the caption or heading); `\includegraphics{`, `\input{`, `\include{`
-  and `\bibliography{` complete project paths folder by folder, folders first — picking a folder opens its contents.
+  and `\bibliography{` list the full path of every matching file.
 - **AI & Models** — open **Numenor Settings → AI & Models** to configure a provider. Click the glowing star
   in the editor toolbar to open **Chat**. AI starts Off. Choose a managed Qwen3 model, Apple's system model, Ollama, an OpenAI-compatible endpoint
   such as a llama.cpp server, or Gemini. Provider selection and remote connection tests are explicit.

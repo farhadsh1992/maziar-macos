@@ -1114,6 +1114,11 @@ export function suggestLabelName(kind: 'chapter' | 'section' | 'subsection' | 's
   return request<{ name: string }>('/api/ai/label', { method: 'POST', body: JSON.stringify({ kind, text, context }), signal });
 }
 
+/** \cite{ suggestions: the project's sources that fit a passage (marked [CITE HERE]), best first. */
+export function suggestCitations(passage: string, sources: { key: string; who: string; title: string }[], signal?: AbortSignal) {
+  return request<{ picks: { key: string; reason: string }[] }>('/api/ai/cite', { method: 'POST', body: JSON.stringify({ passage, sources }), signal });
+}
+
 // ── Help (Settings → Help): pages, hybrid search, questions answered by the AI from the pages. ──
 export type HelpArticle = { id: string; title: string; markdown: string; file: string };
 export type HelpMatch = { article: string; page: string; section: string; anchor: string; snippet?: string; text?: string };

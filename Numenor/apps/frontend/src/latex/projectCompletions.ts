@@ -2,11 +2,11 @@
 //   %% / %%%    → the chat prefixes (%%?:, %%ai:, %%gpt: by default — latex/chatPrefixes.ts), the comment-heading
 //                 and note markers (%%h1/g> … %%h5/o>, %%h2/>, %%%), see LatexCommentHelp.
 //   \ref{  \eqref{  \autoref{  \cref{ …   → the \label{…} names found in the project's .tex/.txt files.
-//   \cite{  \citep{  \citet{  \parencite{ … (after a comma too) → the keys of the project's .bib files.
+//   \cite{  \citep{  \citet{  \parencite{ … (after a comma too) → the sources of the project's .bib files, found by key,
+//               author, title or year; "Ask AI" puts those that fit the sentence on top.
 //   \label{     → a name built from where it stands: fig:/tab:/eq:/sec: + words of the caption or heading.
-//   \includegraphics{  \input{  \include{  \bibliography{  \addbibresource{ → project paths, one folder at a
-//               time: folders first (only those holding a matching file), picking a folder fills in "folder/"
-//               and opens the next list, so a path is completed step by step.
+//   \includegraphics{  \input{  \include{  \bibliography{  \addbibresource{ → the full project path of every
+//               matching file, found by any part of it, with a small picture of an image.
 import { startCompletion, type Completion, type CompletionContext, type CompletionResult } from '@codemirror/autocomplete';
 import type { EditorView } from '@codemirror/view';
 import { chatPrefixes } from './chatPrefixes';
@@ -19,6 +19,18 @@ export interface ProjectCompletionData {
   read: (path: string) => Promise<string | undefined>;
   /** The file open in the editor (its live text is taken from the editor itself). */
   activePath: () => string;
+  /** Address of a project image, for the picture beside a suggested path. */
+  imageUrl?: (path: string) => string;
+  /** AI for \cite{: undefined when it isn't available (an invited person). */
+  citeAI?: () => CiteAI | undefined;
+}
+
+export interface CiteAI {
+  /** The sources that fit the passage (marked [CITE HERE]), best first. */
+  suggest: (passage: string, sources: { key: string; who: string; title: string }[]) => Promise<{ key: string; reason: string }[]>;
+  /** Look for new papers about the passage. */
+  findPapers: (passage: string) => void;
+  status: (message: string) => void;
 }
 
 const COLORS: [string, string][] = [['', 'editor colour'], ['g', 'green'], ['r', 'red'], ['b', 'blue'], ['p', 'purple'], ['o', 'orange']];
@@ -97,7 +109,7 @@ function commentMarkers(context: CompletionContext): CompletionResult | null {
 
 // ---- project scan (labels and bib keys), cached for a few seconds ----
 interface LabelInfo { name: string; file: string; line: number; }
-interface BibInfo { key: string; type: string; title: string; who: string; file: string; }
+interface BibInfo { key: string; type: string; title: string; who: string; search: string; file: string; }
 
 function scanLabels(text: string, file: string, out: LabelInfo[]) {
   const lines = text.split('\n');
@@ -111,6 +123,25 @@ function scanLabels(text: string, file: string, out: LabelInfo[]) {
 function bibField(chunk: string, field: string) {
   const m = new RegExp(`\\b${field}\\s*=\\s*[{"]((?:[^{}"]|\\{[^{}]*\\})*)[}"]`, 'i').exec(chunk);
   return m ? m[1].replace(/[{}]/g, '').replace(/\s+/g, ' ').trim() : '';
+}
+
+/** Lowercase without accents, to compare what is typed with names and titles. */
+const plain = (text: string) => text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** Puts in a suggestion, and the closing brace when the argument has none yet (typed before a full stop, say). */
+function applyArgument(view: EditorView, option: Completion, from: number, to: number) {
+  const rest = view.state.sliceDoc(to, view.state.doc.lineAt(to).to);
+  const insert = option.label + (/^[^{}]*\}/.test(rest) ? '' : '}');
+  view.dispatch({ changes: { from, to, insert }, selection: { anchor: from + insert.length }, userEvent: 'input.complete' });
+}
+
+/** The paragraph around a \cite, with [CITE HERE] in its place. */
+function passageAt(doc: string, from: number, pos: number) {
+  const before = doc.slice(Math.max(0, from - 1500), from).replace(/^[\s\S]*\\begin\{document\}/, '');
+  const rest = doc.slice(pos, pos + 800).replace(/^[^{}\n]*\}?/, '');
+  const start = Math.max(before.search(/\n[ \t]*\n(?![\s\S]*\n[ \t]*\n)/), 0);
+  const end = rest.search(/\n[ \t]*\n/);
+  return uncommentText(`${before.slice(start)}[CITE HERE]${end < 0 ? rest : rest.slice(0, end)}`).trim();
 }
 
 function scanBib(text: string, file: string, out: BibInfo[]) {
@@ -128,12 +159,15 @@ function scanBib(text: string, file: string, out: BibInfo[]) {
     const first = author.split(/\s+and\s+/i)[0] || '';
     const surname = first.includes(',') ? first.split(',')[0] : first.split(' ').pop() || '';
     const who = [surname + (author.toLowerCase().includes(' and ') ? ' et al.' : ''), year].filter(Boolean).join(', ');
-    out.push({ key: s.key, type: s.type, title: bibField(chunk, 'title'), who, file });
+    const title = bibField(chunk, 'title');
+    out.push({ key: s.key, type: s.type, title, who, search: plain(`${s.key} ${author} ${title} ${year}`), file });
   });
 }
 
 export function projectCompletionSource(data: ProjectCompletionData) {
   let cache: { at: number; labels: LabelInfo[]; bib: BibInfo[] } | null = null;
+  let picked: { passage: string; picks: { key: string; reason: string }[] } | null = null;
+  let asking = '';
   let pending: Promise<{ labels: LabelInfo[]; bib: BibInfo[] }> | null = null;
 
   async function scan(context: CompletionContext) {
@@ -193,20 +227,65 @@ export function projectCompletionSource(data: ProjectCompletionData) {
     const typed = CITE_RE.exec(m.text)![1];
     const word = typed.slice(typed.lastIndexOf(',') + 1).trimStart();
     const { bib } = await scan(context);
-    const seen = new Set<string>();
+    const from = context.pos - word.length;
+    // Keys already in these braces aren't offered again.
+    const seen = new Set(typed.slice(0, typed.lastIndexOf(',') + 1).split(',').map((key) => key.trim()).filter(Boolean));
+    const words = plain(word).split(/\s+/).filter(Boolean);
+    const rank = (b: BibInfo) => {
+      const key = plain(b.key);
+      return !words.length ? 0 : key.startsWith(words[0]) ? 2 : key.includes(words[0]) ? 1 : 0;
+    };
+    const option = (b: BibInfo, reason?: string): Completion => ({
+      label: b.key,
+      detail: [reason === undefined ? '' : '✦ AI', b.who, b.type].filter(Boolean).join(' · '),
+      info: [reason, b.title, b.file].filter(Boolean).join('\n'),
+      type: 'constant',
+      apply: applyArgument
+    });
     const options: Completion[] = [];
-    for (const b of bib) {
+    const ai = data.citeAI?.();
+    const passage = ai ? passageAt(context.state.doc.toString(), m.from, context.pos) : '';
+    // The AI's choice for this sentence stays on top, whatever is typed.
+    if (picked && picked.passage === passage) {
+      for (const pick of picked.picks) {
+        const b = bib.find((item) => item.key === pick.key);
+        if (b && !seen.has(b.key)) { seen.add(b.key); options.push(option(b, pick.reason)); }
+      }
+    }
+    const matches = bib.filter((b) => words.every((w) => b.search.includes(w)));
+    for (const b of matches.sort((a, b) => rank(b) - rank(a))) {
       if (seen.has(b.key)) continue;
       seen.add(b.key);
-      options.push({
-        label: b.key,
-        detail: [b.who, b.type].filter(Boolean).join(' · '),
-        info: [b.title, b.file].filter(Boolean).join('\n'),
-        type: 'constant'
-      });
+      options.push(option(b));
+    }
+    if (ai && passage.replace('[CITE HERE]', '').trim()) {
+      if (bib.length && picked?.passage !== passage) {
+        options.push({
+          label: asking === passage ? '✦ The AI is choosing…' : '✦ Ask AI which source fits this sentence',
+          type: 'text',
+          apply: (view: EditorView) => {
+            if (asking) return;
+            asking = passage;
+            ai.status('Asking the AI which source fits…');
+            const sources = [...new Map(bib.map((b) => [b.key, { key: b.key, who: b.who, title: b.title }])).values()];
+            ai.suggest(passage, sources).then((picks) => {
+              picked = { passage, picks };
+              ai.status(picks.length ? 'The AI’s choice is at the top of the list.' : 'The AI found no source in your .bib files that fits this sentence.');
+              // Show it when the cursor is still in that \cite.
+              const pos = view.state.selection.main.head;
+              const line = view.state.doc.lineAt(pos);
+              const here = CITE_RE.exec(line.text.slice(0, pos - line.from));
+              if (here && view.hasFocus && passageAt(view.state.doc.toString(), line.from + here.index, pos) === passage) startCompletion(view);
+            }).catch((error) => ai.status(`The AI could not choose: ${error instanceof Error ? error.message : String(error)}`))
+              .finally(() => { asking = ''; });
+          }
+        });
+      }
+      options.push({ label: '✦ Find new papers with OO-shee', type: 'text', apply: () => ai.findPapers(passage.replace(/\s*\[CITE HERE\]/, '')) });
     }
     if (!options.length) return null;
-    return { from: context.pos - word.length, options, validFor: /^[^,{}\s]*$/ };
+    // Already matched here (title and author too), so CodeMirror must not filter by key again.
+    return { from, options, filter: false };
   }
 
   return async (context: CompletionContext) => {
@@ -302,7 +381,7 @@ function labelNames(context: CompletionContext): CompletionResult | null {
   return { from: pos - word.length, options, validFor: /^[^{}\s]*$/ };
 }
 
-// ---- paths: folder by folder ----
+// ---- paths: the full path of every matching file ----
 function paths(context: CompletionContext, data: ProjectCompletionData): CompletionResult | null {
   const m = context.matchBefore(PATH_RE);
   if (!m) return null;
@@ -316,37 +395,23 @@ function paths(context: CompletionContext, data: ProjectCompletionData): Complet
   const dropExt = command === 'include' || command === 'bibliography' || command === 'subfile';
   const fits = (p: string) => (want ? want.includes(ext(p)) : true);
 
-  const cut = typed.lastIndexOf('/');
-  const dir = cut >= 0 ? typed.slice(0, cut + 1).replace(/^\.\//, '') : '';
   const active = data.activePath();
-  const files = data.items().filter((item) => item.type === 'file' && item.path !== active && fits(item.path) && !item.path.startsWith('.') && !item.path.includes('/.'));
-  const folders = new Map<string, number>();
-  const options: Completion[] = [];
-  for (const f of files) {
-    if (!f.path.startsWith(dir)) continue;
-    const rest = f.path.slice(dir.length);
-    const slash = rest.indexOf('/');
-    if (slash >= 0) {
-      const name = rest.slice(0, slash);
-      folders.set(name, (folders.get(name) || 0) + 1);
-    } else {
-      const insert = dropExt ? rest.replace(/\.[^.]+$/, '') : rest;
-      options.push({ label: insert, detail: ext(rest).toUpperCase(), type: 'text', boost: 0 });
-    }
-  }
-  for (const [name, count] of folders) {
-    options.push({
-      label: name + '/',
-      detail: `folder · ${count} file${count === 1 ? '' : 's'}`,
-      type: 'namespace',
-      boost: 10,
-      apply: (view: EditorView, _c: Completion, from: number, to: number) => {
-        view.dispatch({ changes: { from, to, insert: name + '/' }, selection: { anchor: from + name.length + 1 } });
-        // open the list of that folder at once
-        setTimeout(() => startCompletion(view), 0);
-      }
-    });
-  }
+  const lead = /^\s*(?:\.\/)?/.exec(typed)![0].length;
+  const options: Completion[] = data.items()
+    .filter((item) => item.type === 'file' && item.path !== active && fits(item.path) && !/(^|\/)\./.test(item.path))
+    .map(({ path }) => ({
+      label: dropExt ? path.replace(/\.[^./]+$/, '') : path,
+      detail: ext(path).toUpperCase(),
+      type: 'text',
+      apply: applyArgument,
+      info: data.imageUrl && /\.(png|jpe?g|svg)$/i.test(path) ? () => {
+        const img = document.createElement('img');
+        img.className = 'nm-path-picture';
+        img.alt = '';
+        img.src = data.imageUrl!(path);
+        return img;
+      } : undefined
+    }));
   if (!options.length) return null;
-  return { from: context.pos - (typed.length - (cut + 1)), options, validFor: /^[^/{}\s]*$/ };
+  return { from: context.pos - (typed.length - lead), options, validFor: /^[^{},]*$/ };
 }

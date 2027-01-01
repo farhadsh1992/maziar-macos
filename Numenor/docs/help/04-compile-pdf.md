@@ -1,6 +1,6 @@
 # Compiling and the PDF
 
-Keywords: PDF window outline, bookmarks, search in PDF, compile, build, save and compile, Cmd+S, Ctrl+S, close window, windows close, pdflatex, xelatex, lualatex, latexmk, tectonic, bibtex, biber, bibliography, PDF, preview, zoom, download, synctex, jump, problems, errors, warnings, missing file, dim, dark PDF, window
+Keywords: links in PDF, clickable citation, click reference, back reference, pagebackref, hyperref, PDF window outline, bookmarks, search in PDF, compile, build, save and compile, Cmd+S, Ctrl+S, close window, windows close, pdflatex, xelatex, lualatex, latexmk, tectonic, bibtex, biber, bibliography, PDF, preview, zoom, download, synctex, jump, problems, errors, warnings, missing file, dim, dark PDF, window
 
 ## Compile
 
@@ -39,12 +39,21 @@ It keeps your page, position and zoom across recompiles. Pinch or Cmd/Ctrl + scr
 there are fit-width and fit-page buttons; Space + drag pans. **Download PDF** asks where to save the file (in
 Maziar and in Chrome/Edge; other browsers use their download setting).
 
+## Links in the PDF
+
+With `\usepackage{hyperref}` in the document, links in the PDF can be clicked: a citation goes to its entry in the
+references, and footnote marks, `\ref` numbers and the table of contents go to their target. Web addresses open in a
+new window. Cmd/Ctrl-click still shows the place in the editor.
+
+To list, after each reference, the pages that cite it (as in CVPR papers), load it as
+`\usepackage[pagebackref,breaklinks,colorlinks]{hyperref}`. Click one of those page numbers to go to that page.
+
 ## PDF in its own window
 
 The pop-out button in the PDF toolbar moves the preview into a separate window and gives the editor the full width.
 Compile, Cmd/Ctrl + S (save and compile), SyncTeX, Download and "Back to editor" work from both windows.
 
-**Outline** in that window's toolbar shows the PDF's outline beside it (open or closed is remembered). Click a
+**Outline**, the first button on the left of that window's toolbar, shows the PDF's outline beside it (open or closed is remembered). Click a
 heading to go to it in the PDF; while you read, the section you are in is highlighted (its parent headings in
 bold) and stays in view in the list. Chapters and sections start closed: the ▸ arrow opens one, ▾ closes it.
 What you open or close is remembered for each project, also after compiling again. Headings are numbered (1, 1.1, …) and a gold line
